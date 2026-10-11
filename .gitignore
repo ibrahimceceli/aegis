@@ -1,0 +1,50 @@
+# ---- Python ----
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# ---- Gizli bilgiler (asla commit'lenmez) ----
+.env
+.env.*
+!.env.example
+kaggle.json
+*.key
+*.pem
+
+# ---- Uretilen / buyuk veri: yeniden uretilebilir ----
+/workspaces/
+/runs/
+*.db
+*.sqlite
+*.bak
+*.bak_*
+*.bak.*
+*.bak_before_*
+*.docx.bak*
+
+# ---- Belgeler: PDF'ler .md'den uretilmiyor, depoya girmez ----
+docs/*.pdf
+
+# ---- data/: varsayilan olarak ignore, yalnizca asagidakiler izlenir ----
+/data/*
+!/data/prompts/
+!/data/scan/
+!/data/results/
+# data/scan icinde yalnizca kucuk TSV ve kimlik listeleri
+/data/scan/*
+!/data/scan/*.tsv
+!/data/scan/usable32.txt
+!/data/scan/*_ids.txt
+!/data/scan/*_ids_space.txt
+
+# data/vul4py: ic ice upstream deposu (tabudz/vul4py, lisanssiz).
+# Kopyalanmaz; bizim farkimiz patches/vul4py_oracle_v2.patch icinde.
+# (/data/* kurali zaten kapsar; acik yazildi.)
+/data/vul4py/
+
+# Isletim sistemi / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

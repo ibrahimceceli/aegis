@@ -1,0 +1,17 @@
+# Betikler ve kod her platformda LF olmali (konteynerde CRLF .sh bozuluyor).
+*.sh    text eol=lf
+*.py    text eol=lf
+*.txt   text eol=lf
+*.tsv   text eol=lf
+*.md    text eol=lf
+*.json  text eol=lf
+*.jsonl text eol=lf
+*.patch text eol=lf
+*.ini   text eol=lf
+.gitignore     text eol=lf
+.gitattributes text eol=lf
+
+# Ikili dosyalar
+*.docx binary
+*.pdf  binary
+*.db   binary

@@ -1,0 +1,5 @@
+# Groq ve OpenRouter OpenAI-uyumlu API sunar; tek istemci ikisini de karşılar.
+openai>=1.40
+python-dotenv>=1.0
+tokenizers>=0.20   # Qwen tokenizer ile gerçek token sayımı (istem bütçesi)
+pytest>=8.0

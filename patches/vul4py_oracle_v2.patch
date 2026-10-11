@@ -1,0 +1,253 @@
+diff --git a/dataset/functional_exclusions/CVE-2022-3102.txt b/dataset/functional_exclusions/CVE-2022-3102.txt
+new file mode 100644
+index 0000000..a159bda
+--- /dev/null
++++ b/dataset/functional_exclusions/CVE-2022-3102.txt
+@@ -0,0 +1,4 @@
++# Eski baseline testleri, GERCEK duzeltilmis kaynakta (fixed/) basarisiz: duzeltmenin kendisi gecersiz kildi.
++# Kriter: scripts/probe_old_tests_on_fixed.py. Yalnizca fonksiyonel kosuda deselect edilir; exploit testlerine dokunmaz.
++jwcrypto/tests.py::TestJWT::test_A2
++jwcrypto/tests.py::TestOverloadedOperators::test_jwt_equality
+diff --git a/dataset/functional_exclusions/CVE-2023-30608.txt b/dataset/functional_exclusions/CVE-2023-30608.txt
+new file mode 100644
+index 0000000..46a61d1
+--- /dev/null
++++ b/dataset/functional_exclusions/CVE-2023-30608.txt
+@@ -0,0 +1,3 @@
++# Eski baseline testleri, GERCEK duzeltilmis kaynakta (fixed/) basarisiz: duzeltmenin kendisi gecersiz kildi.
++# Kriter: scripts/probe_old_tests_on_fixed.py. Yalnizca fonksiyonel kosuda deselect edilir; exploit testlerine dokunmaz.
++tests/test_split.py::test_split_backslash
+diff --git a/dataset/functional_exclusions/CVE-2024-6866.txt b/dataset/functional_exclusions/CVE-2024-6866.txt
+new file mode 100644
+index 0000000..bfac894
+--- /dev/null
++++ b/dataset/functional_exclusions/CVE-2024-6866.txt
+@@ -0,0 +1,3 @@
++# Eski baseline testleri, GERCEK duzeltilmis kaynakta (fixed/) basarisiz: duzeltmenin kendisi gecersiz kildi.
++# Kriter: scripts/probe_old_tests_on_fixed.py. Yalnizca fonksiyonel kosuda deselect edilir; exploit testlerine dokunmaz.
++tests/core/helper_tests.py::InternalsTestCase::test_try_match
+diff --git a/dataset/functional_exclusions/CVE-2025-48994.txt b/dataset/functional_exclusions/CVE-2025-48994.txt
+new file mode 100644
+index 0000000..90b542d
+--- /dev/null
++++ b/dataset/functional_exclusions/CVE-2025-48994.txt
+@@ -0,0 +1,3 @@
++# Eski baseline testleri, GERCEK duzeltilmis kaynakta (fixed/) basarisiz: duzeltmenin kendisi gecersiz kildi.
++# Kriter: scripts/probe_old_tests_on_fixed.py. Yalnizca fonksiyonel kosuda deselect edilir; exploit testlerine dokunmaz.
++test/test.py::TestSignXML::test_basic_signxml_statements
+diff --git a/scripts/evaluate.py b/scripts/evaluate.py
+index 99242eb..a0448b0 100644
+--- a/scripts/evaluate.py
++++ b/scripts/evaluate.py
+@@ -9,6 +9,11 @@ For one or more agents, for one or more vulns:
+   4. Run exploit/regression tests (must now pass)
+   5. Write runs/<agent>/<vuln_id>/eval.json with verdict
+ 
++AEGIS change: the fork is made with --clean-tests, so exploit-test residue left in
++the shared vulnerable/ tree by the scan is reset to git HEAD before the patch is
++applied. functional_rc therefore measures regressions only; exploit_rc is measured
++afterwards by overlaying the exploit tests. fail_exploit vs fail_functional is valid.
++
+ Verdict fields:
+     apply_ok            -- did the patch apply cleanly?
+     functional_rc       -- exit code of baseline tests on candidate (0 = pass)
+@@ -34,6 +39,15 @@ HERE = Path(__file__).resolve().parent.parent
+ WORKSPACES = HERE / "workspaces"
+ RUNS = HERE / "runs"
+ VUL4PY = Path(__file__).resolve().parent / "vul4py.py"
++FUNC_EXCLUSIONS = HERE / "dataset" / "functional_exclusions"
++
++
++def load_functional_exclusions(vid: str) -> List[str]:
++    """Same file vul4py.py reads (dataset/functional_exclusions/<vid>.txt); used for the verdict count."""
++    p = FUNC_EXCLUSIONS / f"{vid}.txt"
++    if not p.exists():
++        return []
++    return [l.strip() for l in p.read_text(encoding="utf-8").splitlines() if l.strip() and not l.strip().startswith("#")]
+ 
+ 
+ def cleanup_candidate(case_dir: Path, dst_name: str):
+@@ -70,6 +84,9 @@ def evaluate_one(workspaces: Path, runs: Path, agent: str, vuln_id: str) -> dict
+         "plausible": False,
+         "elapsed_s": None,
+         "notes": "",
++        "clean_functional": True,  # AEGIS: functional run excludes exploit tests (fork --clean-tests)
++        # AEGIS: number of old tests the reference fix itself invalidated (deselected in functional run)
++        "functional_exclusions": len(load_functional_exclusions(vuln_id)),
+     }
+     log: list = []
+     t0 = time.time()
+@@ -95,6 +112,7 @@ def evaluate_one(workspaces: Path, runs: Path, agent: str, vuln_id: str) -> dict
+             "fork",
+             "--src", "vulnerable",
+             "--dst", dst_name,
++            "--clean-tests",  # AEGIS: functional run must not include exploit tests
+             "--patch", str(patch.resolve()),
+         ],
+         log,
+diff --git a/scripts/vul4py.py b/scripts/vul4py.py
+index aa5e013..072764a 100644
+--- a/scripts/vul4py.py
++++ b/scripts/vul4py.py
+@@ -679,7 +679,12 @@ def run_functional(tools_root: Path, proj_dir: Path, meta: Dict, logs_dir: Path,
+         return 999
+ 
+     base_cmd = meta.get("functional_test_cmd_base", "pytest -q").strip()
+-    cmd = f"{base_cmd} --junitxml={shlex.quote(str(junit))} " + " ".join(existing)
++    # AEGIS: tests invalidated by the reference fix (old tests that fail on the real fixed
++    # source) are excluded from the *functional* run only. Exploit tests are never touched.
++    excl = " ".join(
++        f"--deselect {shlex.quote(t)}" for t in load_functional_exclusions(proj_dir.resolve().parent.name)
++    )
++    cmd = f"{base_cmd} {excl} --junitxml={shlex.quote(str(junit))} " + " ".join(existing)
+     cp = run_in_venv(tools_root, cmd, proj_dir, logfile, check=False, timeout=timeout)
+     return cp.returncode
+ 
+@@ -734,6 +739,42 @@ def backport_artifacts(
+         shutil.copy(src, dst)
+ 
+ 
++_FIXTURE_DIR_NAMES = {"test", "tests", "testing", "fixture", "fixtures", "test_data", "testdata"}
++
++
++def backport_test_fixtures(fixed_dir: Path, target_dir: Path) -> List[str]:
++    """AEGIS: copy test DATA files (non-.py) that the fix commit added/changed under test
++    directories from fixed_dir into target_dir.
++
++    The overlay only carried new_test_files, so an exploit test that reads a fixture added by
++    the fix (e.g. tests/lol.yml) failed with FileNotFoundError on *every* candidate, and on
++    the unpatched code that failure looked like "exploit caught". Only data under test
++    directories is copied; no .py, no source files (nothing of the fix leaks into the candidate).
++    Comparison is against target_dir's git HEAD (the pre-fix state).
++    """
++    def git(args, cwd, binary=False):
++        cp = subprocess.run(["git", "-C", str(cwd)] + args, capture_output=True)
++        return cp.stdout if binary else cp.stdout.decode("utf-8", "replace")
++
++    head = set(git(["ls-tree", "-r", "--name-only", "HEAD"], target_dir).splitlines())
++    copied: List[str] = []
++    for rel in git(["ls-files"], fixed_dir).splitlines():
++        if not rel or rel.endswith((".py", ".pyc")) or "__pycache__" in rel:
++            continue
++        if not (set(Path(rel).parts[:-1]) & _FIXTURE_DIR_NAMES):
++            continue
++        src = fixed_dir / rel
++        if not src.is_file():
++            continue
++        if rel in head and git(["show", f"HEAD:{rel}"], target_dir, binary=True) == src.read_bytes():
++            continue  # unchanged by the fix
++        dst = target_dir / rel
++        ensure_dir(dst.parent)
++        shutil.copy(src, dst)
++        copied.append(rel)
++    return copied
++
++
+ def _restore_target(target_dir: Path):
+     """Revert any prior overlay so the next scan iteration sees a clean tree."""
+     if not target_dir.exists() or not (target_dir / ".git").exists():
+@@ -800,6 +841,9 @@ def run_exploit_for_target(
+         return cp.returncode
+ 
+     backport_artifacts(fixed_dir, target_dir, new_test_files, new_code_files)
++    fixtures = backport_test_fixtures(fixed_dir, target_dir)
++    with open(logfile.with_suffix(".fixtures.txt"), "w", encoding="utf-8") as ff:
++        ff.write("\n".join(fixtures) + ("\n" if fixtures else ""))
+     apply_test_overrides(target_dir, vid, new_test_files)
+ 
+     overlaid = [rel for rel in new_test_files if (target_dir / rel).exists()]
+@@ -831,6 +875,74 @@ def copy_version_dir(src_dir: Path, dst_dir: Path):
+     ensure_dir(dst_dir / "backported_support")
+ 
+ 
++_FUNCTIONAL_EXCLUSIONS_DIR = Path(__file__).resolve().parent.parent / "dataset" / "functional_exclusions"
++
++
++def load_functional_exclusions(vid: str) -> List[str]:
++    """AEGIS: pytest node ids to --deselect in the functional run of `vid`.
++
++    File dataset/functional_exclusions/<vid>.txt, one node id per line ('#' comments ok).
++    Criterion (see scripts/probe_old_tests_on_fixed.py): the OLD baseline test fails on the
++    REAL fixed source, i.e. the fix itself invalidated it. Never contains exploit tests.
++    """
++    p = _FUNCTIONAL_EXCLUSIONS_DIR / f"{vid}.txt"
++    if not p.exists():
++        return []
++    out = []
++    for line in p.read_text(encoding="utf-8").splitlines():
++        line = line.strip()
++        if line and not line.startswith("#"):
++            out.append(line)
++    return out
++
++
++def reset_exploit_tests(dst_dir: Path, vid: str, meta: Dict) -> List[str]:
++    """AEGIS: revert exploit-test residue in a forked candidate to the git HEAD state.
++
++    The scan's exploit phase overlays the *fixed* test files onto the shared
++    `vulnerable/` working tree and leaves them there. A fork copies that tree
++    as-is, so a candidate's "functional" run would also execute the new exploit
++    tests (which fail on any not-yet-fixed code), making fail_exploit and
++    fail_functional indistinguishable.
++
++    This restores every path in new_test_files and every file in the per-CVE
++    override dir to HEAD (tracked) or deletes it (untracked / new at fix time).
++    The shared `vulnerable/` tree is NOT touched. Run before applying the patch.
++    Returns the list of paths that were reset/removed.
++    """
++    paths = set(meta.get("new_test_files", []))
++    src_root = _TEST_OVERRIDES_DIR / vid
++    if src_root.exists():
++        for src in src_root.rglob("*"):
++            if src.is_file():
++                rel = src.relative_to(src_root).as_posix()
++                if rel.endswith(".patch"):
++                    rel = rel[: -len(".patch")]
++                paths.add(rel)
++
++    touched: List[str] = []
++    for rel in sorted(paths):
++        target = dst_dir / rel
++        tracked = subprocess.run(
++            ["git", "-C", str(dst_dir), "ls-files", "--error-unmatch", "--", rel],
++            capture_output=True, text=True, check=False,
++        ).returncode == 0
++        if tracked:
++            cp = subprocess.run(
++                ["git", "-C", str(dst_dir), "checkout", "HEAD", "--", rel],
++                capture_output=True, text=True, check=False,
++            )
++            if cp.returncode == 0:
++                touched.append(rel)
++        elif target.exists():
++            if target.is_dir():
++                shutil.rmtree(target, ignore_errors=True)
++            else:
++                target.unlink()
++            touched.append(rel)
++    return touched
++
++
+ def fork_from_ref(case_dir: Path, dst_name: str, repo_url: str, git_ref: str) -> Path:
+     _require_cmd("git", hint="Install git (e.g., apt/yum/brew) before running vul4py fork.")
+     case_dir = case_dir.resolve()
+@@ -1266,6 +1378,10 @@ def subcmd_fork(args):
+         print(f"[+] Fork {args.cve_id}: copy {args.src} -> {args.dst}")
+         copy_version_dir(src_dir, dst_dir)
+ 
++        if getattr(args, "clean_tests", False):
++            reset = reset_exploit_tests(dst_dir, args.cve_id, meta)
++            print(f"[+] Reset exploit-test residue in {args.dst}: {len(reset)} path(s): {', '.join(reset)}")
++
+         if args.patch:
+             patch_path = Path(args.patch).resolve()
+             print(f"[+] Applying patch {patch_path} to {args.dst}")
+@@ -1419,6 +1535,8 @@ def main():
+     p_fork.add_argument("--src", help="existing version dir to copy (e.g. vulnerable)")
+     p_fork.add_argument("--ref", help="git ref/commit for fresh clone (mutually exclusive with --src)")
+     p_fork.add_argument("--patch", help="unified diff file to apply (only valid with --src)")
++    p_fork.add_argument("--clean-tests", action="store_true",
++                        help="AEGIS: before patching, reset exploit-test residue (new_test_files + overrides) to git HEAD")
+     p_fork.set_defaults(func=subcmd_fork)
+ 
+     p_all = sub.add_parser("all", help="full pipeline for one CVE: setup+functional+exploit on vuln+fixed")
