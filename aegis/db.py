@@ -11,9 +11,32 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import subprocess
 import time
 from pathlib import Path
 from typing import Any, Optional
+
+_REPO_ROOT = Path(__file__).resolve().parent.parent
+
+
+def current_git_commit(repo: Optional[Path] = None) -> Optional[str]:
+    """Çalışma anındaki kısa commit kimliği; izlenen dosyalar değişmişse '-dirty' eki.
+
+    Git yoksa ya da depo değilse None döner (loglama asla bu yüzden kırılmaz).
+    """
+    cwd = str(repo or _REPO_ROOT)
+    try:
+        sha = subprocess.run(
+            ["git", "rev-parse", "--short=12", "HEAD"],
+            cwd=cwd, capture_output=True, text=True, timeout=10, check=True,
+        ).stdout.strip()
+        dirty = subprocess.run(
+            ["git", "status", "--porcelain", "--untracked-files=no"],
+            cwd=cwd, capture_output=True, text=True, timeout=10, check=True,
+        ).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return f"{sha}-dirty" if dirty else sha
 
 SCHEMA = """
 PRAGMA foreign_keys = ON;
@@ -100,6 +123,8 @@ def get_or_create_experiment(
     row = conn.execute("SELECT id FROM experiments WHERE name = ?", (name,)).fetchone()
     if row:
         return int(row["id"])
+    if git_commit is None:
+        git_commit = current_git_commit()
     cur = conn.execute(
         "INSERT INTO experiments (name, created_at, git_commit, notes) VALUES (?, ?, ?, ?)",
         (name, time.time(), git_commit, notes),

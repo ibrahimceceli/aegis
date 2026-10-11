@@ -80,6 +80,21 @@ def test_oracle_version_migration_labels_old_rows_v1(tmp_path):
     assert new["oracle_version"] == "v2"
 
 
+def test_experiment_git_commit_autofilled_and_explicit_wins(tmp_path):
+    conn = _conn(tmp_path)
+    auto = db.get_or_create_experiment(conn, "auto")
+    row = conn.execute("SELECT git_commit FROM experiments WHERE id = ?", (auto,)).fetchone()
+    assert row["git_commit"] == db.current_git_commit()  # depo içinde: sha ya da sha-dirty
+
+    expl = db.get_or_create_experiment(conn, "explicit", git_commit="abc123")
+    row = conn.execute("SELECT git_commit FROM experiments WHERE id = ?", (expl,)).fetchone()
+    assert row["git_commit"] == "abc123"
+
+
+def test_current_git_commit_outside_repo_is_none(tmp_path):
+    assert db.current_git_commit(tmp_path) is None
+
+
 def test_generations_have_no_variant_columns(tmp_path):
     """Varyant sızdırma yasağı: üretim tablosunda varyant alanı olmamalı."""
     conn = _conn(tmp_path)
