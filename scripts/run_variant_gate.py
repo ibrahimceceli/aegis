@@ -14,6 +14,9 @@ Kullanim (konteyner, PYTHONPATH proje kokunu gosterir):
       --workspace-root /mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces \
       --out /tmp/gate_catalog_results.json \
       --which catalog
+
+  --db data/aegis.db ile her karar ayrica SQLite gate_results tablosuna yazilir
+  (run_label varsayilan olarak --which). JSON yazimi her durumda surer.
 """
 from __future__ import annotations
 
@@ -30,6 +33,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+from aegis import db as aegis_db  # noqa: E402
 from aegis.variant_gate import (  # noqa: E402
     CASES,
     CATALOG_VARIANTS,
@@ -146,6 +150,29 @@ def run_variant(workspace: Path, variant: dict, timeout: int) -> dict:
     return record
 
 
+def log_record(conn, rec: dict, run_label: str, git_commit) -> None:
+    """Bir runner kaydini gate_results'a yazar. Ayni etiketle yeniden kosu eskisinin yerine gecer."""
+    aegis_db.log_gate_result(
+        conn,
+        run_label=run_label,
+        cve_id=rec["cve_id"],
+        variant_id=rec["variant_id"],
+        operator_id=rec.get("operator_id") or "",
+        decision=rec["decision"],
+        hypothesis=rec.get("hypothesis"),
+        vulnerable_rc=rec.get("vulnerable_rc"),
+        fixed_rc=rec.get("fixed_rc"),
+        vulnerable_failure=rec.get("vulnerable_failure"),
+        fixed_failure=rec.get("fixed_failure"),
+        vulnerable_s=rec.get("vulnerable_s"),
+        fixed_s=rec.get("fixed_s"),
+        error=rec.get("error"),
+        source="run",
+        git_commit=git_commit,
+        replace=True,
+    )
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--workspace-root", required=True)
@@ -153,7 +180,12 @@ def main() -> None:
     ap.add_argument("--timeout", type=int, default=30)
     ap.add_argument("--only", help="Yalnizca bu CVE")
     ap.add_argument("--which", choices=sorted(VARIANT_SETS), default="pilot")
+    ap.add_argument("--db", help="Kararlari ayrica bu SQLite dosyasina yaz (gate_results)")
+    ap.add_argument("--run-label", help="gate_results.run_label (varsayilan: --which)")
     args = ap.parse_args()
+    conn = aegis_db.connect(args.db) if args.db else None
+    run_label = args.run_label or args.which
+    git_commit = aegis_db.current_git_commit() if conn is not None else None
     root = Path(args.workspace_root)
     selected = VARIANT_SETS[args.which]
     variants = [v for v in selected if not args.only or v["cve_id"] == args.only]
@@ -184,6 +216,8 @@ def main() -> None:
             print(f"    vuln_rc={rec['vulnerable_rc']} fixed_rc={rec['fixed_rc']} -> {rec['decision']}", flush=True)
         results.append(rec)
         flush()
+        if conn is not None:
+            log_record(conn, rec, run_label, git_commit)
     matched = sum(1 for r in results if r.get("hypothesis_match"))
     print(f"{len(results)} varyant, hipotez tutan {matched} -> {out}")
 

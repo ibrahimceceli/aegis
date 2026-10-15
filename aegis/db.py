@@ -84,10 +84,45 @@ CREATE TABLE IF NOT EXISTS evaluations (
     duration_s     REAL,
     log_path       TEXT,
     created_at     REAL NOT NULL,
+    oracle_version TEXT NOT NULL,                    -- v1 / v2 / v2-superseded; varsayılan YOK
     CHECK (oracle_kind = 'variant' OR variant_id IS NULL)
 );
 CREATE INDEX IF NOT EXISTS idx_eval_gen ON evaluations(generation_id);
+
+-- Varyant kabul kapısı (plan 6.2): her satır bir varyantın bir koşudaki kararı.
+-- Üretimden bağımsızdır; generations tablosuna bağlanmaz (sızdırma yasağı).
+CREATE TABLE IF NOT EXISTS gate_results (
+    id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+    run_label          TEXT NOT NULL,               -- örn. pilot, catalog, rest
+    cve_id             TEXT NOT NULL,
+    variant_id         TEXT NOT NULL,
+    operator_id        TEXT NOT NULL,
+    hypothesis         TEXT,
+    vulnerable_rc      INTEGER,
+    fixed_rc           INTEGER,
+    vulnerable_failure TEXT,                        -- JSON {category, token, summary}
+    fixed_failure      TEXT,                        -- JSON {category, token, summary}
+    decision           TEXT NOT NULL CHECK (decision IN (
+                           'accepted', 'rejected_not_positive', 'rejected_not_relevant',
+                           'rejected_wrong_failure', 'infra_error')),
+    recorded_decision  TEXT,                        -- koşu anında yazılan karar (içe aktarımda eski kural)
+    hypothesis_match   INTEGER,
+    vulnerable_s       REAL,
+    fixed_s            REAL,
+    error              TEXT,                        -- runner istisnası (infra_error)
+    source             TEXT NOT NULL,               -- 'run' ya da 'import:<json yolu>'
+    git_commit         TEXT,
+    created_at         REAL NOT NULL,
+    UNIQUE (run_label, cve_id, variant_id)
+);
+CREATE INDEX IF NOT EXISTS idx_gate_variant ON gate_results(cve_id, variant_id);
 """
+
+# Eski evaluations sütunları (oracle_version hariç), tablo yeniden kurulurken kopyalanır.
+_EVAL_COLS = (
+    "id, generation_id, oracle_kind, variant_id, apply_ok, functional_rc, "
+    "exploit_rc, decision, duration_s, log_path, created_at"
+)
 
 
 # oracle_version:
@@ -98,12 +133,47 @@ CREATE INDEX IF NOT EXISTS idx_eval_gen ON evaluations(generation_id);
 DEFAULT_ORACLE_VERSION = "v2"
 
 
+def _evaluations_ddl() -> str:
+    """SCHEMA'daki evaluations CREATE ifadesi (IF NOT EXISTS'siz), yeniden kurulum icin."""
+    start = SCHEMA.index("CREATE TABLE IF NOT EXISTS evaluations")
+    end = SCHEMA.index(");", start) + 2
+    return SCHEMA[start:end].replace(" IF NOT EXISTS", "", 1)
+
+
 def _migrate(conn: sqlite3.Connection) -> None:
-    cols = {r["name"] for r in conn.execute("PRAGMA table_info(evaluations)")}
-    if "oracle_version" not in cols:
-        # Mevcut satirlar v1 (kirli fonksiyonel sinyal) olarak etiketlenir.
-        conn.execute("ALTER TABLE evaluations ADD COLUMN oracle_version TEXT NOT NULL DEFAULT 'v1'")
+    """Eski evaluations tablosunu yeni semaya tasir.
+
+    Iki eski bicim var: (a) oracle_version sutunu hic yok; (b) sutun ALTER ile
+    DEFAULT 'v1' olarak eklenmis. (b)'de oracle_version vermeyen her yeni kayit
+    sessizce v1 olurdu. SQLite varsayilani kaldirmaya izin vermedigi icin tablo
+    yeniden kurulur. Mevcut satirlarin etiketi korunur; sutunu olmayanlar v1 olur
+    (kirli fonksiyonel sinyal donemi).
+    """
+    info = {r["name"]: r for r in conn.execute("PRAGMA table_info(evaluations)")}
+    col = info.get("oracle_version")
+    if col is not None and col["dflt_value"] is None:
+        return
+    version_src = "oracle_version" if col is not None else "'v1'"
+    conn.commit()
+    conn.execute("PRAGMA foreign_keys = OFF")  # transaction icinde etkisiz; once kapatilir
+    try:
+        # DDL de geri alinabilsin diye acik transaction (sqlite3 DDL'de kendisi baslatmaz).
+        conn.execute("BEGIN")
+        try:
+            conn.execute("ALTER TABLE evaluations RENAME TO evaluations_legacy")
+            conn.execute(_evaluations_ddl())
+            conn.execute(
+                f"INSERT INTO evaluations ({_EVAL_COLS}, oracle_version) "
+                f"SELECT {_EVAL_COLS}, {version_src} FROM evaluations_legacy"
+            )
+            conn.execute("DROP TABLE evaluations_legacy")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_eval_gen ON evaluations(generation_id)")
+        except Exception:
+            conn.rollback()
+            raise
         conn.commit()
+    finally:
+        conn.execute("PRAGMA foreign_keys = ON")
 
 
 def connect(path: str | Path) -> sqlite3.Connection:
@@ -197,4 +267,70 @@ def log_evaluation(
         ),
     )
     conn.commit()
+    return int(cur.lastrowid)
+
+
+GATE_FAILURE_KEYS = ("category", "token", "summary")
+
+# git_commit icin "verilmedi" isareti: None bilerek "bilinmiyor" demektir (ice aktarim).
+_AUTO_COMMIT = object()
+
+
+def _failure_json(failure: Optional[dict]) -> Optional[str]:
+    if failure is None:
+        return None
+    return json.dumps({k: failure.get(k) for k in GATE_FAILURE_KEYS}, ensure_ascii=False)
+
+
+def log_gate_result(
+    conn: sqlite3.Connection,
+    *,
+    run_label: str,
+    cve_id: str,
+    variant_id: str,
+    operator_id: str,
+    decision: str,
+    source: str = "run",
+    hypothesis: Optional[str] = None,
+    vulnerable_rc: Optional[int] = None,
+    fixed_rc: Optional[int] = None,
+    vulnerable_failure: Optional[dict] = None,
+    fixed_failure: Optional[dict] = None,
+    recorded_decision: Optional[str] = None,
+    vulnerable_s: Optional[float] = None,
+    fixed_s: Optional[float] = None,
+    error: Optional[str] = None,
+    git_commit: Any = _AUTO_COMMIT,
+    replace: bool = False,
+    commit: bool = True,
+) -> int:
+    """Bir kapi kararini yazar. Ayni (run_label, cve_id, variant_id) ikinci kez
+    yazilirsa IntegrityError; replace=True ise eski satirin yerine gecer.
+
+    git_commit verilmezse calisma anindaki commit yazilir (konteynerde git yoksa None);
+    git_commit=None acikca 'bilinmiyor' demektir.
+    """
+    if git_commit is _AUTO_COMMIT:
+        git_commit = current_git_commit()
+    if recorded_decision is None:
+        recorded_decision = decision
+    verb = "INSERT OR REPLACE" if replace else "INSERT"
+    cur = conn.execute(
+        f"""{verb} INTO gate_results
+           (run_label, cve_id, variant_id, operator_id, hypothesis,
+            vulnerable_rc, fixed_rc, vulnerable_failure, fixed_failure,
+            decision, recorded_decision, hypothesis_match, vulnerable_s, fixed_s,
+            error, source, git_commit, created_at)
+           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+        (
+            run_label, cve_id, variant_id, operator_id, hypothesis,
+            vulnerable_rc, fixed_rc,
+            _failure_json(vulnerable_failure), _failure_json(fixed_failure),
+            decision, recorded_decision,
+            None if hypothesis is None else int(decision == hypothesis),
+            vulnerable_s, fixed_s, error, source, git_commit, time.time(),
+        ),
+    )
+    if commit:
+        conn.commit()
     return int(cur.lastrowid)

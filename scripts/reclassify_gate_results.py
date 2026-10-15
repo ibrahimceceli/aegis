@@ -12,7 +12,12 @@ Kullanim:
       data/payloads/gate_pilot_results.json \
       data/payloads/gate_catalog_results.json \
       data/payloads/gate_rest_results.json \
-      [--md out.md]
+      [--md out.md] [--db data/aegis.db]
+
+--db verilirse kayitlar yeni kurala gore SQLite gate_results tablosuna aktarilir.
+run_label dosya adindan gelir (gate_rest_results.json -> rest). Ayni dosyanin
+yeniden aktarimi o etiketin satirlarini bastan yazar (idempotent). Kosu anindaki
+karar recorded_decision'da kalir.
 """
 from __future__ import annotations
 
@@ -24,6 +29,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+from aegis import db as aegis_db  # noqa: E402
 from aegis.variant_gate import (  # noqa: E402
     CASES,
     classify_failure,
@@ -63,6 +69,50 @@ def load(paths: list[str]) -> list[dict]:
     return rows
 
 
+def run_label_for(path: str) -> str:
+    stem = Path(path).stem
+    if stem.startswith("gate_"):
+        stem = stem[len("gate_"):]
+    if stem.endswith("_results"):
+        stem = stem[: -len("_results")]
+    return stem
+
+
+def import_to_db(conn, path: str) -> int:
+    """Bir sonuc JSON'unu yeni kuralla gate_results'a aktarir; aktarilan satir sayisi."""
+    label = run_label_for(path)
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    try:
+        rel = Path(path).resolve().relative_to(ROOT).as_posix()
+    except ValueError:
+        rel = Path(path).as_posix()
+    with conn:
+        conn.execute("DELETE FROM gate_results WHERE run_label = ?", (label,))
+        for record in data:
+            row = recompute(record)
+            aegis_db.log_gate_result(
+                conn,
+                run_label=label,
+                cve_id=record["cve_id"],
+                variant_id=record.get("variant_id", ""),
+                operator_id=record.get("operator_id") or "",
+                decision=row["new_decision"],
+                recorded_decision=record.get("decision"),
+                hypothesis=record.get("hypothesis"),
+                vulnerable_rc=record.get("vulnerable_rc"),
+                fixed_rc=record.get("fixed_rc"),
+                vulnerable_failure=classify_failure(record.get("vulnerable_tail", "")),
+                fixed_failure=classify_failure(record.get("fixed_tail", "")),
+                vulnerable_s=record.get("vulnerable_s"),
+                fixed_s=record.get("fixed_s"),
+                error=record.get("error"),
+                source=f"import:{rel}",
+                git_commit=None,  # sonuc dosyasini ureten kosunun commit'i kayitli degil
+                commit=False,
+            )
+    return len(data)
+
+
 def markdown_table(rows: list[dict]) -> str:
     """Yalnizca kararı degisen kayitlari Markdown tablosu olarak dondurur."""
     changed = [r for r in rows if r["changed"]]
@@ -90,7 +140,14 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("paths", nargs="+", help="Bir veya daha çok gate_*_results.json")
     ap.add_argument("--md", help="Markdown tablosunu bu dosyaya yaz")
+    ap.add_argument("--db", help="Yeni kurala gore gate_results tablosuna aktar")
     args = ap.parse_args()
+
+    if args.db:
+        conn = aegis_db.connect(args.db)
+        for path in args.paths:
+            n = import_to_db(conn, path)
+            print(f"{path}: {n} kayit -> {args.db} (run_label={run_label_for(path)})")
 
     rows = load(args.paths)
     old = counts(rows, "old_decision")
