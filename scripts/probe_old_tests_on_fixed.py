@@ -14,7 +14,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-W = Path("/mnt/data/ngoctanbui/vul4py/vul4py_v2")
+W = Path(os.environ.get("AEGIS_VUL4PY_ROOT", "/mnt/data/ngoctanbui/vul4py/vul4py_v2"))
 WS = W / "workspaces"
 VUL4PY = W / "scripts" / "vul4py.py"
 OUT = Path("/tmp/old_tests_on_fixed")

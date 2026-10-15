@@ -23,7 +23,9 @@ for agent, expect in ((ARGS.gold, "plausible"), (ARGS.noop, "fail_exploit")):
     odd = []
     for p in sorted((ROOT / "data/evals" / agent).glob("*/eval.json")):
         ev = json.loads(p.read_text(encoding="utf-8-sig"))
-        if not ev["apply_ok"]:
+        if ev["apply_ok"] is None and "timeout" in (ev.get("notes") or ""):
+            d = "fail_timeout"  # zaman asimi yedek JSON'u: apply_ok bilinmiyor
+        elif not ev["apply_ok"]:
             d = "apply_fail"
         elif ev["plausible"]:
             d = "plausible"

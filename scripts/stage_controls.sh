@@ -3,7 +3,7 @@
 # v2 ajan adlarina kopyalar ve runs/jobs.txt dosyasina EKLER.
 # Kullanim: stage_controls.sh <id_listesi_dosyasi> [prefix]
 # Not: gold2 yok ise "MISSING" yazar (controls.py once calistirilmali).
-W=/mnt/data/ngoctanbui/vul4py/vul4py_v2
+W=${AEGIS_VUL4PY_ROOT:-/mnt/data/ngoctanbui/vul4py/vul4py_v2}
 IDS="$1"
 PREFIX="${2:-v2_}"
 cd "$W/runs" || exit 1

@@ -2,7 +2,7 @@
 # Konteynerde calisir. Gold (referans duzeltme) adayinin fonksiyonel kosusunda BASARISIZ olan
 # test kimliklerini cikarir (pytest kisa ozet satirlari: "FAILED <nodeid> - ...").
 # Kullanim: extract_gold_failures.sh <agent> ID1 ID2 ...   (orn. v2_gold)
-W=/mnt/data/ngoctanbui/vul4py/vul4py_v2
+W=${AEGIS_VUL4PY_ROOT:-/mnt/data/ngoctanbui/vul4py/vul4py_v2}
 AG="$1"; shift
 for vid in "$@"; do
   f="$W/workspaces/$vid/logs/functional_${AG}_candidate.log"

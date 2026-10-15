@@ -4,11 +4,12 @@ Sapma varsa (ozellikle new_test_files'ta), aday dizinleri (vulnerable'dan kopyal
 exploit testini iceriyor demektir.
 """
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
 
-W = Path("/mnt/data/ngoctanbui/vul4py/vul4py_v2")
+W = Path(os.environ.get("AEGIS_VUL4PY_ROOT", "/mnt/data/ngoctanbui/vul4py/vul4py_v2"))
 ids = Path(sys.argv[1]).read_text().split()
 
 print("cve\tdirty_files\tdirty_new_test_files\tuntracked_tests\thas_git")

@@ -4,10 +4,11 @@ Kullanim: python3 rescan_status.py ID1 ID2 ...
 Her ornek icin functional_fixed.log degisme saati ve junit/rc ozeti (varsa).
 """
 import datetime
+import os
 import sys
 from pathlib import Path
 
-W = Path("/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces")
+W = Path(os.environ.get("AEGIS_VUL4PY_ROOT", "/mnt/data/ngoctanbui/vul4py/vul4py_v2")) / "workspaces"
 for vid in sys.argv[1:]:
     lg = W / vid / "logs"
     f = lg / "functional_fixed.log"

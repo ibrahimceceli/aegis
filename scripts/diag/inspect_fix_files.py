@@ -1,8 +1,9 @@
 """Konteynerde calisir: vulnerable ile fixed arasinda hangi dosyalar farkli?"""
+import os
 import subprocess
 import sys
 
-W = "/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces"
+W = os.environ.get("AEGIS_VUL4PY_ROOT", "/mnt/data/ngoctanbui/vul4py/vul4py_v2") + "/workspaces"
 for vid in sys.argv[1:]:
     out = subprocess.run(
         ["diff", "-rq", "-x", ".git", "-x", "__pycache__", "-x", ".venv", "-x", "*.pyc",

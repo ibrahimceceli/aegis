@@ -25,6 +25,9 @@ from aegis import db  # noqa: E402
 
 
 def decide(ev: dict) -> str:
+    # run_eval_jobs.sh'in zaman asimi/cokme yedek JSON'u: apply_ok bilinmiyor (null).
+    if ev.get("apply_ok") is None and "timeout" in (ev.get("notes") or ""):
+        return "fail_timeout"
     if not ev.get("apply_ok"):
         return "apply_fail"
     if ev.get("plausible"):

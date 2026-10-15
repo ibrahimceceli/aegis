@@ -5,12 +5,13 @@ Bunlar exploit testinin okuyabilecegi ama overlay'in (yalnizca new_test_files) t
 Cikti: TSV; 'eksik' = aday (vulnerable HEAD) icinde yok veya icerik farkli.
 Kullanim: python3 find_missing_fixtures.py <id_listesi_dosyasi>
 """
+import os
 import re
 import subprocess
 import sys
 from pathlib import Path
 
-W = Path("/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces")
+W = Path(os.environ.get("AEGIS_VUL4PY_ROOT", "/mnt/data/ngoctanbui/vul4py/vul4py_v2")) / "workspaces"
 # test dizini bilesenleri
 TESTDIR = re.compile(r"(^|/)(tests?|testing|test_data|testdata|fixtures?|assets|data)(/|$)", re.I)
 
