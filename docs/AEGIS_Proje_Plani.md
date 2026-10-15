@@ -471,12 +471,32 @@ yama uygulandığı halde bir koşu sonuç üretmediğinde (kurulum/ortam hatas�
    yapılır (6.3.1).
 2. **Testler düzeltmenin API şekline bağlı olabilir.** Örneğin `CVE-2023-47163`'te exploit testi,
    düzeltmenin eklediği `TooManyNodesError` sınıfının varlığını bekler; bir modelin bu örnekte
-   başarılı olması o sınıf adını tahmin etmesine bağlıdır.
+   başarılı olması o sınıf adını tahmin etmesine bağlıdır. İkinci örnek `CVE-2025-61920` (authlib
+   JWS): resmî test ve varyant kapısı şablonu, aşırı uzun parçanın `ValueError` ile reddedilmesini
+   bekler (`pytest.raises(ValueError)`). Parçayı boyut sınırıyla reddeden ama başka bir istisna türü
+   kullanan (ör. bir `JoseError` alt sınıfı) doğru bir yama da bu örnekte başarısız sayılır. Bu
+   örnekteki PGS ve Yanıltıcı Onarım kararları elle gözden geçirilir; istisna türü uyuşmazlığından
+   kaynaklanan başarısızlık aşırı-uyum olarak raporlanmaz, ayrı belirtilir.
 3. **Onarılamayan örnekler.** Başlangıçta 42 örnek `UNEXPECTED`, 19 örnek `INFRA_BROKEN` kaldı.
    Birçoğunda exploit testi **düzeltilmiş kodda bile** başarısız olduğundan, onarmak oracle'ı
    değiştirmek anlamına gelirdi; bu örnekler bilinçli olarak kapsam dışı bırakıldı.
 4. **Bazı testler takılır** (örn. `CVE-2024-49768`); koşumlarda zaman aşımı zorunludur ve bu durum
    `fail_timeout` olarak ayrı kaydedilir.
+5. **Baseline mükemmel lokalizasyon görür.** Doğrudan prompt tabanında model, düzeltme commit'inin
+   değiştirdiği satırları içeren kod parçalarını alır (`aegis/prompting.py`). Düzeltmenin kendisini,
+   commit kimliğini veya varyantları görmez. Bu tercih, baseline'ı gerçekçi bir doğrudan
+   prompt'tan daha güçlü kılar ve tespit/lokalizasyonu ölçümün dışında tutar. RQ2'de ajan tabanıyla
+   karşılaştırma yapılırken ya bütün kollara aynı lokalizasyon verilir ya da K2'nin kendi
+   lokalizasyonuyla koşulan bir kol ayrıca raporlanır. Bu fark sonuç tablolarında belirtilir.
+
+**Model kararı (7. bölümden sapma).** Baseline, ticari bir API modeli yerine açık ağırlıklı
+`Qwen/Qwen2.5-Coder-32B-Instruct-AWQ` ile koşuldu (Kaggle, vLLM, 8K bağlam). Gerekçe: maliyet ve
+tekrarlanabilirlik (sabit ağırlıklar, seed). Sonucu: Vul4Py'ın yayınlanmış (kapalı ağırlıklı ticari
+modellerle elde edilmiş) sayılarıyla doğrudan karşılaştırma yapılamaz; karşılaştırma yalnızca
+yöntemsel düzeyde yapılır. Aynı sonuçlar, K5'teki "açık ağırlıklı model sonuçlarının ilk kez
+raporlanması" katkısına da girdi olur. Bütçe elverirse en az bir ticari modelle küçük bir
+karşılaştırma kolu eklenir. Kaggle'da toplu üretim yapıldığı için istek başına gecikme yoktur;
+yalnızca parti süresi (`batch_wall_s`) loglanır ve maliyet ekseni token sayısı üzerinden raporlanır.
 
 ### 6.4 Kod özellik grafı ve taint yolu çıkarımı
 
@@ -544,7 +564,7 @@ güvenli sandbox iddiası taşımaz.
 | Program analizi | Python soyut sözdizim ağacı modülü, tree-sitter, çağrı grafı araçları | Yaklaşık taint analizi |
 | Statik analiz | Semgrep | Adım 6 yeniden analizi ve lokalizasyon desteği |
 | Eniyileme | Maliyet-duyarlı açgözlü + tamsayı programlama çözücüsü (ör. OR-Tools CP-SAT) | Küçük örnekte optimumla karşılaştırma |
-| Yama üretici model | Ticari API modeli (ana) + açık ağırlıklı kod modeli (K5) | Ana deneyler referansla karşılaştırılabilir olmalı |
+| Yama üretici model | Açık ağırlıklı kod modeli (Qwen2.5-Coder-32B-AWQ, ana) + bütçe elverirse ticari API modeli (karşılaştırma kolu) | Sapmanın gerekçesi 6.3.2'de |
 | Embedding | Kod-uyumlu gömme modeli | Kanıt skorlaması ve ablasyon tabanı |
 | İnce ayar | QLoRA (PEFT) | Yalnızca K5 kolu |
 | Deney/log | Yapılandırılmış loglama + SQLite + maliyet takibi | 1. haftadan itibaren aktif |
@@ -580,8 +600,9 @@ bilimsel bulgudur.
   (McNemar / eşlenmiş önyükleme) kullanılır.
 - **Maliyet ölçümü.** Token tüketimi, model çağrısı sayısı, duvar-saati süresi ve ajan adım sayısı
   birinci sınıf metriklerdir ve her koşumda loglanır.
-- **Referansla karşılaştırma.** Ana deneyler, referans veri kümesinin yayınlanmış sonuçlarıyla
-  karşılaştırılabilir model ve ayarlarla koşulur.
+- **Referansla karşılaştırma.** Ana deneyler açık ağırlıklı modelle koşulduğu için referans veri
+  kümesinin yayınlanmış sonuçlarıyla sayısal karşılaştırma yapılmaz (6.3.2, model kararı). Bütçe
+  elverirse ticari bir modelle küçük bir karşılaştırma kolu eklenir.
 
 ---
 

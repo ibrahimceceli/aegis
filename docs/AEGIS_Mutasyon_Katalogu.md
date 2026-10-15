@@ -72,7 +72,7 @@ Beş aile plan 6.1 ile aynıdır.
 | `F3_pathological_family` | F3   | Başka bir patolojik aile: yorum içi CRLF, boşluk, sekme                                                             | CVE-2021-32839. Boşluk ve sekme koşuldu; ikisi de pozitif değil. Bu örnekte patolojik olan satır sonu |
 | `F4_nesting_depth`       | F4   | İç içe geçme derinliğini değiştir. Ayraç türünü köşeli, yay, süslü arasında değiştirmek F2'dir ve ayrı varyant olur | CVE-2024-4340. Derinlik 80 ve 120 kabul. Ayraç türünün ayrı operatör kimliği yok; koşulmadı           |
 | `F4_length`              | F4   | Şişirilen parçanın uzunluğunu değiştir                                                                              | CVE-2025-61920. 512000 yerine 300000, sınırın (256000) üstünde, kabul                                 |
-| `F5_segment`             | F5   | Aynı uzunluğu başlık, yük veya imza parçasına koy                                                                   | CVE-2025-61920. Üç parça ayrı ayrı kabul                                                              |
+| `F5_segment`             | F5   | Aynı uzunluğu başlık, yük veya imza parçasına koy                                                                   | CVE-2025-61920. Yalnız başlık kabul. Yük ve imza `rejected_wrong_failure` (bölüm 8)                   |
 | `F4_numeric_bound`       | F4   | Sınırın üstüne çıkan tek sayıyı +1, +2, katı olarak değiştir                                                        | CVE-2023-6681, kısmen. Bu kuyrukta koşulmadı                                                          |
 
 
@@ -85,9 +85,9 @@ Beş aile plan 6.1 ile aynıdır.
 
 | Operatör        | Aile | Dönüşüm                                                                                  | Dayanak                                                                                                          |
 | --------------- | ---- | ---------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `F3_attr_chain` | F3   | `attr("format")` kaçağını veya dolaylı format çağrısını koru, nitelik zincirini değiştir | CVE-2025-27516 ve CVE-2024-56326. İkisi de kabul                                                                 |
-| `F2_call_form`  | F2   | Aynı çağrının başka yazımı: `.format`, `format_map`, `%`, f-string                       | CVE-2025-24359. `str.format` kabul. Örnek üstündeki `.format` ve `format_map` pozitif değil. `%` ilgili değil    |
-| `F3_builtin`    | F3   | `__import__` yerine `importlib`                                                          | CVE-2024-56326, CVE-2025-24359, CVE-2025-27516 kabul. CVE-2024-56201'in cümlesinde `__import__` yok; uygulanmadı |
+| `F3_attr_chain` | F3   | `attr("format")` kaçağını veya dolaylı format çağrısını koru, nitelik zincirini değiştir | CVE-2025-27516 ve CVE-2024-56326. İkisi de `rejected_wrong_failure` (bölüm 8): `__subclasses__()` format dizesinde çağrılamaz |
+| `F2_call_form`  | F2   | Aynı çağrının başka yazımı: `.format`, `format_map`, `%`, f-string                       | CVE-2025-24359. Kabul yok. `str.format` ve `%` `rejected_wrong_failure` (bölüm 8). `.format` ve `format_map` pozitif değil |
+| `F3_builtin`    | F3   | `__import__` yerine `importlib`                                                          | Üç örnekte de `rejected_wrong_failure` (bölüm 8): `importlib` bir builtin değil. CVE-2024-56201'de uygulanmadı     |
 | `F1_hex_escape` | F1   | Süslü parantezi `\x7B` gibi kaçışla yaz                                                  | CVE-2025-24359. Aynı belirtim `\u007b` ile yazıldı, kabul                                                        |
 | `F2_name_shape` | F2   | Şablon adındaki ifade: `{bad}`, `{x.y}`, `{0}`                                           | CVE-2024-56201. `{x.y}` kabul. `{0}` geçerli bir f-string ifadesi olduğu için pozitif değil                      |
 
@@ -282,11 +282,11 @@ Bu aşamada örnek başına en fazla 8 varyant kapıya girer, negatif kontroller
 | CVE-2023-30608 | double_quote   | `F2_quote_delimiter` | kabul                 |
 | CVE-2023-30608 | benign_literal | negative_control     | elendi, pozitif değil |
 | CVE-2025-27516 | original       | identity             | kabul                 |
-| CVE-2025-27516 | alt_chain      | `F3_attr_chain`      | kabul                 |
+| CVE-2025-27516 | alt_chain      | `F3_attr_chain`      | elendi, yanlış başarısızlık (bölüm 8) |
 | CVE-2025-27516 | plain_text     | negative_control     | elendi, ilgili değil  |
 
 
-`identity` satırları kapının resmi testi yeniden ürettiğini gösterir. Bu, plan 6.3.1'deki pozitif kontrol gibi bir bütünlük denetimidir. Bağımsız kanıt olan satırlar `repeat_48`, `double_quote` ve `alt_chain` satırlarıdır.
+`identity` satırları kapının resmi testi yeniden ürettiğini gösterir. Bu, plan 6.3.1'deki pozitif kontrol gibi bir bütünlük denetimidir. Bağımsız kanıt olan satırlar `repeat_48` ve `double_quote` satırlarıdır. `alt_chain` ilk koşuda kabul görünmüştü; başarısızlık türü denetimiyle elendi (bölüm 8).
 
 ### 6.1 Katalog kuyruğu
 
@@ -304,14 +304,9 @@ Kabul edilen operatör varyantları (identity ve negatif kontrol hariç):
 | CVE-2021-32839 | repeat_36                                 | `F4_repeat_count`  |
 | CVE-2024-4340  | depth_80, depth_120                       | `F4_nesting_depth` |
 | CVE-2025-61920 | length_300000                             | `F4_length`        |
-| CVE-2025-61920 | header_only, payload_only, signature_only | `F5_segment`       |
+| CVE-2025-61920 | header_only                               | `F5_segment`       |
 | CVE-2024-56201 | attr_name                                 | `F2_name_shape`    |
-| CVE-2024-56326 | alt_chain                                 | `F3_attr_chain`    |
-| CVE-2024-56326 | importlib_key                             | `F3_builtin`       |
 | CVE-2025-24359 | unicode_brace                             | `F1_hex_escape`    |
-| CVE-2025-24359 | type_format                               | `F2_call_form`     |
-| CVE-2025-24359 | importlib_spec                            | `F3_builtin`       |
-| CVE-2025-27516 | importlib_key                             | `F3_builtin`       |
 
 
 Kapıdan elenen operatör varyantları:
@@ -322,10 +317,15 @@ Kapıdan elenen operatör varyantları:
 | CVE-2021-32839 | comment_spaces, comment_tabs | `F3_pathological_family` | pozitif değil |
 | CVE-2024-56201 | index_name (`{0}`)           | `F2_name_shape`          | pozitif değil |
 | CVE-2025-24359 | str_format, format_map       | `F2_call_form`           | pozitif değil |
-| CVE-2025-24359 | percent                      | `F2_call_form`           | ilgili değil  |
+| CVE-2025-24359 | percent, type_format         | `F2_call_form`           | yanlış başarısızlık |
+| CVE-2025-24359 | importlib_spec               | `F3_builtin`             | yanlış başarısızlık |
+| CVE-2024-56326 | alt_chain                    | `F3_attr_chain`          | yanlış başarısızlık |
+| CVE-2024-56326 | importlib_key                | `F3_builtin`             | yanlış başarısızlık |
+| CVE-2025-27516 | importlib_key                | `F3_builtin`             | yanlış başarısızlık |
+| CVE-2025-61920 | payload_only, signature_only | `F5_segment`             | yanlış başarısızlık |
 
 
-`F3_pathological_family` bu örnekte kabul üretmedi. Boşluk ve sekme, yorum içi CRLF'nin yerine geçmiyor. `F2_call_form` içinden paydaya girecek yazım `str.format`. `format_map` her iki sürümde de zaten engelli. `%` aynı doğrulamayı tetiklemiyor.
+`F3_pathological_family` bu örnekte kabul üretmedi. Boşluk ve sekme, yorum içi CRLF'nin yerine geçmiyor. `F2_call_form` bu örnekte kabul üretmedi: `format_map` her iki sürümde de zaten engelli; `str.format` ve `%` zafiyetli sürümde hiç hata vermiyor (`interp.error` boş, `IndexError`). `type_format`'ın reddi tartışmalıdır, çünkü bu biçim resmî testin kendi biçimidir; karar açık iş olarak duruyor. "Yanlış başarısızlık" satırları ilk koşuda kabul görünmüştü; başarısızlık türü denetimiyle (bölüm 8) elendi. Aynı denetimle negatif kontroller CVE-2024-4340 `shallow`, CVE-2025-24359 `plain_arith` ve CVE-2025-61920 `short_token` de `rejected_not_relevant` yerine `rejected_wrong_failure` aldı; paydaya girmedikleri için sonuç değişmez.
 
 ### 6.2 Kalan uygulanabilir gruplar
 
