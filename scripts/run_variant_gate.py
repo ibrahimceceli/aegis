@@ -1,4 +1,4 @@
-"""Pilot varyant kabul kapisini iki ornekte kosturur. KONTEYNER ICINDE calisir.
+"""Varyant kabul kapisini kosturur. KONTEYNER ICINDE calisir.
 
 Resmi test dosyasina ve vulnerable/fixed kaynak agacina dokunmaz. Varyant,
 tests/_aegis_variant_gate.py olarak yazilir, pytest o dosyayla sinirli kalir,
@@ -7,7 +7,13 @@ dosya finally ile silinir.
 Kullanim (konteyner, PYTHONPATH proje kokunu gosterir):
   python3 scripts/run_variant_gate.py \
       --workspace-root /mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces \
-      --out /tmp/gate_pilot_results.json
+      --out /tmp/gate_pilot_results.json \
+      --which pilot
+
+  python3 scripts/run_variant_gate.py \
+      --workspace-root /mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces \
+      --out /tmp/gate_catalog_results.json \
+      --which catalog
 """
 from __future__ import annotations
 
@@ -16,7 +22,9 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 import time
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -24,25 +32,53 @@ sys.path.insert(0, str(ROOT))
 
 from aegis.variant_gate import (  # noqa: E402
     CASES,
+    CATALOG_VARIANTS,
     PILOT_VARIANTS,
+    REST_VARIANTS,
+    classify_failure,
+    forget_bytecode,
     gate_decision,
+    isolated_pytest_env,
     render_variant_test,
 )
 
+VARIANT_SETS = {
+    "pilot": PILOT_VARIANTS,
+    "catalog": CATALOG_VARIANTS,
+    "rest": REST_VARIANTS,
+}
 
-def pytest_rc(proj: Path, relpath: str, timeout: int) -> tuple[int, float, str]:
-    """(rc, saniye, son cikti). rc=124 zaman asimi, rc=-1 python yok."""
+
+def junit_failure_text(junit_path: Path) -> str:
+    """junitxml'deki ilk failure/error icin 'mesaj + govde' birlestir. Yoksa bos.
+
+    classify_failure, pytest kuyruguyla ayni bicimi okudugundan message/text dogrudan verilir.
+    """
+    try:
+        root = ET.parse(junit_path).getroot()
+    except (ET.ParseError, OSError):
+        return ""
+    for case in root.iter("testcase"):
+        for tag in ("failure", "error"):
+            node = case.find(tag)
+            if node is not None:
+                parts = [node.get("message") or "", node.text or ""]
+                return "\n".join(p for p in parts if p.strip())
+    return ""
+
+
+def pytest_rc(proj: Path, relpath: str, timeout: int) -> tuple[int, float, str, str]:
+    """(rc, saniye, son cikti, junit_failure_metni). rc=124 zaman asimi, rc=-1 python yok."""
     python = proj / ".venv" / "bin" / "python"
     if not python.is_file():
-        return -1, 0.0, f"venv python yok: {python}"
-    env = os.environ.copy()
-    env.pop("PYTHONHOME", None)
-    env["PYTHONNOUSERSITE"] = "1"
-    env["VIRTUAL_ENV"] = str(proj / ".venv")
-    env["PATH"] = str(proj / ".venv" / "bin") + os.pathsep + env.get("PATH", "")
+        return -1, 0.0, f"venv python yok: {python}", ""
+    env = isolated_pytest_env(proj)
+    forget_bytecode(proj, relpath)
+    junit = Path(tempfile.gettempdir()) / f"aegis_junit_{os.getpid()}_{int(time.time()*1000)}.xml"
+    junit.unlink(missing_ok=True)
     start = time.time()
     proc = subprocess.Popen(
-        [str(python), "-m", "pytest", "-q", "--tb=line", relpath],
+        [str(python), "-m", "pytest", "-q", "--tb=line", f"--junitxml={junit}", relpath],
         cwd=str(proj),
         env=env,
         stdout=subprocess.PIPE,
@@ -57,7 +93,9 @@ def pytest_rc(proj: Path, relpath: str, timeout: int) -> tuple[int, float, str]:
         os.killpg(proc.pid, 9)
         proc.wait()
         rc, out = 124, f"[timeout {timeout}s]"
-    return rc, round(time.time() - start, 3), out[-2000:]
+    junit_text = junit_failure_text(junit) if junit.exists() else ""
+    junit.unlink(missing_ok=True)
+    return rc, round(time.time() - start, 3), out[-2000:], junit_text
 
 
 def run_variant(workspace: Path, variant: dict, timeout: int) -> dict:
@@ -78,13 +116,17 @@ def run_variant(workspace: Path, variant: dict, timeout: int) -> dict:
     try:
         for path in paths:
             path.write_text(source, encoding="utf-8", newline="\n")
-        v_rc, v_s, v_out = pytest_rc(trees[0], case["relpath"], timeout)
-        f_rc, f_s, f_out = pytest_rc(trees[1], case["relpath"], timeout)
+        v_rc, v_s, v_out, v_junit = pytest_rc(trees[0], case["relpath"], timeout)
+        f_rc, f_s, f_out, f_junit = pytest_rc(trees[1], case["relpath"], timeout)
     finally:
         for path in paths:
             path.unlink(missing_ok=True)
     leftover = [str(p) for p in paths if p.exists()]
-    decision = gate_decision(v_rc, f_rc)
+    # Basarisizlik turunu junit mesajindan cikar; junit bossa (timeout vb.) pytest kuyruguna dus.
+    vulnerable_failure = classify_failure(v_junit or v_out)
+    fixed_failure = classify_failure(f_junit or f_out)
+    positive_failure = case.get("positive_failure")
+    decision = gate_decision(v_rc, f_rc, vulnerable_failure, positive_failure)
     record.update(
         {
             "vulnerable_rc": v_rc,
@@ -93,6 +135,9 @@ def run_variant(workspace: Path, variant: dict, timeout: int) -> dict:
             "fixed_s": f_s,
             "decision": decision,
             "hypothesis_match": decision == variant.get("hypothesis"),
+            "positive_failure": positive_failure,
+            "vulnerable_failure": {k: vulnerable_failure[k] for k in ("category", "token", "summary")},
+            "fixed_failure": {k: fixed_failure[k] for k in ("category", "token", "summary")},
             "leftover_files": leftover,
             "vulnerable_tail": v_out,
             "fixed_tail": f_out,
@@ -107,18 +152,39 @@ def main() -> None:
     ap.add_argument("--out", required=True)
     ap.add_argument("--timeout", type=int, default=30)
     ap.add_argument("--only", help="Yalnizca bu CVE")
+    ap.add_argument("--which", choices=sorted(VARIANT_SETS), default="pilot")
     args = ap.parse_args()
     root = Path(args.workspace_root)
-    variants = [v for v in PILOT_VARIANTS if not args.only or v["cve_id"] == args.only]
-    results = []
+    selected = VARIANT_SETS[args.which]
+    variants = [v for v in selected if not args.only or v["cve_id"] == args.only]
+    out = Path(args.out)
+    results: list = []
+
+    def flush() -> None:
+        """Her varyanttan sonra artimli yaz: kosu yarida kesilse de sonuclar diskte kalir."""
+        out.write_text(json.dumps(results, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+
     for variant in variants:
         print(f"[+] {variant['cve_id']} {variant['variant_id']}", flush=True)
-        rec = run_variant(root / variant["cve_id"], variant, args.timeout)
-        print(f"    vuln_rc={rec['vulnerable_rc']} fixed_rc={rec['fixed_rc']} -> {rec['decision']}", flush=True)
+        try:
+            rec = run_variant(root / variant["cve_id"], variant, args.timeout)
+        except Exception as exc:  # tek varyantin hatasi kosuyu durdurmasin
+            rec = {
+                "cve_id": variant["cve_id"],
+                "variant_id": variant["variant_id"],
+                "operator_id": variant.get("operator_id"),
+                "hypothesis": variant.get("hypothesis"),
+                "note": variant.get("note", ""),
+                "decision": "infra_error",
+                "hypothesis_match": False,
+                "error": f"{type(exc).__name__}: {exc}",
+            }
+            print(f"    HATA: {rec['error']} -> infra_error", flush=True)
+        else:
+            print(f"    vuln_rc={rec['vulnerable_rc']} fixed_rc={rec['fixed_rc']} -> {rec['decision']}", flush=True)
         results.append(rec)
-    out = Path(args.out)
-    out.write_text(json.dumps(results, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-    matched = sum(1 for r in results if r["hypothesis_match"])
+        flush()
+    matched = sum(1 for r in results if r.get("hypothesis_match"))
     print(f"{len(results)} varyant, hipotez tutan {matched} -> {out}")
 
 
