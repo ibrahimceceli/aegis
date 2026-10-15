@@ -20,6 +20,8 @@ def test_run_label_from_file_name():
     rc = _load("reclassify_gate_results")
     assert rc.run_label_for("data/payloads/gate_rest_results.json") == "rest"
     assert rc.run_label_for("x/other.json") == "other"
+    assert rc.record_label("pilot-flaky", {"repeat": 3}, True) == "pilot-flaky-r3"
+    assert rc.record_label("rest", {"repeat": 1}, False) == "rest"
 
 
 def test_import_matches_reclassification_and_is_idempotent(tmp_path):
@@ -29,9 +31,12 @@ def test_import_matches_reclassification_and_is_idempotent(tmp_path):
     assert paths
     expected = {}
     for path in paths:
-        for record in json.loads(Path(path).read_text(encoding="utf-8")):
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+        repeated = any((r.get("repeat") or 1) > 1 for r in data)
+        for record in data:
             row = rc.recompute(record)
-            expected[(rc.run_label_for(path), record["cve_id"], record["variant_id"])] = (
+            label = rc.record_label(rc.run_label_for(path), record, repeated)
+            expected[(label, record["cve_id"], record["variant_id"])] = (
                 row["new_decision"], record.get("decision"),
             )
     for _ in range(2):  # ikinci aktarim satir sayisini degistirmemeli
