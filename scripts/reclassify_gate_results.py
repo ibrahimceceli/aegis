@@ -78,18 +78,27 @@ def run_label_for(path: str) -> str:
     return stem
 
 
+def record_label(base: str, record: dict, repeated: bool) -> str:
+    """--repeat N>1 kosularinda her tekrar ayri etiket alir (runner ile ayni kural)."""
+    return f"{base}-r{record.get('repeat', 1)}" if repeated else base
+
+
 def import_to_db(conn, path: str) -> int:
     """Bir sonuc JSON'unu yeni kuralla gate_results'a aktarir; aktarilan satir sayisi."""
-    label = run_label_for(path)
+    base = run_label_for(path)
     data = json.loads(Path(path).read_text(encoding="utf-8"))
+    repeated = any((r.get("repeat") or 1) > 1 for r in data)
     try:
         rel = Path(path).resolve().relative_to(ROOT).as_posix()
     except ValueError:
         rel = Path(path).as_posix()
     with conn:
-        conn.execute("DELETE FROM gate_results WHERE run_label = ?", (label,))
+        conn.execute(
+            "DELETE FROM gate_results WHERE run_label = ? OR run_label LIKE ?", (base, f"{base}-r%")
+        )
         for record in data:
             row = recompute(record)
+            label = record_label(base, record, repeated)
             aegis_db.log_gate_result(
                 conn,
                 run_label=label,

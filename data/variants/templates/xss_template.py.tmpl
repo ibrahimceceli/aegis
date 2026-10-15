@@ -1,0 +1,20 @@
+"""AEGIS varyant kapisi: uretilmis dosya, kosum sonunda silinir."""
+import html
+
+from fastmcp.client.oauth_callback import create_callback_html
+from fastmcp.utilities.ui import create_page, create_status_message
+
+PAYLOAD = __PAYLOAD_EXPR__
+
+
+def test_aegis_variant():
+    sink, text = PAYLOAD
+    if sink == "title":
+        rendered = create_page("content", title=text)
+    elif sink == "status":
+        rendered = create_status_message(text)
+    else:
+        rendered = create_callback_html("Success", is_success=True, server_url=text)
+    escaped = html.escape(text)
+    assert escaped in rendered
+    assert text not in rendered

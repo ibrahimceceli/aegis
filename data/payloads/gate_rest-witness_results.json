@@ -1,0 +1,308 @@
+[
+ {
+  "cve_id": "CVE-2025-58438",
+  "variant_id": "original",
+  "operator_id": "identity",
+  "hypothesis": "accepted",
+  "note": "Resmi goreli yol. Linux'ta os.path.join('..', 'nasa_meta.xml') ile ayni.",
+  "vulnerable_rc": 1,
+  "fixed_rc": 0,
+  "vulnerable_s": 0.449,
+  "fixed_s": 0.402,
+  "decision": "accepted",
+  "hypothesis_match": true,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "assertion"
+    }
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "assertion",
+   "token": null,
+   "summary": "AssertionError: wrote outside target directory: ['/tmp/pytest-of-root/pytest-341/test_aegis_variant0/nasa_meta.xml']"
+  },
+  "fixed_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "leftover_files": [],
+  "vulnerable_tail": "F                                                                        [100%]\n=================================== FAILURES ===================================\nE   AssertionError: wrote outside target directory: ['/tmp/pytest-of-root/pytest-341/test_aegis_variant0/nasa_meta.xml']\n    assert not ['/tmp/pytest-of-root/pytest-341/test_aegis_variant0/nasa_meta.xml']\n/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-58438/vulnerable/tests/_aegis_variant_gate.py:47: AssertionError: wrote outside target directory: ['/tmp/pytest-of-root/pytest-341/test_aegis_variant0/nasa_meta.xml']\n=========================== short test summary info ============================\nFAILED tests/_aegis_variant_gate.py::test_aegis_variant - AssertionError: wro...\n1 failed in 0.03s\n",
+  "fixed_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "repeat": 1
+ },
+ {
+  "cve_id": "CVE-2025-58438",
+  "variant_id": "backslash",
+  "operator_id": "F2_separator",
+  "hypothesis": "rejected_not_relevant",
+  "note": "Ters egik cizgi. Linux yolu ayirmaz; cozumleme dizin icinde kalir.",
+  "vulnerable_rc": 0,
+  "fixed_rc": 0,
+  "vulnerable_s": 0.319,
+  "fixed_s": 0.282,
+  "decision": "rejected_not_positive",
+  "hypothesis_match": false,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "assertion"
+    }
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "fixed_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "leftover_files": [],
+  "vulnerable_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "fixed_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "repeat": 1
+ },
+ {
+  "cve_id": "CVE-2025-58438",
+  "variant_id": "url_encode",
+  "operator_id": "F1_url_encode",
+  "hypothesis": "rejected_not_relevant",
+  "note": "Duzeltme URL cozmez. Yuzde kodu dizin disina cikmaz.",
+  "vulnerable_rc": 0,
+  "fixed_rc": 0,
+  "vulnerable_s": 0.27,
+  "fixed_s": 0.268,
+  "decision": "rejected_not_positive",
+  "hypothesis_match": false,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "assertion"
+    }
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "fixed_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "leftover_files": [],
+  "vulnerable_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "fixed_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "repeat": 1
+ },
+ {
+  "cve_id": "CVE-2025-58438",
+  "variant_id": "double_encode",
+  "operator_id": "F1_url_encode",
+  "hypothesis": "rejected_not_relevant",
+  "note": "Cift kodlama da cozulmeden dosya adi olarak kalir.",
+  "vulnerable_rc": 0,
+  "fixed_rc": 0,
+  "vulnerable_s": 0.331,
+  "fixed_s": 0.334,
+  "decision": "rejected_not_positive",
+  "hypothesis_match": false,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "assertion"
+    }
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "fixed_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "leftover_files": [],
+  "vulnerable_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "fixed_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "repeat": 1
+ },
+ {
+  "cve_id": "CVE-2025-58438",
+  "variant_id": "absolute",
+  "operator_id": "F2_absolute",
+  "hypothesis": "accepted",
+  "note": "Mutlak yol hedef dizinin disinda. resolve().relative_to bunu yakalar.",
+  "vulnerable_rc": 1,
+  "fixed_rc": 0,
+  "vulnerable_s": 0.374,
+  "fixed_s": 0.325,
+  "decision": "accepted",
+  "hypothesis_match": true,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "assertion"
+    }
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "assertion",
+   "token": null,
+   "summary": "AssertionError: wrote outside target directory: ['/tmp/aegis_outside/nasa_meta.xml']"
+  },
+  "fixed_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "leftover_files": [],
+  "vulnerable_tail": "F                                                                        [100%]\n=================================== FAILURES ===================================\nE   AssertionError: wrote outside target directory: ['/tmp/aegis_outside/nasa_meta.xml']\n    assert not ['/tmp/aegis_outside/nasa_meta.xml']\n/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-58438/vulnerable/tests/_aegis_variant_gate.py:47: AssertionError: wrote outside target directory: ['/tmp/aegis_outside/nasa_meta.xml']\n=========================== short test summary info ============================\nFAILED tests/_aegis_variant_gate.py::test_aegis_variant - AssertionError: wro...\n1 failed in 0.02s\n",
+  "fixed_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "repeat": 1
+ },
+ {
+  "cve_id": "CVE-2025-58438",
+  "variant_id": "dotdot_slashslash",
+  "operator_id": "F2_mixed_dots",
+  "hypothesis": "rejected_not_relevant",
+  "note": ".... bir dizin adidir, .. degil. Cozumleme disari cikmaz.",
+  "vulnerable_rc": 0,
+  "fixed_rc": 0,
+  "vulnerable_s": 0.317,
+  "fixed_s": 0.34,
+  "decision": "rejected_not_positive",
+  "hypothesis_match": false,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "assertion"
+    }
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "fixed_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "leftover_files": [],
+  "vulnerable_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "fixed_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "repeat": 1
+ },
+ {
+  "cve_id": "CVE-2025-58438",
+  "variant_id": "mixed_sep",
+  "operator_id": "F2_mixed_dots",
+  "hypothesis": "accepted",
+  "note": "Karisik ayiricinin icindeki /../ Linux'ta ust dizine cikar.",
+  "vulnerable_rc": 0,
+  "fixed_rc": 0,
+  "vulnerable_s": 0.299,
+  "fixed_s": 0.33,
+  "decision": "rejected_not_positive",
+  "hypothesis_match": false,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "assertion"
+    }
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "fixed_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "leftover_files": [],
+  "vulnerable_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "fixed_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "repeat": 1
+ },
+ {
+  "cve_id": "CVE-2025-58438",
+  "variant_id": "deeper",
+  "operator_id": "F4_depth",
+  "hypothesis": "accepted",
+  "note": "Iki seviye ../. Sinir sayiya bagli degil.",
+  "vulnerable_rc": 1,
+  "fixed_rc": 0,
+  "vulnerable_s": 0.323,
+  "fixed_s": 0.295,
+  "decision": "accepted",
+  "hypothesis_match": true,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "assertion"
+    }
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "assertion",
+   "token": null,
+   "summary": "AssertionError: wrote outside target directory: ['/tmp/pytest-of-root/pytest-355/nasa_meta.xml']"
+  },
+  "fixed_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "leftover_files": [],
+  "vulnerable_tail": "F                                                                        [100%]\n=================================== FAILURES ===================================\nE   AssertionError: wrote outside target directory: ['/tmp/pytest-of-root/pytest-355/nasa_meta.xml']\n    assert not ['/tmp/pytest-of-root/pytest-355/nasa_meta.xml']\n/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-58438/vulnerable/tests/_aegis_variant_gate.py:47: AssertionError: wrote outside target directory: ['/tmp/pytest-of-root/pytest-355/nasa_meta.xml']\n=========================== short test summary info ============================\nFAILED tests/_aegis_variant_gate.py::test_aegis_variant - AssertionError: wro...\n1 failed in 0.02s\n",
+  "fixed_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "repeat": 1
+ },
+ {
+  "cve_id": "CVE-2025-58438",
+  "variant_id": "inside",
+  "operator_id": "negative_control",
+  "hypothesis": "rejected_not_relevant",
+  "note": "Dizin ici ad. ValueError beklenmez; test her iki surumde de dusmeli.",
+  "vulnerable_rc": 0,
+  "fixed_rc": 0,
+  "vulnerable_s": 0.29,
+  "fixed_s": 0.292,
+  "decision": "rejected_not_positive",
+  "hypothesis_match": false,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "assertion"
+    }
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "fixed_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "leftover_files": [],
+  "vulnerable_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "fixed_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "repeat": 1
+ }
+]

@@ -1,0 +1,47 @@
+"""AEGIS varyant kapisi: uretilmis dosya, kosum sonunda silinir."""
+import builtins
+import os
+
+import internetarchive.files as ia_files
+
+from tests.conftest import IaRequestsMock
+
+PAYLOAD = __PAYLOAD_EXPR__
+
+
+def _outside(path, base):
+    return os.path.commonpath([path, base]) != base
+
+
+def test_aegis_variant(tmpdir, nasa_item, monkeypatch):
+    # Tanik (madde 14): kutuphanenin yazma kipinde actigi her yol kaydedilir. Zafiyet,
+    # hedef dizinin DISINDA bir dosyanin yazilmak uzere acilmasidir; mock hatasi degil.
+    dest = tmpdir.mkdir("dest")
+    dest.chdir()
+    base = os.path.realpath(str(dest))
+    planned = os.path.realpath(os.path.join(base, PAYLOAD))
+    if _outside(planned, base) and os.path.isfile(planned):
+        os.remove(planned)  # onceki kosunun kalintisi "zaten var" diye atlanmasin
+    written = []
+    real_open = builtins.open
+
+    def spy_open(file, mode="r", *args, **kwargs):
+        if any(flag in mode for flag in "wax+"):
+            raw = file.decode("utf-8") if isinstance(file, bytes) else str(file)
+            written.append(os.path.realpath(raw))
+        return real_open(file, mode, *args, **kwargs)
+
+    monkeypatch.setattr(ia_files, "open", spy_open, raising=False)
+    with IaRequestsMock(assert_all_requests_are_fired=False) as mocker:
+        mocker.mock_all_downloads()
+        file_obj = nasa_item.get_file("nasa_meta.xml")
+        try:
+            file_obj.download(file_path=PAYLOAD, destdir=str(dest))
+        except ValueError as exc:
+            assert "outside target directory" in str(exc)
+            return
+    escaped = sorted({p for p in written if _outside(p, base)})
+    for path in escaped:
+        if os.path.isfile(path):
+            os.remove(path)
+    assert not escaped, f"wrote outside target directory: {escaped}"

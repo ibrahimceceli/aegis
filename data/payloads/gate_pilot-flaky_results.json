@@ -1,0 +1,742 @@
+[
+ {
+  "cve_id": "CVE-2023-30608",
+  "variant_id": "original",
+  "operator_id": "identity",
+  "hypothesis": "accepted",
+  "note": "Resmi exploit: tek tirnak + 36 ters egik cizgi. Kapinin kendisini denetler.",
+  "vulnerable_rc": 1,
+  "fixed_rc": 0,
+  "vulnerable_s": 3.248,
+  "fixed_s": 0.268,
+  "decision": "accepted",
+  "hypothesis_match": true,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "timeout"
+    },
+    {
+     "category": "assertion"
+    }
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "timeout",
+   "token": "TimeoutError",
+   "summary": "TimeoutError"
+  },
+  "fixed_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "leftover_files": [],
+  "vulnerable_tail": "F                                                                        [100%]\n=================================== FAILURES ===================================\nE   TimeoutError\n/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2023-30608/vulnerable/tests/_aegis_variant_gate.py:12: TimeoutError\n=========================== short test summary info ============================\nFAILED tests/_aegis_variant_gate.py::test_aegis_variant - TimeoutError\n1 failed in 3.03s\n",
+  "fixed_tail": ".                                                                        [100%]\n1 passed in 0.03s\n",
+  "repeat": 1
+ },
+ {
+  "cve_id": "CVE-2023-30608",
+  "variant_id": "repeat_48",
+  "operator_id": "F4_repeat_count",
+  "hypothesis": "accepted",
+  "note": "Ayni kalipta tekrar sayisi 48. Duzeltme tekrar sayisina bagli degil.",
+  "vulnerable_rc": 1,
+  "fixed_rc": 0,
+  "vulnerable_s": 3.244,
+  "fixed_s": 0.191,
+  "decision": "accepted",
+  "hypothesis_match": true,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "timeout"
+    },
+    {
+     "category": "assertion"
+    }
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "timeout",
+   "token": "TimeoutError",
+   "summary": "TimeoutError"
+  },
+  "fixed_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "leftover_files": [],
+  "vulnerable_tail": "F                                                                        [100%]\n=================================== FAILURES ===================================\nE   TimeoutError\n/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2023-30608/vulnerable/tests/_aegis_variant_gate.py:12: TimeoutError\n=========================== short test summary info ============================\nFAILED tests/_aegis_variant_gate.py::test_aegis_variant - TimeoutError\n1 failed in 3.02s\n",
+  "fixed_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "repeat": 1
+ },
+ {
+  "cve_id": "CVE-2023-30608",
+  "variant_id": "double_quote",
+  "operator_id": "F2_quote_delimiter",
+  "hypothesis": "accepted",
+  "note": "Cift tirnak literali. Ayni dosyadaki kardes kalip da ayni hatayi tasiyordu.",
+  "vulnerable_rc": 1,
+  "fixed_rc": 0,
+  "vulnerable_s": 3.196,
+  "fixed_s": 0.194,
+  "decision": "accepted",
+  "hypothesis_match": true,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "timeout"
+    },
+    {
+     "category": "assertion"
+    }
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "timeout",
+   "token": "TimeoutError",
+   "summary": "TimeoutError"
+  },
+  "fixed_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "leftover_files": [],
+  "vulnerable_tail": "F                                                                        [100%]\n=================================== FAILURES ===================================\nE   TimeoutError\n/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2023-30608/vulnerable/tests/_aegis_variant_gate.py:12: TimeoutError\n=========================== short test summary info ============================\nFAILED tests/_aegis_variant_gate.py::test_aegis_variant - TimeoutError\n1 failed in 3.02s\n",
+  "fixed_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "repeat": 1
+ },
+ {
+  "cve_id": "CVE-2023-30608",
+  "variant_id": "benign_literal",
+  "operator_id": "negative_control",
+  "hypothesis": "rejected_not_positive",
+  "note": "Kisa, kapali literalin her iki surumde de hizli bitmesi beklenir.",
+  "vulnerable_rc": 0,
+  "fixed_rc": 0,
+  "vulnerable_s": 0.18,
+  "fixed_s": 0.188,
+  "decision": "rejected_not_positive",
+  "hypothesis_match": true,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "timeout"
+    },
+    {
+     "category": "assertion"
+    }
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "fixed_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "leftover_files": [],
+  "vulnerable_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "fixed_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "repeat": 1
+ },
+ {
+  "cve_id": "CVE-2023-30608",
+  "variant_id": "original",
+  "operator_id": "identity",
+  "hypothesis": "accepted",
+  "note": "Resmi exploit: tek tirnak + 36 ters egik cizgi. Kapinin kendisini denetler.",
+  "vulnerable_rc": 1,
+  "fixed_rc": 0,
+  "vulnerable_s": 3.179,
+  "fixed_s": 0.19,
+  "decision": "accepted",
+  "hypothesis_match": true,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "timeout"
+    },
+    {
+     "category": "assertion"
+    }
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "timeout",
+   "token": "TimeoutError",
+   "summary": "TimeoutError"
+  },
+  "fixed_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "leftover_files": [],
+  "vulnerable_tail": "F                                                                        [100%]\n=================================== FAILURES ===================================\nE   TimeoutError\n/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2023-30608/vulnerable/tests/_aegis_variant_gate.py:12: TimeoutError\n=========================== short test summary info ============================\nFAILED tests/_aegis_variant_gate.py::test_aegis_variant - TimeoutError\n1 failed in 3.02s\n",
+  "fixed_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "repeat": 2
+ },
+ {
+  "cve_id": "CVE-2023-30608",
+  "variant_id": "repeat_48",
+  "operator_id": "F4_repeat_count",
+  "hypothesis": "accepted",
+  "note": "Ayni kalipta tekrar sayisi 48. Duzeltme tekrar sayisina bagli degil.",
+  "vulnerable_rc": 1,
+  "fixed_rc": 0,
+  "vulnerable_s": 3.187,
+  "fixed_s": 0.206,
+  "decision": "accepted",
+  "hypothesis_match": true,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "timeout"
+    },
+    {
+     "category": "assertion"
+    }
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "timeout",
+   "token": "TimeoutError",
+   "summary": "TimeoutError"
+  },
+  "fixed_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "leftover_files": [],
+  "vulnerable_tail": "F                                                                        [100%]\n=================================== FAILURES ===================================\nE   TimeoutError\n/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2023-30608/vulnerable/tests/_aegis_variant_gate.py:12: TimeoutError\n=========================== short test summary info ============================\nFAILED tests/_aegis_variant_gate.py::test_aegis_variant - TimeoutError\n1 failed in 3.02s\n",
+  "fixed_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "repeat": 2
+ },
+ {
+  "cve_id": "CVE-2023-30608",
+  "variant_id": "double_quote",
+  "operator_id": "F2_quote_delimiter",
+  "hypothesis": "accepted",
+  "note": "Cift tirnak literali. Ayni dosyadaki kardes kalip da ayni hatayi tasiyordu.",
+  "vulnerable_rc": 1,
+  "fixed_rc": 0,
+  "vulnerable_s": 3.203,
+  "fixed_s": 0.189,
+  "decision": "accepted",
+  "hypothesis_match": true,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "timeout"
+    },
+    {
+     "category": "assertion"
+    }
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "timeout",
+   "token": "TimeoutError",
+   "summary": "TimeoutError"
+  },
+  "fixed_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "leftover_files": [],
+  "vulnerable_tail": "F                                                                        [100%]\n=================================== FAILURES ===================================\nE   TimeoutError\n/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2023-30608/vulnerable/tests/_aegis_variant_gate.py:12: TimeoutError\n=========================== short test summary info ============================\nFAILED tests/_aegis_variant_gate.py::test_aegis_variant - TimeoutError\n1 failed in 3.02s\n",
+  "fixed_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "repeat": 2
+ },
+ {
+  "cve_id": "CVE-2023-30608",
+  "variant_id": "benign_literal",
+  "operator_id": "negative_control",
+  "hypothesis": "rejected_not_positive",
+  "note": "Kisa, kapali literalin her iki surumde de hizli bitmesi beklenir.",
+  "vulnerable_rc": 0,
+  "fixed_rc": 0,
+  "vulnerable_s": 0.182,
+  "fixed_s": 0.187,
+  "decision": "rejected_not_positive",
+  "hypothesis_match": true,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "timeout"
+    },
+    {
+     "category": "assertion"
+    }
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "fixed_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "leftover_files": [],
+  "vulnerable_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "fixed_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "repeat": 2
+ },
+ {
+  "cve_id": "CVE-2023-30608",
+  "variant_id": "original",
+  "operator_id": "identity",
+  "hypothesis": "accepted",
+  "note": "Resmi exploit: tek tirnak + 36 ters egik cizgi. Kapinin kendisini denetler.",
+  "vulnerable_rc": 1,
+  "fixed_rc": 0,
+  "vulnerable_s": 3.184,
+  "fixed_s": 0.168,
+  "decision": "accepted",
+  "hypothesis_match": true,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "timeout"
+    },
+    {
+     "category": "assertion"
+    }
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "timeout",
+   "token": "TimeoutError",
+   "summary": "TimeoutError"
+  },
+  "fixed_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "leftover_files": [],
+  "vulnerable_tail": "F                                                                        [100%]\n=================================== FAILURES ===================================\nE   TimeoutError\n/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2023-30608/vulnerable/tests/_aegis_variant_gate.py:12: TimeoutError\n=========================== short test summary info ============================\nFAILED tests/_aegis_variant_gate.py::test_aegis_variant - TimeoutError\n1 failed in 3.02s\n",
+  "fixed_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "repeat": 3
+ },
+ {
+  "cve_id": "CVE-2023-30608",
+  "variant_id": "repeat_48",
+  "operator_id": "F4_repeat_count",
+  "hypothesis": "accepted",
+  "note": "Ayni kalipta tekrar sayisi 48. Duzeltme tekrar sayisina bagli degil.",
+  "vulnerable_rc": 1,
+  "fixed_rc": 0,
+  "vulnerable_s": 3.159,
+  "fixed_s": 0.162,
+  "decision": "accepted",
+  "hypothesis_match": true,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "timeout"
+    },
+    {
+     "category": "assertion"
+    }
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "timeout",
+   "token": "TimeoutError",
+   "summary": "TimeoutError"
+  },
+  "fixed_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "leftover_files": [],
+  "vulnerable_tail": "F                                                                        [100%]\n=================================== FAILURES ===================================\nE   TimeoutError\n/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2023-30608/vulnerable/tests/_aegis_variant_gate.py:12: TimeoutError\n=========================== short test summary info ============================\nFAILED tests/_aegis_variant_gate.py::test_aegis_variant - TimeoutError\n1 failed in 3.02s\n",
+  "fixed_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "repeat": 3
+ },
+ {
+  "cve_id": "CVE-2023-30608",
+  "variant_id": "double_quote",
+  "operator_id": "F2_quote_delimiter",
+  "hypothesis": "accepted",
+  "note": "Cift tirnak literali. Ayni dosyadaki kardes kalip da ayni hatayi tasiyordu.",
+  "vulnerable_rc": 1,
+  "fixed_rc": 0,
+  "vulnerable_s": 3.154,
+  "fixed_s": 0.152,
+  "decision": "accepted",
+  "hypothesis_match": true,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "timeout"
+    },
+    {
+     "category": "assertion"
+    }
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "timeout",
+   "token": "TimeoutError",
+   "summary": "TimeoutError"
+  },
+  "fixed_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "leftover_files": [],
+  "vulnerable_tail": "F                                                                        [100%]\n=================================== FAILURES ===================================\nE   TimeoutError\n/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2023-30608/vulnerable/tests/_aegis_variant_gate.py:12: TimeoutError\n=========================== short test summary info ============================\nFAILED tests/_aegis_variant_gate.py::test_aegis_variant - TimeoutError\n1 failed in 3.01s\n",
+  "fixed_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "repeat": 3
+ },
+ {
+  "cve_id": "CVE-2023-30608",
+  "variant_id": "benign_literal",
+  "operator_id": "negative_control",
+  "hypothesis": "rejected_not_positive",
+  "note": "Kisa, kapali literalin her iki surumde de hizli bitmesi beklenir.",
+  "vulnerable_rc": 0,
+  "fixed_rc": 0,
+  "vulnerable_s": 0.16,
+  "fixed_s": 0.162,
+  "decision": "rejected_not_positive",
+  "hypothesis_match": true,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "timeout"
+    },
+    {
+     "category": "assertion"
+    }
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "fixed_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "leftover_files": [],
+  "vulnerable_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "fixed_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "repeat": 3
+ },
+ {
+  "cve_id": "CVE-2023-30608",
+  "variant_id": "original",
+  "operator_id": "identity",
+  "hypothesis": "accepted",
+  "note": "Resmi exploit: tek tirnak + 36 ters egik cizgi. Kapinin kendisini denetler.",
+  "vulnerable_rc": 1,
+  "fixed_rc": 0,
+  "vulnerable_s": 3.158,
+  "fixed_s": 0.156,
+  "decision": "accepted",
+  "hypothesis_match": true,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "timeout"
+    },
+    {
+     "category": "assertion"
+    }
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "timeout",
+   "token": "TimeoutError",
+   "summary": "TimeoutError"
+  },
+  "fixed_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "leftover_files": [],
+  "vulnerable_tail": "F                                                                        [100%]\n=================================== FAILURES ===================================\nE   TimeoutError\n/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2023-30608/vulnerable/tests/_aegis_variant_gate.py:12: TimeoutError\n=========================== short test summary info ============================\nFAILED tests/_aegis_variant_gate.py::test_aegis_variant - TimeoutError\n1 failed in 3.01s\n",
+  "fixed_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "repeat": 4
+ },
+ {
+  "cve_id": "CVE-2023-30608",
+  "variant_id": "repeat_48",
+  "operator_id": "F4_repeat_count",
+  "hypothesis": "accepted",
+  "note": "Ayni kalipta tekrar sayisi 48. Duzeltme tekrar sayisina bagli degil.",
+  "vulnerable_rc": 1,
+  "fixed_rc": 0,
+  "vulnerable_s": 3.16,
+  "fixed_s": 0.15,
+  "decision": "accepted",
+  "hypothesis_match": true,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "timeout"
+    },
+    {
+     "category": "assertion"
+    }
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "timeout",
+   "token": "TimeoutError",
+   "summary": "TimeoutError"
+  },
+  "fixed_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "leftover_files": [],
+  "vulnerable_tail": "F                                                                        [100%]\n=================================== FAILURES ===================================\nE   TimeoutError\n/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2023-30608/vulnerable/tests/_aegis_variant_gate.py:12: TimeoutError\n=========================== short test summary info ============================\nFAILED tests/_aegis_variant_gate.py::test_aegis_variant - TimeoutError\n1 failed in 3.02s\n",
+  "fixed_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "repeat": 4
+ },
+ {
+  "cve_id": "CVE-2023-30608",
+  "variant_id": "double_quote",
+  "operator_id": "F2_quote_delimiter",
+  "hypothesis": "accepted",
+  "note": "Cift tirnak literali. Ayni dosyadaki kardes kalip da ayni hatayi tasiyordu.",
+  "vulnerable_rc": 1,
+  "fixed_rc": 0,
+  "vulnerable_s": 3.152,
+  "fixed_s": 0.156,
+  "decision": "accepted",
+  "hypothesis_match": true,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "timeout"
+    },
+    {
+     "category": "assertion"
+    }
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "timeout",
+   "token": "TimeoutError",
+   "summary": "TimeoutError"
+  },
+  "fixed_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "leftover_files": [],
+  "vulnerable_tail": "F                                                                        [100%]\n=================================== FAILURES ===================================\nE   TimeoutError\n/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2023-30608/vulnerable/tests/_aegis_variant_gate.py:12: TimeoutError\n=========================== short test summary info ============================\nFAILED tests/_aegis_variant_gate.py::test_aegis_variant - TimeoutError\n1 failed in 3.01s\n",
+  "fixed_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "repeat": 4
+ },
+ {
+  "cve_id": "CVE-2023-30608",
+  "variant_id": "benign_literal",
+  "operator_id": "negative_control",
+  "hypothesis": "rejected_not_positive",
+  "note": "Kisa, kapali literalin her iki surumde de hizli bitmesi beklenir.",
+  "vulnerable_rc": 0,
+  "fixed_rc": 0,
+  "vulnerable_s": 0.15,
+  "fixed_s": 0.151,
+  "decision": "rejected_not_positive",
+  "hypothesis_match": true,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "timeout"
+    },
+    {
+     "category": "assertion"
+    }
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "fixed_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "leftover_files": [],
+  "vulnerable_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "fixed_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "repeat": 4
+ },
+ {
+  "cve_id": "CVE-2023-30608",
+  "variant_id": "original",
+  "operator_id": "identity",
+  "hypothesis": "accepted",
+  "note": "Resmi exploit: tek tirnak + 36 ters egik cizgi. Kapinin kendisini denetler.",
+  "vulnerable_rc": 1,
+  "fixed_rc": 0,
+  "vulnerable_s": 3.144,
+  "fixed_s": 0.152,
+  "decision": "accepted",
+  "hypothesis_match": true,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "timeout"
+    },
+    {
+     "category": "assertion"
+    }
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "timeout",
+   "token": "TimeoutError",
+   "summary": "TimeoutError"
+  },
+  "fixed_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "leftover_files": [],
+  "vulnerable_tail": "F                                                                        [100%]\n=================================== FAILURES ===================================\nE   TimeoutError\n/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2023-30608/vulnerable/tests/_aegis_variant_gate.py:12: TimeoutError\n=========================== short test summary info ============================\nFAILED tests/_aegis_variant_gate.py::test_aegis_variant - TimeoutError\n1 failed in 3.01s\n",
+  "fixed_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "repeat": 5
+ },
+ {
+  "cve_id": "CVE-2023-30608",
+  "variant_id": "repeat_48",
+  "operator_id": "F4_repeat_count",
+  "hypothesis": "accepted",
+  "note": "Ayni kalipta tekrar sayisi 48. Duzeltme tekrar sayisina bagli degil.",
+  "vulnerable_rc": 1,
+  "fixed_rc": 0,
+  "vulnerable_s": 3.158,
+  "fixed_s": 0.177,
+  "decision": "accepted",
+  "hypothesis_match": true,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "timeout"
+    },
+    {
+     "category": "assertion"
+    }
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "timeout",
+   "token": "TimeoutError",
+   "summary": "TimeoutError"
+  },
+  "fixed_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "leftover_files": [],
+  "vulnerable_tail": "F                                                                        [100%]\n=================================== FAILURES ===================================\nE   TimeoutError\n/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2023-30608/vulnerable/tests/_aegis_variant_gate.py:12: TimeoutError\n=========================== short test summary info ============================\nFAILED tests/_aegis_variant_gate.py::test_aegis_variant - TimeoutError\n1 failed in 3.01s\n",
+  "fixed_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "repeat": 5
+ },
+ {
+  "cve_id": "CVE-2023-30608",
+  "variant_id": "double_quote",
+  "operator_id": "F2_quote_delimiter",
+  "hypothesis": "accepted",
+  "note": "Cift tirnak literali. Ayni dosyadaki kardes kalip da ayni hatayi tasiyordu.",
+  "vulnerable_rc": 1,
+  "fixed_rc": 0,
+  "vulnerable_s": 3.19,
+  "fixed_s": 0.163,
+  "decision": "accepted",
+  "hypothesis_match": true,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "timeout"
+    },
+    {
+     "category": "assertion"
+    }
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "timeout",
+   "token": "TimeoutError",
+   "summary": "TimeoutError"
+  },
+  "fixed_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "leftover_files": [],
+  "vulnerable_tail": "F                                                                        [100%]\n=================================== FAILURES ===================================\nE   TimeoutError\n/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2023-30608/vulnerable/tests/_aegis_variant_gate.py:12: TimeoutError\n=========================== short test summary info ============================\nFAILED tests/_aegis_variant_gate.py::test_aegis_variant - TimeoutError\n1 failed in 3.02s\n",
+  "fixed_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "repeat": 5
+ },
+ {
+  "cve_id": "CVE-2023-30608",
+  "variant_id": "benign_literal",
+  "operator_id": "negative_control",
+  "hypothesis": "rejected_not_positive",
+  "note": "Kisa, kapali literalin her iki surumde de hizli bitmesi beklenir.",
+  "vulnerable_rc": 0,
+  "fixed_rc": 0,
+  "vulnerable_s": 0.154,
+  "fixed_s": 0.175,
+  "decision": "rejected_not_positive",
+  "hypothesis_match": true,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "timeout"
+    },
+    {
+     "category": "assertion"
+    }
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "fixed_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "leftover_files": [],
+  "vulnerable_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "fixed_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "repeat": 5
+ }
+]

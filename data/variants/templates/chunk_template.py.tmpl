@@ -1,0 +1,20 @@
+"""AEGIS varyant kapisi: uretilmis dosya, kosum sonunda silinir."""
+from h11._readers import ChunkedReader
+from h11._receivebuffer import ReceiveBuffer
+from h11._util import LocalProtocolError
+
+PAYLOAD = __PAYLOAD_EXPR__
+
+
+def test_aegis_variant():
+    reader = ChunkedReader()
+    buf = ReceiveBuffer()
+    buf += PAYLOAD
+    raised = False
+    try:
+        for _ in range(32):
+            if reader(buf) is None:
+                break
+    except LocalProtocolError:
+        raised = True
+    assert raised

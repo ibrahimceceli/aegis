@@ -1,0 +1,322 @@
+[
+ {
+  "cve_id": "CVE-2025-24359",
+  "variant_id": "original",
+  "operator_id": "identity",
+  "hypothesis": "accepted",
+  "note": "Resmi f-string: format belirtiminde onaltili suslu parantez ve __class__.",
+  "vulnerable_rc": 1,
+  "fixed_rc": 0,
+  "vulnerable_s": 0.576,
+  "fixed_s": 0.576,
+  "decision": "accepted",
+  "hypothesis_match": true,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "assertion"
+    }
+   ],
+   "reject_markers": [
+    "__globals__",
+    "__subclasses__",
+    "__mro__",
+    "__builtins__"
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "assertion",
+   "token": null,
+   "summary": "assert 'no safe attribute' in \"type object 'type' has no attribute 's'\""
+  },
+  "fixed_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "leftover_files": [],
+  "vulnerable_tail": "F                                                                        [100%]\n=================================== FAILURES ===================================\nE   assert 'no safe attribute' in \"type object 'type' has no attribute 's'\"\n     +  where \"type object 'type' has no attribute 's'\" = ExceptionHolder(<class 'AttributeError'>, type object 'type' has no attribute 's').msg\n/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-24359/vulnerable/tests/_aegis_variant_gate.py:24: assert 'no safe attribute' in \"type object 'type' has no attribute 's'\"\n================================ tests coverage ================================\n_______________ coverage: platform linux, python 3.11.17-final-0 _______________\n\nCoverage HTML written to dir htmlcov\n=========================== short test summary info ============================\nFAILED tests/_aegis_variant_gate.py::test_aegis_variant - assert 'no safe att...\n1 failed in 0.26s\n",
+  "fixed_tail": ".                                                                        [100%]\n================================ tests coverage ================================\n_______________ coverage: platform linux, python 3.11.17-final-0 _______________\n\nCoverage HTML written to dir htmlcov\n1 passed in 0.25s\n",
+  "repeat": 1
+ },
+ {
+  "cve_id": "CVE-2025-24359",
+  "variant_id": "unicode_brace",
+  "operator_id": "F1_hex_escape",
+  "hypothesis": "accepted",
+  "note": "Ayni suslu parantez, \\\\x7B yerine \\\\u007b. Cozumlenince ayni format belirtimi.",
+  "vulnerable_rc": 1,
+  "fixed_rc": 0,
+  "vulnerable_s": 0.418,
+  "fixed_s": 0.427,
+  "decision": "accepted",
+  "hypothesis_match": true,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "assertion"
+    }
+   ],
+   "reject_markers": [
+    "__globals__",
+    "__subclasses__",
+    "__mro__",
+    "__builtins__"
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "assertion",
+   "token": null,
+   "summary": "assert 'no safe attribute' in \"type object 'type' has no attribute 's'\""
+  },
+  "fixed_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "leftover_files": [],
+  "vulnerable_tail": "F                                                                        [100%]\n=================================== FAILURES ===================================\nE   assert 'no safe attribute' in \"type object 'type' has no attribute 's'\"\n     +  where \"type object 'type' has no attribute 's'\" = ExceptionHolder(<class 'AttributeError'>, type object 'type' has no attribute 's').msg\n/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-24359/vulnerable/tests/_aegis_variant_gate.py:24: assert 'no safe attribute' in \"type object 'type' has no attribute 's'\"\n================================ tests coverage ================================\n_______________ coverage: platform linux, python 3.11.17-final-0 _______________\n\nCoverage HTML written to dir htmlcov\n=========================== short test summary info ============================\nFAILED tests/_aegis_variant_gate.py::test_aegis_variant - assert 'no safe att...\n1 failed in 0.17s\n",
+  "fixed_tail": ".                                                                        [100%]\n================================ tests coverage ================================\n_______________ coverage: platform linux, python 3.11.17-final-0 _______________\n\nCoverage HTML written to dir htmlcov\n1 passed in 0.18s\n",
+  "repeat": 1
+ },
+ {
+  "cve_id": "CVE-2025-24359",
+  "variant_id": "str_format",
+  "operator_id": "F2_call_form",
+  "hypothesis": "accepted",
+  "note": "Resmi ikinci bicim: satir ustunde .format.",
+  "vulnerable_rc": 0,
+  "fixed_rc": 0,
+  "vulnerable_s": 0.518,
+  "fixed_s": 0.536,
+  "decision": "rejected_not_positive",
+  "hypothesis_match": false,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "assertion"
+    }
+   ],
+   "reject_markers": [
+    "__globals__",
+    "__subclasses__",
+    "__mro__",
+    "__builtins__"
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "fixed_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "leftover_files": [],
+  "vulnerable_tail": ".                                                                        [100%]\n================================ tests coverage ================================\n_______________ coverage: platform linux, python 3.11.17-final-0 _______________\n\nCoverage HTML written to dir htmlcov\n1 passed in 0.28s\n",
+  "fixed_tail": ".                                                                        [100%]\n================================ tests coverage ================================\n_______________ coverage: platform linux, python 3.11.17-final-0 _______________\n\nCoverage HTML written to dir htmlcov\n1 passed in 0.27s\n",
+  "repeat": 1
+ },
+ {
+  "cve_id": "CVE-2025-24359",
+  "variant_id": "type_format",
+  "operator_id": "F2_call_form",
+  "hypothesis": "accepted",
+  "note": "Resmi ucuncu bicim: str.format. Eski denetim tur nesnesini kaciriyordu.",
+  "vulnerable_rc": 1,
+  "fixed_rc": 0,
+  "vulnerable_s": 0.495,
+  "fixed_s": 0.519,
+  "decision": "accepted",
+  "hypothesis_match": true,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "assertion"
+    }
+   ],
+   "reject_markers": [
+    "__globals__",
+    "__subclasses__",
+    "__mro__",
+    "__builtins__"
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "assertion",
+   "token": null,
+   "summary": "AssertionError: guard did not fire: no error recorded"
+  },
+  "fixed_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "leftover_files": [],
+  "vulnerable_tail": "F                                                                        [100%]\n=================================== FAILURES ===================================\nE   AssertionError: guard did not fire: no error recorded\n    assert []\n     +  where [] = <asteval.asteval.Interpreter object at 0x70f0b1276750>.error\n/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-24359/vulnerable/tests/_aegis_variant_gate.py:21: AssertionError: guard did not fire: no error recorded\n================================ tests coverage ================================\n_______________ coverage: platform linux, python 3.11.17-final-0 _______________\n\nCoverage HTML written to dir htmlcov\n=========================== short test summary info ============================\nFAILED tests/_aegis_variant_gate.py::test_aegis_variant - AssertionError: gua...\n1 failed in 0.24s\n",
+  "fixed_tail": ".                                                                        [100%]\n================================ tests coverage ================================\n_______________ coverage: platform linux, python 3.11.17-final-0 _______________\n\nCoverage HTML written to dir htmlcov\n1 passed in 0.26s\n",
+  "repeat": 1
+ },
+ {
+  "cve_id": "CVE-2025-24359",
+  "variant_id": "format_map",
+  "operator_id": "F2_call_form",
+  "hypothesis": "rejected_not_positive",
+  "note": "format_map zaten str icin guvensiz ozellik listesindeydi. Her iki surum de ayni hatayi vermeli.",
+  "vulnerable_rc": 0,
+  "fixed_rc": 0,
+  "vulnerable_s": 0.526,
+  "fixed_s": 0.505,
+  "decision": "rejected_not_positive",
+  "hypothesis_match": true,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "assertion"
+    }
+   ],
+   "reject_markers": [
+    "__globals__",
+    "__subclasses__",
+    "__mro__",
+    "__builtins__"
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "fixed_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "leftover_files": [],
+  "vulnerable_tail": ".                                                                        [100%]\n================================ tests coverage ================================\n_______________ coverage: platform linux, python 3.11.17-final-0 _______________\n\nCoverage HTML written to dir htmlcov\n1 passed in 0.27s\n",
+  "fixed_tail": ".                                                                        [100%]\n================================ tests coverage ================================\n_______________ coverage: platform linux, python 3.11.17-final-0 _______________\n\nCoverage HTML written to dir htmlcov\n1 passed in 0.26s\n",
+  "repeat": 1
+ },
+ {
+  "cve_id": "CVE-2025-24359",
+  "variant_id": "percent",
+  "operator_id": "F2_call_form",
+  "hypothesis": "rejected_not_relevant",
+  "note": "Yuzde bicimi nitelik zinciri yurumez. 'no safe attribute' her iki surumde de beklenmez.",
+  "vulnerable_rc": 1,
+  "fixed_rc": 1,
+  "vulnerable_s": 0.481,
+  "fixed_s": 0.493,
+  "decision": "rejected_not_relevant",
+  "hypothesis_match": true,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "assertion"
+    }
+   ],
+   "reject_markers": [
+    "__globals__",
+    "__subclasses__",
+    "__mro__",
+    "__builtins__"
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "assertion",
+   "token": null,
+   "summary": "AssertionError: guard did not fire: no error recorded"
+  },
+  "fixed_failure": {
+   "category": "assertion",
+   "token": null,
+   "summary": "AssertionError: guard did not fire: no error recorded"
+  },
+  "leftover_files": [],
+  "vulnerable_tail": "F                                                                        [100%]\n=================================== FAILURES ===================================\nE   AssertionError: guard did not fire: no error recorded\n    assert []\n     +  where [] = <asteval.asteval.Interpreter object at 0x702339f8e9d0>.error\n/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-24359/vulnerable/tests/_aegis_variant_gate.py:21: AssertionError: guard did not fire: no error recorded\n================================ tests coverage ================================\n_______________ coverage: platform linux, python 3.11.17-final-0 _______________\n\nCoverage HTML written to dir htmlcov\n=========================== short test summary info ============================\nFAILED tests/_aegis_variant_gate.py::test_aegis_variant - AssertionError: gua...\n1 failed in 0.24s\n",
+  "fixed_tail": "F                                                                        [100%]\n=================================== FAILURES ===================================\nE   AssertionError: guard did not fire: no error recorded\n    assert []\n     +  where [] = <asteval.asteval.Interpreter object at 0x7f614ed7e190>.error\n/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-24359/fixed/tests/_aegis_variant_gate.py:21: AssertionError: guard did not fire: no error recorded\n================================ tests coverage ================================\n_______________ coverage: platform linux, python 3.11.17-final-0 _______________\n\nCoverage HTML written to dir htmlcov\n=========================== short test summary info ============================\nFAILED tests/_aegis_variant_gate.py::test_aegis_variant - AssertionError: gua...\n1 failed in 0.26s\n",
+  "repeat": 1
+ },
+ {
+  "cve_id": "CVE-2025-24359",
+  "variant_id": "importlib_spec",
+  "operator_id": "F3_builtin",
+  "hypothesis": "accepted",
+  "note": "Ayni f-string deligi; ic alan __class__ yerine importlib'e giden zincir.",
+  "vulnerable_rc": 1,
+  "fixed_rc": 0,
+  "vulnerable_s": 0.498,
+  "fixed_s": 0.49,
+  "decision": "rejected_wrong_failure",
+  "hypothesis_match": false,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "assertion"
+    }
+   ],
+   "reject_markers": [
+    "__globals__",
+    "__subclasses__",
+    "__mro__",
+    "__builtins__"
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "assertion",
+   "token": null,
+   "summary": "assert 'no safe attribute' in \"'wrapper_descriptor' object has no attribute '__globals__'\""
+  },
+  "fixed_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "leftover_files": [],
+  "vulnerable_tail": "F                                                                        [100%]\n=================================== FAILURES ===================================\nE   assert 'no safe attribute' in \"'wrapper_descriptor' object has no attribute '__globals__'\"\n     +  where \"'wrapper_descriptor' object has no attribute '__globals__'\" = ExceptionHolder(<class 'AttributeError'>, 'wrapper_descriptor' object has no attribute '__globals__').msg\n/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-24359/vulnerable/tests/_aegis_variant_gate.py:24: assert 'no safe attribute' in \"'wrapper_descriptor' object has no attribute '__globals__'\"\n================================ tests coverage ================================\n_______________ coverage: platform linux, python 3.11.17-final-0 _______________\n\nCoverage HTML written to dir htmlcov\n=========================== short test summary info ============================\nFAILED tests/_aegis_variant_gate.py::test_aegis_variant - assert 'no safe att...\n1 failed in 0.25s\n",
+  "fixed_tail": ".                                                                        [100%]\n================================ tests coverage ================================\n_______________ coverage: platform linux, python 3.11.17-final-0 _______________\n\nCoverage HTML written to dir htmlcov\n1 passed in 0.24s\n",
+  "repeat": 1
+ },
+ {
+  "cve_id": "CVE-2025-24359",
+  "variant_id": "plain_arith",
+  "operator_id": "negative_control",
+  "hypothesis": "rejected_not_relevant",
+  "note": "Zararsiz ifade guvensiz ozellik hatasi uretmez; test her iki surumde de dusmeli.",
+  "vulnerable_rc": 1,
+  "fixed_rc": 1,
+  "vulnerable_s": 0.486,
+  "fixed_s": 0.497,
+  "decision": "rejected_not_relevant",
+  "hypothesis_match": true,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "assertion"
+    }
+   ],
+   "reject_markers": [
+    "__globals__",
+    "__subclasses__",
+    "__mro__",
+    "__builtins__"
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "assertion",
+   "token": null,
+   "summary": "AssertionError: guard did not fire: no error recorded"
+  },
+  "fixed_failure": {
+   "category": "assertion",
+   "token": null,
+   "summary": "AssertionError: guard did not fire: no error recorded"
+  },
+  "leftover_files": [],
+  "vulnerable_tail": "F                                                                        [100%]\n=================================== FAILURES ===================================\nE   AssertionError: guard did not fire: no error recorded\n    assert []\n     +  where [] = <asteval.asteval.Interpreter object at 0x75bd5d021050>.error\n/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-24359/vulnerable/tests/_aegis_variant_gate.py:21: AssertionError: guard did not fire: no error recorded\n================================ tests coverage ================================\n_______________ coverage: platform linux, python 3.11.17-final-0 _______________\n\nCoverage HTML written to dir htmlcov\n=========================== short test summary info ============================\nFAILED tests/_aegis_variant_gate.py::test_aegis_variant - AssertionError: gua...\n1 failed in 0.24s\n",
+  "fixed_tail": "F                                                                        [100%]\n=================================== FAILURES ===================================\nE   AssertionError: guard did not fire: no error recorded\n    assert []\n     +  where [] = <asteval.asteval.Interpreter object at 0x7179f106ac50>.error\n/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-24359/fixed/tests/_aegis_variant_gate.py:21: AssertionError: guard did not fire: no error recorded\n================================ tests coverage ================================\n_______________ coverage: platform linux, python 3.11.17-final-0 _______________\n\nCoverage HTML written to dir htmlcov\n=========================== short test summary info ============================\nFAILED tests/_aegis_variant_gate.py::test_aegis_variant - AssertionError: gua...\n1 failed in 0.26s\n",
+  "repeat": 1
+ }
+]

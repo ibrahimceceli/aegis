@@ -1,0 +1,29 @@
+"""AEGIS varyant kapisi: uretilmis dosya, kosum sonunda silinir."""
+import os
+import textwrap
+from tempfile import NamedTemporaryFile
+
+from asteval import Interpreter
+
+PAYLOAD = __PAYLOAD_EXPR__
+
+
+def test_aegis_variant():
+    source = textwrap.dedent(PAYLOAD)
+    for nested in (False, True):
+        interp = Interpreter(nested_symtable=nested)
+        writer = NamedTemporaryFile("w", delete=False, prefix="aegis_asteval_")
+        interp.writer = writer
+        try:
+            interp(source, raise_errors=False)
+            # Koruma hic tetiklenmediyse hata listesi bostur: bu, zafiyetin kendisidir
+            # (madde 13). IndexError yerine acik bir assert ile isaretlenir.
+            assert interp.error, "guard did not fire: no error recorded"
+            error = interp.error[0]
+            etype, _fullmsg = error.get_error()
+            assert "no safe attribute" in error.msg
+            assert etype == "AttributeError"
+        finally:
+            name = writer.name
+            writer.close()
+            os.unlink(name)

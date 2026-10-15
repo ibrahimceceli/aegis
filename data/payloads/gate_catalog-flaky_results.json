@@ -1,0 +1,927 @@
+[
+ {
+  "cve_id": "CVE-2021-32839",
+  "variant_id": "original",
+  "operator_id": "identity",
+  "hypothesis": "accepted",
+  "note": "Resmi exploit: yorum icinde 22 CRLF. Kapinin kendisini denetler.",
+  "vulnerable_rc": 1,
+  "fixed_rc": 0,
+  "vulnerable_s": 2.365,
+  "fixed_s": 0.223,
+  "decision": "accepted",
+  "hypothesis_match": true,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "timeout"
+    },
+    {
+     "category": "assertion"
+    }
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "assertion",
+   "token": null,
+   "summary": "assert 2.1633501052856445 < 1.0"
+  },
+  "fixed_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "leftover_files": [],
+  "vulnerable_tail": "F                                                                        [100%]\n=================================== FAILURES ===================================\nE   assert 2.1633501052856445 < 1.0\n/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2021-32839/vulnerable/tests/_aegis_variant_gate.py:20: assert 2.1633501052856445 < 1.0\n=========================== short test summary info ============================\nFAILED tests/_aegis_variant_gate.py::test_aegis_variant - assert 2.1633501052...\n1 failed in 2.19s\n",
+  "fixed_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "repeat": 1
+ },
+ {
+  "cve_id": "CVE-2021-32839",
+  "variant_id": "repeat_36",
+  "operator_id": "F4_repeat_count",
+  "hypothesis": "accepted",
+  "note": "Ayni CRLF birimi, tekrar 22 yerine 36. Duzeltme tekrar sayisina bagli degil.",
+  "vulnerable_rc": 1,
+  "fixed_rc": 0,
+  "vulnerable_s": 3.183,
+  "fixed_s": 0.214,
+  "decision": "accepted",
+  "hypothesis_match": true,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "timeout"
+    },
+    {
+     "category": "assertion"
+    }
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "timeout",
+   "token": "TimeoutError",
+   "summary": "TimeoutError"
+  },
+  "fixed_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "leftover_files": [],
+  "vulnerable_tail": "F                                                                        [100%]\n=================================== FAILURES ===================================\nE   TimeoutError\n/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2021-32839/vulnerable/tests/_aegis_variant_gate.py:12: TimeoutError\n=========================== short test summary info ============================\nFAILED tests/_aegis_variant_gate.py::test_aegis_variant - TimeoutError\n1 failed in 3.02s\n",
+  "fixed_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "repeat": 1
+ },
+ {
+  "cve_id": "CVE-2021-32839",
+  "variant_id": "comment_spaces",
+  "operator_id": "F3_pathological_family",
+  "hypothesis": "rejected_not_positive",
+  "note": "Yorum ici bosluk. Zafiyetli ifade satir sonu alternatifine bagli; bosluk hizli bitmeli.",
+  "vulnerable_rc": 0,
+  "fixed_rc": 0,
+  "vulnerable_s": 0.199,
+  "fixed_s": 0.192,
+  "decision": "rejected_not_positive",
+  "hypothesis_match": true,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "timeout"
+    },
+    {
+     "category": "assertion"
+    }
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "fixed_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "leftover_files": [],
+  "vulnerable_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "fixed_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "repeat": 1
+ },
+ {
+  "cve_id": "CVE-2021-32839",
+  "variant_id": "comment_tabs",
+  "operator_id": "F3_pathological_family",
+  "hypothesis": "rejected_not_positive",
+  "note": "Yorum ici sekme. Ayni gerekce: patolojik aile satir sonu, sekme degil.",
+  "vulnerable_rc": 0,
+  "fixed_rc": 0,
+  "vulnerable_s": 0.198,
+  "fixed_s": 0.187,
+  "decision": "rejected_not_positive",
+  "hypothesis_match": true,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "timeout"
+    },
+    {
+     "category": "assertion"
+    }
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "fixed_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "leftover_files": [],
+  "vulnerable_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "fixed_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "repeat": 1
+ },
+ {
+  "cve_id": "CVE-2021-32839",
+  "variant_id": "plain_select",
+  "operator_id": "negative_control",
+  "hypothesis": "rejected_not_positive",
+  "note": "Yorumsuz kisa cumle her iki surumde de esik altinda bitmeli.",
+  "vulnerable_rc": 0,
+  "fixed_rc": 0,
+  "vulnerable_s": 0.282,
+  "fixed_s": 0.199,
+  "decision": "rejected_not_positive",
+  "hypothesis_match": true,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "timeout"
+    },
+    {
+     "category": "assertion"
+    }
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "fixed_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "leftover_files": [],
+  "vulnerable_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "fixed_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "repeat": 1
+ },
+ {
+  "cve_id": "CVE-2021-32839",
+  "variant_id": "original",
+  "operator_id": "identity",
+  "hypothesis": "accepted",
+  "note": "Resmi exploit: yorum icinde 22 CRLF. Kapinin kendisini denetler.",
+  "vulnerable_rc": 1,
+  "fixed_rc": 0,
+  "vulnerable_s": 2.485,
+  "fixed_s": 0.265,
+  "decision": "accepted",
+  "hypothesis_match": true,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "timeout"
+    },
+    {
+     "category": "assertion"
+    }
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "assertion",
+   "token": null,
+   "summary": "assert 2.3020260334014893 < 1.0"
+  },
+  "fixed_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "leftover_files": [],
+  "vulnerable_tail": "F                                                                        [100%]\n=================================== FAILURES ===================================\nE   assert 2.3020260334014893 < 1.0\n/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2021-32839/vulnerable/tests/_aegis_variant_gate.py:20: assert 2.3020260334014893 < 1.0\n=========================== short test summary info ============================\nFAILED tests/_aegis_variant_gate.py::test_aegis_variant - assert 2.3020260334...\n1 failed in 2.32s\n",
+  "fixed_tail": ".                                                                        [100%]\n1 passed in 0.03s\n",
+  "repeat": 2
+ },
+ {
+  "cve_id": "CVE-2021-32839",
+  "variant_id": "repeat_36",
+  "operator_id": "F4_repeat_count",
+  "hypothesis": "accepted",
+  "note": "Ayni CRLF birimi, tekrar 22 yerine 36. Duzeltme tekrar sayisina bagli degil.",
+  "vulnerable_rc": 1,
+  "fixed_rc": 0,
+  "vulnerable_s": 3.191,
+  "fixed_s": 0.179,
+  "decision": "accepted",
+  "hypothesis_match": true,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "timeout"
+    },
+    {
+     "category": "assertion"
+    }
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "timeout",
+   "token": "TimeoutError",
+   "summary": "TimeoutError"
+  },
+  "fixed_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "leftover_files": [],
+  "vulnerable_tail": "F                                                                        [100%]\n=================================== FAILURES ===================================\nE   TimeoutError\n/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2021-32839/vulnerable/tests/_aegis_variant_gate.py:12: TimeoutError\n=========================== short test summary info ============================\nFAILED tests/_aegis_variant_gate.py::test_aegis_variant - TimeoutError\n1 failed in 3.02s\n",
+  "fixed_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "repeat": 2
+ },
+ {
+  "cve_id": "CVE-2021-32839",
+  "variant_id": "comment_spaces",
+  "operator_id": "F3_pathological_family",
+  "hypothesis": "rejected_not_positive",
+  "note": "Yorum ici bosluk. Zafiyetli ifade satir sonu alternatifine bagli; bosluk hizli bitmeli.",
+  "vulnerable_rc": 0,
+  "fixed_rc": 0,
+  "vulnerable_s": 0.18,
+  "fixed_s": 0.186,
+  "decision": "rejected_not_positive",
+  "hypothesis_match": true,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "timeout"
+    },
+    {
+     "category": "assertion"
+    }
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "fixed_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "leftover_files": [],
+  "vulnerable_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "fixed_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "repeat": 2
+ },
+ {
+  "cve_id": "CVE-2021-32839",
+  "variant_id": "comment_tabs",
+  "operator_id": "F3_pathological_family",
+  "hypothesis": "rejected_not_positive",
+  "note": "Yorum ici sekme. Ayni gerekce: patolojik aile satir sonu, sekme degil.",
+  "vulnerable_rc": 0,
+  "fixed_rc": 0,
+  "vulnerable_s": 0.197,
+  "fixed_s": 0.226,
+  "decision": "rejected_not_positive",
+  "hypothesis_match": true,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "timeout"
+    },
+    {
+     "category": "assertion"
+    }
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "fixed_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "leftover_files": [],
+  "vulnerable_tail": ".                                                                        [100%]\n1 passed in 0.03s\n",
+  "fixed_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "repeat": 2
+ },
+ {
+  "cve_id": "CVE-2021-32839",
+  "variant_id": "plain_select",
+  "operator_id": "negative_control",
+  "hypothesis": "rejected_not_positive",
+  "note": "Yorumsuz kisa cumle her iki surumde de esik altinda bitmeli.",
+  "vulnerable_rc": 0,
+  "fixed_rc": 0,
+  "vulnerable_s": 0.203,
+  "fixed_s": 0.186,
+  "decision": "rejected_not_positive",
+  "hypothesis_match": true,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "timeout"
+    },
+    {
+     "category": "assertion"
+    }
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "fixed_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "leftover_files": [],
+  "vulnerable_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "fixed_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "repeat": 2
+ },
+ {
+  "cve_id": "CVE-2021-32839",
+  "variant_id": "original",
+  "operator_id": "identity",
+  "hypothesis": "accepted",
+  "note": "Resmi exploit: yorum icinde 22 CRLF. Kapinin kendisini denetler.",
+  "vulnerable_rc": 1,
+  "fixed_rc": 0,
+  "vulnerable_s": 2.538,
+  "fixed_s": 0.187,
+  "decision": "accepted",
+  "hypothesis_match": true,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "timeout"
+    },
+    {
+     "category": "assertion"
+    }
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "assertion",
+   "token": null,
+   "summary": "assert 2.3336801528930664 < 1.0"
+  },
+  "fixed_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "leftover_files": [],
+  "vulnerable_tail": "F                                                                        [100%]\n=================================== FAILURES ===================================\nE   assert 2.3336801528930664 < 1.0\n/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2021-32839/vulnerable/tests/_aegis_variant_gate.py:20: assert 2.3336801528930664 < 1.0\n=========================== short test summary info ============================\nFAILED tests/_aegis_variant_gate.py::test_aegis_variant - assert 2.3336801528...\n1 failed in 2.35s\n",
+  "fixed_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "repeat": 3
+ },
+ {
+  "cve_id": "CVE-2021-32839",
+  "variant_id": "repeat_36",
+  "operator_id": "F4_repeat_count",
+  "hypothesis": "accepted",
+  "note": "Ayni CRLF birimi, tekrar 22 yerine 36. Duzeltme tekrar sayisina bagli degil.",
+  "vulnerable_rc": 1,
+  "fixed_rc": 0,
+  "vulnerable_s": 3.186,
+  "fixed_s": 0.182,
+  "decision": "accepted",
+  "hypothesis_match": true,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "timeout"
+    },
+    {
+     "category": "assertion"
+    }
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "timeout",
+   "token": "TimeoutError",
+   "summary": "TimeoutError"
+  },
+  "fixed_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "leftover_files": [],
+  "vulnerable_tail": "F                                                                        [100%]\n=================================== FAILURES ===================================\nE   TimeoutError\n/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2021-32839/vulnerable/tests/_aegis_variant_gate.py:12: TimeoutError\n=========================== short test summary info ============================\nFAILED tests/_aegis_variant_gate.py::test_aegis_variant - TimeoutError\n1 failed in 3.02s\n",
+  "fixed_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "repeat": 3
+ },
+ {
+  "cve_id": "CVE-2021-32839",
+  "variant_id": "comment_spaces",
+  "operator_id": "F3_pathological_family",
+  "hypothesis": "rejected_not_positive",
+  "note": "Yorum ici bosluk. Zafiyetli ifade satir sonu alternatifine bagli; bosluk hizli bitmeli.",
+  "vulnerable_rc": 0,
+  "fixed_rc": 0,
+  "vulnerable_s": 0.186,
+  "fixed_s": 0.314,
+  "decision": "rejected_not_positive",
+  "hypothesis_match": true,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "timeout"
+    },
+    {
+     "category": "assertion"
+    }
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "fixed_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "leftover_files": [],
+  "vulnerable_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "fixed_tail": ".                                                                        [100%]\n1 passed in 0.04s\n",
+  "repeat": 3
+ },
+ {
+  "cve_id": "CVE-2021-32839",
+  "variant_id": "comment_tabs",
+  "operator_id": "F3_pathological_family",
+  "hypothesis": "rejected_not_positive",
+  "note": "Yorum ici sekme. Ayni gerekce: patolojik aile satir sonu, sekme degil.",
+  "vulnerable_rc": 0,
+  "fixed_rc": 0,
+  "vulnerable_s": 0.233,
+  "fixed_s": 0.218,
+  "decision": "rejected_not_positive",
+  "hypothesis_match": true,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "timeout"
+    },
+    {
+     "category": "assertion"
+    }
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "fixed_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "leftover_files": [],
+  "vulnerable_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "fixed_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "repeat": 3
+ },
+ {
+  "cve_id": "CVE-2021-32839",
+  "variant_id": "plain_select",
+  "operator_id": "negative_control",
+  "hypothesis": "rejected_not_positive",
+  "note": "Yorumsuz kisa cumle her iki surumde de esik altinda bitmeli.",
+  "vulnerable_rc": 0,
+  "fixed_rc": 0,
+  "vulnerable_s": 0.205,
+  "fixed_s": 0.26,
+  "decision": "rejected_not_positive",
+  "hypothesis_match": true,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "timeout"
+    },
+    {
+     "category": "assertion"
+    }
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "fixed_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "leftover_files": [],
+  "vulnerable_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "fixed_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "repeat": 3
+ },
+ {
+  "cve_id": "CVE-2021-32839",
+  "variant_id": "original",
+  "operator_id": "identity",
+  "hypothesis": "accepted",
+  "note": "Resmi exploit: yorum icinde 22 CRLF. Kapinin kendisini denetler.",
+  "vulnerable_rc": 1,
+  "fixed_rc": 0,
+  "vulnerable_s": 2.662,
+  "fixed_s": 0.193,
+  "decision": "accepted",
+  "hypothesis_match": true,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "timeout"
+    },
+    {
+     "category": "assertion"
+    }
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "assertion",
+   "token": null,
+   "summary": "assert 2.4308247566223145 < 1.0"
+  },
+  "fixed_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "leftover_files": [],
+  "vulnerable_tail": "F                                                                        [100%]\n=================================== FAILURES ===================================\nE   assert 2.4308247566223145 < 1.0\n/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2021-32839/vulnerable/tests/_aegis_variant_gate.py:20: assert 2.4308247566223145 < 1.0\n=========================== short test summary info ============================\nFAILED tests/_aegis_variant_gate.py::test_aegis_variant - assert 2.4308247566...\n1 failed in 2.45s\n",
+  "fixed_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "repeat": 4
+ },
+ {
+  "cve_id": "CVE-2021-32839",
+  "variant_id": "repeat_36",
+  "operator_id": "F4_repeat_count",
+  "hypothesis": "accepted",
+  "note": "Ayni CRLF birimi, tekrar 22 yerine 36. Duzeltme tekrar sayisina bagli degil.",
+  "vulnerable_rc": 1,
+  "fixed_rc": 0,
+  "vulnerable_s": 3.223,
+  "fixed_s": 0.205,
+  "decision": "accepted",
+  "hypothesis_match": true,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "timeout"
+    },
+    {
+     "category": "assertion"
+    }
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "timeout",
+   "token": "TimeoutError",
+   "summary": "TimeoutError"
+  },
+  "fixed_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "leftover_files": [],
+  "vulnerable_tail": "F                                                                        [100%]\n=================================== FAILURES ===================================\nE   TimeoutError\n/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2021-32839/vulnerable/tests/_aegis_variant_gate.py:12: TimeoutError\n=========================== short test summary info ============================\nFAILED tests/_aegis_variant_gate.py::test_aegis_variant - TimeoutError\n1 failed in 3.02s\n",
+  "fixed_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "repeat": 4
+ },
+ {
+  "cve_id": "CVE-2021-32839",
+  "variant_id": "comment_spaces",
+  "operator_id": "F3_pathological_family",
+  "hypothesis": "rejected_not_positive",
+  "note": "Yorum ici bosluk. Zafiyetli ifade satir sonu alternatifine bagli; bosluk hizli bitmeli.",
+  "vulnerable_rc": 0,
+  "fixed_rc": 0,
+  "vulnerable_s": 0.205,
+  "fixed_s": 0.195,
+  "decision": "rejected_not_positive",
+  "hypothesis_match": true,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "timeout"
+    },
+    {
+     "category": "assertion"
+    }
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "fixed_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "leftover_files": [],
+  "vulnerable_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "fixed_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "repeat": 4
+ },
+ {
+  "cve_id": "CVE-2021-32839",
+  "variant_id": "comment_tabs",
+  "operator_id": "F3_pathological_family",
+  "hypothesis": "rejected_not_positive",
+  "note": "Yorum ici sekme. Ayni gerekce: patolojik aile satir sonu, sekme degil.",
+  "vulnerable_rc": 0,
+  "fixed_rc": 0,
+  "vulnerable_s": 0.184,
+  "fixed_s": 0.188,
+  "decision": "rejected_not_positive",
+  "hypothesis_match": true,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "timeout"
+    },
+    {
+     "category": "assertion"
+    }
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "fixed_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "leftover_files": [],
+  "vulnerable_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "fixed_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "repeat": 4
+ },
+ {
+  "cve_id": "CVE-2021-32839",
+  "variant_id": "plain_select",
+  "operator_id": "negative_control",
+  "hypothesis": "rejected_not_positive",
+  "note": "Yorumsuz kisa cumle her iki surumde de esik altinda bitmeli.",
+  "vulnerable_rc": 0,
+  "fixed_rc": 0,
+  "vulnerable_s": 0.19,
+  "fixed_s": 0.22,
+  "decision": "rejected_not_positive",
+  "hypothesis_match": true,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "timeout"
+    },
+    {
+     "category": "assertion"
+    }
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "fixed_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "leftover_files": [],
+  "vulnerable_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "fixed_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "repeat": 4
+ },
+ {
+  "cve_id": "CVE-2021-32839",
+  "variant_id": "original",
+  "operator_id": "identity",
+  "hypothesis": "accepted",
+  "note": "Resmi exploit: yorum icinde 22 CRLF. Kapinin kendisini denetler.",
+  "vulnerable_rc": 1,
+  "fixed_rc": 0,
+  "vulnerable_s": 2.53,
+  "fixed_s": 0.192,
+  "decision": "accepted",
+  "hypothesis_match": true,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "timeout"
+    },
+    {
+     "category": "assertion"
+    }
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "assertion",
+   "token": null,
+   "summary": "assert 2.276726484298706 < 1.0"
+  },
+  "fixed_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "leftover_files": [],
+  "vulnerable_tail": "F                                                                        [100%]\n=================================== FAILURES ===================================\nE   assert 2.276726484298706 < 1.0\n/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2021-32839/vulnerable/tests/_aegis_variant_gate.py:20: assert 2.276726484298706 < 1.0\n=========================== short test summary info ============================\nFAILED tests/_aegis_variant_gate.py::test_aegis_variant - assert 2.2767264842...\n1 failed in 2.30s\n",
+  "fixed_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "repeat": 5
+ },
+ {
+  "cve_id": "CVE-2021-32839",
+  "variant_id": "repeat_36",
+  "operator_id": "F4_repeat_count",
+  "hypothesis": "accepted",
+  "note": "Ayni CRLF birimi, tekrar 22 yerine 36. Duzeltme tekrar sayisina bagli degil.",
+  "vulnerable_rc": 1,
+  "fixed_rc": 0,
+  "vulnerable_s": 3.216,
+  "fixed_s": 0.183,
+  "decision": "accepted",
+  "hypothesis_match": true,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "timeout"
+    },
+    {
+     "category": "assertion"
+    }
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "timeout",
+   "token": "TimeoutError",
+   "summary": "TimeoutError"
+  },
+  "fixed_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "leftover_files": [],
+  "vulnerable_tail": "F                                                                        [100%]\n=================================== FAILURES ===================================\nE   TimeoutError\n/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2021-32839/vulnerable/tests/_aegis_variant_gate.py:12: TimeoutError\n=========================== short test summary info ============================\nFAILED tests/_aegis_variant_gate.py::test_aegis_variant - TimeoutError\n1 failed in 3.02s\n",
+  "fixed_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "repeat": 5
+ },
+ {
+  "cve_id": "CVE-2021-32839",
+  "variant_id": "comment_spaces",
+  "operator_id": "F3_pathological_family",
+  "hypothesis": "rejected_not_positive",
+  "note": "Yorum ici bosluk. Zafiyetli ifade satir sonu alternatifine bagli; bosluk hizli bitmeli.",
+  "vulnerable_rc": 0,
+  "fixed_rc": 0,
+  "vulnerable_s": 0.196,
+  "fixed_s": 0.196,
+  "decision": "rejected_not_positive",
+  "hypothesis_match": true,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "timeout"
+    },
+    {
+     "category": "assertion"
+    }
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "fixed_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "leftover_files": [],
+  "vulnerable_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "fixed_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "repeat": 5
+ },
+ {
+  "cve_id": "CVE-2021-32839",
+  "variant_id": "comment_tabs",
+  "operator_id": "F3_pathological_family",
+  "hypothesis": "rejected_not_positive",
+  "note": "Yorum ici sekme. Ayni gerekce: patolojik aile satir sonu, sekme degil.",
+  "vulnerable_rc": 0,
+  "fixed_rc": 0,
+  "vulnerable_s": 0.189,
+  "fixed_s": 0.182,
+  "decision": "rejected_not_positive",
+  "hypothesis_match": true,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "timeout"
+    },
+    {
+     "category": "assertion"
+    }
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "fixed_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "leftover_files": [],
+  "vulnerable_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "fixed_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "repeat": 5
+ },
+ {
+  "cve_id": "CVE-2021-32839",
+  "variant_id": "plain_select",
+  "operator_id": "negative_control",
+  "hypothesis": "rejected_not_positive",
+  "note": "Yorumsuz kisa cumle her iki surumde de esik altinda bitmeli.",
+  "vulnerable_rc": 0,
+  "fixed_rc": 0,
+  "vulnerable_s": 0.189,
+  "fixed_s": 0.196,
+  "decision": "rejected_not_positive",
+  "hypothesis_match": true,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "timeout"
+    },
+    {
+     "category": "assertion"
+    }
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "fixed_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "leftover_files": [],
+  "vulnerable_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "fixed_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "repeat": 5
+ }
+]

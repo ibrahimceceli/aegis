@@ -1,0 +1,13 @@
+"""AEGIS varyant kapisi: uretilmis dosya, kosum sonunda silinir."""
+import pytest
+
+from authlib.jose import JsonWebSignature
+
+PAYLOAD = __PAYLOAD_EXPR__
+
+
+def test_aegis_variant():
+    jws = JsonWebSignature()
+    for token in PAYLOAD:
+        with pytest.raises(ValueError):
+            jws.deserialize(token, "")
