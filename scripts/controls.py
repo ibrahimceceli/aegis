@@ -12,7 +12,7 @@ import re
 import subprocess
 import sys
 
-W = "/mnt/data/ngoctanbui/vul4py/vul4py_v2"
+W = os.environ.get("AEGIS_VUL4PY_ROOT", "/mnt/data/ngoctanbui/vul4py/vul4py_v2")
 TEST_RE = re.compile(r"(^|/)(tests?|testing)(/|$)|(^|/)test_[^/]*\.py$|_test\.py$|(^|/)conftest\.py$")
 SKIP_DIRS = ("backported_support/", "backported_tests/")
 

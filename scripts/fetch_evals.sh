@@ -1,7 +1,7 @@
 #!/bin/bash
 # Konteynerde calisir. runs/<prefix>*/**/eval.json + eval.log dosyalarini /tmp/evals_out altinda toplar.
 # Kullanim: fetch_evals.sh <prefix>   (orn. v2_)
-W=/mnt/data/ngoctanbui/vul4py/vul4py_v2
+W=${AEGIS_VUL4PY_ROOT:-/mnt/data/ngoctanbui/vul4py/vul4py_v2}
 PREFIX="${1:?prefix gerekli}"
 rm -rf /tmp/evals_out && mkdir -p /tmp/evals_out
 cd "$W/runs" || exit 1

@@ -5,10 +5,11 @@ Cakisma varsa: aday dizinde fonksiyonel kosu exploit testini de calistirir
 Cikti: TSV (stdout).
 """
 import json
+import os
 import sys
 from pathlib import Path
 
-W = Path("/mnt/data/ngoctanbui/vul4py/vul4py_v2")
+W = Path(os.environ.get("AEGIS_VUL4PY_ROOT", "/mnt/data/ngoctanbui/vul4py/vul4py_v2"))
 ok_file = Path(sys.argv[1]) if len(sys.argv) > 1 else None
 ok = set(ok_file.read_text().split()) if ok_file else None
 

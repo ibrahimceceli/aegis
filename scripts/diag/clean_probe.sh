@@ -2,7 +2,7 @@
 # Konteynerde calisir. Temiz-fonksiyonel duzeltmesini dogrular.
 # Eski noop/gold2 yamalarini yeni ajan adlarina (noopc/goldc) kopyalar ve degerlendirir.
 # Kullanim: clean_probe.sh ID1 ID2 ...
-W=/mnt/data/ngoctanbui/vul4py/vul4py_v2
+W=${AEGIS_VUL4PY_ROOT:-/mnt/data/ngoctanbui/vul4py/vul4py_v2}
 cd "$W" || exit 1
 : > runs/probe_jobs.txt
 for vid in "$@"; do

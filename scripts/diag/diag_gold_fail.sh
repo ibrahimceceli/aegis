@@ -1,7 +1,7 @@
 #!/bin/bash
 # Konteynerde calisir. Gold adayi plausible cikmayan ornekler icin exploit/fonksiyonel log ozeti.
 # Kullanim: diag_gold_fail.sh <agent> ID1 ID2 ...   (orn. v2_gold)
-W=/mnt/data/ngoctanbui/vul4py/vul4py_v2
+W=${AEGIS_VUL4PY_ROOT:-/mnt/data/ngoctanbui/vul4py/vul4py_v2}
 AG="$1"; shift
 for vid in "$@"; do
   echo "################ $vid"

@@ -4,7 +4,7 @@ import json
 import sqlite3
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 ok = [r["cve_id"] for r in csv.DictReader(open(ROOT / "data/scan/scan_report_final_v2.tsv", encoding="utf-8"), delimiter="\t") if r["status"] == "OK"]
 delta = {json.loads(l)["vuln_id"] for l in open(ROOT / "data/prompts/baseline_direct_v2_delta.jsonl", encoding="utf-8") if l.strip()}
 c = sqlite3.connect(ROOT / "data/aegis.db")

@@ -12,7 +12,7 @@ import sqlite3
 from collections import Counter
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 conn = sqlite3.connect(ROOT / "data/aegis.db")
 conn.row_factory = sqlite3.Row
 export = {}
