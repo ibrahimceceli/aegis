@@ -17,6 +17,9 @@ Kullanim (konteyner, PYTHONPATH proje kokunu gosterir):
 
   --db data/aegis.db ile her karar ayrica SQLite gate_results tablosuna yazilir
   (run_label varsayilan olarak --which). JSON yazimi her durumda surer.
+
+  --repeat N her varyanti N kez kosar (flaky orani; plan 6.3.1). Kayitlar "repeat"
+  alanini tasir; SQLite'ta run_label "<etiket>-r<i>" olur.
 """
 from __future__ import annotations
 
@@ -182,6 +185,7 @@ def main() -> None:
     ap.add_argument("--which", choices=sorted(VARIANT_SETS), default="pilot")
     ap.add_argument("--db", help="Kararlari ayrica bu SQLite dosyasina yaz (gate_results)")
     ap.add_argument("--run-label", help="gate_results.run_label (varsayilan: --which)")
+    ap.add_argument("--repeat", type=int, default=1, help="Her varyanti N kez kos")
     args = ap.parse_args()
     conn = aegis_db.connect(args.db) if args.db else None
     run_label = args.run_label or args.which
@@ -196,8 +200,8 @@ def main() -> None:
         """Her varyanttan sonra artimli yaz: kosu yarida kesilse de sonuclar diskte kalir."""
         out.write_text(json.dumps(results, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
 
-    for variant in variants:
-        print(f"[+] {variant['cve_id']} {variant['variant_id']}", flush=True)
+    for rep, variant in ((r, v) for r in range(1, args.repeat + 1) for v in variants):
+        print(f"[+] r{rep} {variant['cve_id']} {variant['variant_id']}", flush=True)
         try:
             rec = run_variant(root / variant["cve_id"], variant, args.timeout)
         except Exception as exc:  # tek varyantin hatasi kosuyu durdurmasin
@@ -214,10 +218,12 @@ def main() -> None:
             print(f"    HATA: {rec['error']} -> infra_error", flush=True)
         else:
             print(f"    vuln_rc={rec['vulnerable_rc']} fixed_rc={rec['fixed_rc']} -> {rec['decision']}", flush=True)
+        rec["repeat"] = rep
         results.append(rec)
         flush()
         if conn is not None:
-            log_record(conn, rec, run_label, git_commit)
+            label = run_label if args.repeat == 1 else f"{run_label}-r{rep}"
+            log_record(conn, rec, label, git_commit)
     matched = sum(1 for r in results if r.get("hypothesis_match"))
     print(f"{len(results)} varyant, hipotez tutan {matched} -> {out}")
 

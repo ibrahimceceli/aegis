@@ -1,0 +1,21 @@
+"""AEGIS varyant kapisi: uretilmis dosya, kosum sonunda silinir."""
+import pytest
+
+from jinja2 import UndefinedError
+from jinja2.environment import Environment
+from jinja2.loaders import DictLoader
+
+PAYLOAD = __PAYLOAD_EXPR__
+
+
+def test_aegis_variant():
+    env = Environment(
+        loader=DictLoader(
+            {
+                PAYLOAD: "{% from 'macro' import m %}{{ m() }}",
+                "macro": "",
+            }
+        )
+    )
+    with pytest.raises(UndefinedError):
+        env.get_template(PAYLOAD).render()

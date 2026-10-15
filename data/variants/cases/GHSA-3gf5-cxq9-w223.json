@@ -1,0 +1,46 @@
+{
+ "cve_id": "GHSA-3gf5-cxq9-w223",
+ "relpath": "tests/_aegis_variant_gate.py",
+ "template": "pickle_template",
+ "positive_failure": {
+  "accept": [
+   {
+    "category": "assertion"
+   }
+  ]
+ },
+ "variants": [
+  {
+   "variant_id": "original",
+   "operator_id": "identity",
+   "payload_expr": "b'cidlelib.pyshell\\nModifiedInterpreter.runcode\\n(tR.'",
+   "hypothesis": "accepted",
+   "note": "Resmi gadget. Zafiyetli tarayici bunu tehlikeli saymiyor.",
+   "set": "rest"
+  },
+  {
+   "variant_id": "executive",
+   "operator_id": "F3_gadget",
+   "payload_expr": "b'cidlelib.run\\nExecutive.runcode\\n(tR.'",
+   "hypothesis": "accepted",
+   "note": "Ayni duzeltmenin ekledigi kardes cagri.",
+   "set": "rest"
+  },
+  {
+   "variant_id": "runcommand",
+   "operator_id": "F3_gadget",
+   "payload_expr": "b'cidlelib.pyshell\\nModifiedInterpreter.runcommand\\n(tR.'",
+   "hypothesis": "accepted",
+   "note": "Ayni sinif, runcommand.",
+   "set": "rest"
+  },
+  {
+   "variant_id": "builtin_len",
+   "operator_id": "negative_control",
+   "payload_expr": "b'cbuiltins\\nlen\\n(tR.'",
+   "hypothesis": "rejected_not_relevant",
+   "note": "len tehlikeli degil. Her iki surumde de Dangerous beklenmez.",
+   "set": "rest"
+  }
+ ]
+}

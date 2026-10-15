@@ -1,0 +1,19 @@
+"""AEGIS varyant kapisi: uretilmis dosya, kosum sonunda silinir."""
+import sys
+
+import pytest
+
+import sqlparse
+from sqlparse.exceptions import SQLParseError
+
+PAYLOAD = __PAYLOAD_EXPR__
+
+
+def test_aegis_variant():
+    current = sys.getrecursionlimit()
+    sys.setrecursionlimit(70)
+    try:
+        with pytest.raises(SQLParseError):
+            sqlparse.parse(PAYLOAD)
+    finally:
+        sys.setrecursionlimit(current)

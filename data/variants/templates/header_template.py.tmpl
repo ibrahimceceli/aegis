@@ -1,0 +1,28 @@
+"""AEGIS varyant kapisi: uretilmis dosya, kosum sonunda silinir."""
+import pytest
+
+import h2.config
+import h2.connection
+import h2.exceptions
+
+PAYLOAD = __PAYLOAD_EXPR__
+
+BASE = [
+    (":authority", "example.com"),
+    (":path", "/"),
+    (":scheme", "https"),
+    (":method", "GET"),
+    ("user-agent", "someua/0.0.1"),
+]
+
+
+def test_aegis_variant(frame_factory):
+    headers = [*BASE, PAYLOAD]
+    conn = h2.connection.H2Connection(
+        config=h2.config.H2Configuration(client_side=False, header_encoding="utf-8")
+    )
+    conn.receive_data(frame_factory.preamble())
+    conn.clear_outbound_data_buffer()
+    frame = frame_factory.build_headers_frame(headers)
+    with pytest.raises(h2.exceptions.ProtocolError):
+        conn.receive_data(frame.serialize())

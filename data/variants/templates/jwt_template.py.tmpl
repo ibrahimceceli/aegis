@@ -1,0 +1,13 @@
+"""AEGIS varyant kapisi: uretilmis dosya, kosum sonunda silinir."""
+import pytest
+
+from jwt.api_jwt import PyJWT
+from jwt.exceptions import InvalidIssuerError
+
+PAYLOAD = __PAYLOAD_EXPR__
+
+
+def test_aegis_variant():
+    token = PyJWT().encode({"iss": PAYLOAD}, "secret")
+    with pytest.raises(InvalidIssuerError):
+        PyJWT().decode(token, "secret", issuer="urn:expected", algorithms=["HS256"])

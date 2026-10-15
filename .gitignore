@@ -32,6 +32,7 @@ docs/*.pdf
 !/data/scan/
 !/data/results/
 !/data/payloads/
+!/data/variants/
 # data/scan icinde yalnizca kucuk TSV ve kimlik listeleri
 /data/scan/*
 !/data/scan/*.tsv

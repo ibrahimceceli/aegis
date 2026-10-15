@@ -1,0 +1,11 @@
+"""AEGIS varyant kapisi: uretilmis dosya, kosum sonunda silinir."""
+import io
+
+from picklescan.scanner import SafetyLevel, scan_pickle_bytes
+
+PAYLOAD = __PAYLOAD_EXPR__
+
+
+def test_aegis_variant():
+    result = scan_pickle_bytes(io.BytesIO(PAYLOAD), "aegis.pkl")
+    assert any(item.safety == SafetyLevel.Dangerous for item in result.globals)

@@ -1,0 +1,14 @@
+"""AEGIS varyant kapisi: uretilmis dosya, kosum sonunda silinir."""
+import pytest
+
+from jinja2.exceptions import SecurityError
+from jinja2.sandbox import SandboxedEnvironment
+
+PAYLOAD = __PAYLOAD_EXPR__
+
+
+def test_aegis_variant():
+    env = SandboxedEnvironment()
+    template = env.from_string(PAYLOAD)
+    with pytest.raises(SecurityError):
+        template.render()

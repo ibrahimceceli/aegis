@@ -187,6 +187,18 @@ def test_asteval_guard_rejects_dunder_probe_and_index_error():
     assert is_genuine_positive(classify_failure(good), spec)
     assert not is_genuine_positive(classify_failure(bad_dunder), spec)
     assert not is_genuine_positive(classify_failure(bad_index), spec)
+    # Madde 13: koruma hic tetiklenmedi -> sablonun acik assert'i, gercek pozitif.
+    silent = failed_tail("AssertionError: guard did not fire: no error recorded")
+    assert is_genuine_positive(classify_failure(silent), spec)
+
+
+def test_path_spec_needs_write_witness_not_mock_error():
+    """Madde 14: mock baglanti hatasi artik pozitif sayilmaz; disari yazma assert'i sayilir."""
+    spec = CASES["CVE-2025-58438"]["positive_failure"]
+    witness = failed_tail("AssertionError: wrote outside target directory: ['/tmp/x/nasa_meta.xml']")
+    mock_error = failed_tail("requests.exceptions.ConnectionError: Connection refused by Responses")
+    assert is_genuine_positive(classify_failure(witness), spec)
+    assert not is_genuine_positive(classify_failure(mock_error), spec)
 
 
 def test_none_spec_is_backward_compatible():

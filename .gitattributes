@@ -8,6 +8,7 @@
 *.jsonl text eol=lf
 *.patch text eol=lf
 *.ini   text eol=lf
+*.tmpl  text eol=lf
 .gitignore     text eol=lf
 .gitattributes text eol=lf
 
