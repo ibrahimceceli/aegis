@@ -32,6 +32,7 @@ import ast
 import json
 import os
 import re
+import subprocess
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -185,8 +186,19 @@ def forget_bytecode(project: Path, relpath: str) -> None:
         cached.unlink(missing_ok=True)
 
 
+def package_root(project: Path) -> Path:
+    """Projenin import kökü: `src/` düzeninde src, değilse proje kökü."""
+    src = Path(project) / "src"
+    return src if src.is_dir() else Path(project)
+
+
 def isolated_pytest_env(project: Path) -> Dict[str, str]:
-    """Proje venv'i. Bayt kodu yazılmaz; ardışık varyantlar birbirinin .pyc'sini okumaz."""
+    """Proje venv'i. Bayt kodu yazılmaz; ardışık varyantlar birbirinin .pyc'sini okumaz.
+
+    Paket kökü PYTHONPATH'in başına konur. Venv'deki editable kurulum (.pth) orijinal
+    ağacı gösterir; kopyalanmış bir ağaçta (yama doğrulayıcısı) `src/` düzenli paketler
+    aksi hâlde yamasız orijinal kaynaktan import edilir.
+    """
     env = os.environ.copy()
     env.pop("PYTHONHOME", None)
     env["PYTHONNOUSERSITE"] = "1"
@@ -194,7 +206,70 @@ def isolated_pytest_env(project: Path) -> Dict[str, str]:
     venv = Path(project) / ".venv"
     env["VIRTUAL_ENV"] = str(venv)
     env["PATH"] = str(venv / "bin") + os.pathsep + env.get("PATH", "")
+    previous = env.get("PYTHONPATH")
+    env["PYTHONPATH"] = str(package_root(project)) + (os.pathsep + previous if previous else "")
     return env
+
+
+_NOT_PACKAGES = ("test", "doc", "example", "bench", "script", ".", "_")
+
+_ORIGIN_PROBE = (
+    "import importlib, json, sys\n"
+    "out = {}\n"
+    "for name in sys.argv[1:]:\n"
+    "    try:\n"
+    "        mod = importlib.import_module(name)\n"
+    "        out[name] = getattr(mod, '__file__', None)\n"
+    "    except Exception as exc:\n"
+    "        out[name] = 'ERROR: ' + type(exc).__name__\n"
+    "print(json.dumps(out))\n"
+)
+
+
+def top_level_packages(project: Path) -> List[str]:
+    """Paket kökündeki üst düzey paketler (__init__.py taşıyan klasörler); test/doc vb. hariç."""
+    root = package_root(project)
+    names = []
+    for child in sorted(root.iterdir()):
+        if not child.is_dir() or not (child / "__init__.py").is_file():
+            continue
+        if child.name.lower().startswith(_NOT_PACKAGES):
+            continue
+        names.append(child.name)
+    return names
+
+
+def foreign_imports(project: Path, timeout: int = 60) -> List[str]:
+    """Import koruması: projenin paketleri projenin İÇİNDEN mi yükleniyor?
+
+    Projenin venv'iyle ve isolated_pytest_env ortamıyla her üst düzey paketi import eder.
+    Dosyası proje ağacının dışında kalan her paket için bir açıklama döner (boş liste =
+    güvenli). Import edilemeyen paket burada sorun sayılmaz; pytest kendi hatasını verir.
+    """
+    project = Path(project).resolve()
+    names = top_level_packages(project)
+    if not names:
+        return []
+    python = project / ".venv" / "bin" / "python"
+    if not python.is_file():
+        return [f"venv python yok: {python}"]
+    try:
+        proc = subprocess.run(
+            [str(python), "-c", _ORIGIN_PROBE, *names],
+            cwd=str(project), env=isolated_pytest_env(project),
+            capture_output=True, text=True, timeout=timeout,
+        )
+        origins = json.loads(proc.stdout.strip().splitlines()[-1])
+    except (subprocess.SubprocessError, OSError, ValueError, IndexError) as exc:
+        return [f"import probu calismadi: {type(exc).__name__}"]
+    problems = []
+    for name, origin in origins.items():
+        if not origin or origin.startswith("ERROR: "):
+            continue
+        path = Path(origin).resolve()
+        if project != path and project not in path.parents:
+            problems.append(f"{name} proje disindan yukleniyor: {path}")
+    return problems
 
 
 # classify_failure, pytest kuyrugundaki (--tb=line) ya da junit mesajindaki basarisizligi
