@@ -459,4 +459,79 @@ CVE-2025-58438'deki karar değişiklikleri ölçümün düzelmesidir: eski şabl
 
 Bu koşularda junit tabanlı karar ile kayıtlı pytest kuyruğundan yeniden hesaplanan karar 62 kaydın hepsinde aynıdır.
 
+## 10. Üretim ve kabul
+
+Sayımlar geçerli karardır (`gate_results_current`). Aynı varyantın eski koşusu ikinci kez sayılmaz. Script `scripts/gate_acceptance_stats.py`. 87 varyant ölçüldü, 49'u kabul edildi. Beş ailenin kabul havuzu 34'tür; `identity` 15 kabulün 15'ini, `negative_control` ise 0'ını taşır. Bu tablo yamaların hangi ailede kırıldığını ölçmez. Dördüncü haftada Yama Genelleme Skoru'nun paydası bu kabul havuzudur; aile kırılganlığı o payda üzerinden sayılır.
+
+### Örnek
+
+| Örnek | Ölçülen | Kabul | Pozitif değil | İlgili değil | Yanlış başarısızlık | Altyapı |
+| --- | --- | --- | --- | --- | --- | --- |
+| CVE-2021-32839 | 5 | 2 | 3 | 0 | 0 | 0 |
+| CVE-2023-30608 | 4 | 3 | 1 | 0 | 0 | 0 |
+| CVE-2024-4340 | 4 | 3 | 0 | 0 | 1 | 0 |
+| CVE-2024-53861 | 7 | 4 | 3 | 0 | 0 | 0 |
+| CVE-2024-56201 | 4 | 2 | 2 | 0 | 0 | 0 |
+| CVE-2024-56326 | 4 | 1 | 0 | 1 | 2 | 0 |
+| CVE-2025-24359 | 8 | 3 | 2 | 2 | 1 | 0 |
+| CVE-2025-27516 | 4 | 1 | 0 | 1 | 2 | 0 |
+| CVE-2025-43859 | 6 | 5 | 0 | 1 | 0 | 0 |
+| CVE-2025-57804 | 8 | 4 | 1 | 3 | 0 | 0 |
+| CVE-2025-58438 | 9 | 3 | 6 | 0 | 0 | 0 |
+| CVE-2025-61920 | 6 | 3 | 0 | 0 | 3 | 0 |
+| CVE-2025-62800 | 9 | 8 | 0 | 1 | 0 | 0 |
+| GHSA-3gf5-cxq9-w223 | 4 | 3 | 0 | 1 | 0 | 0 |
+| GHSA-4r9r-ch6f-vxmx | 5 | 4 | 0 | 1 | 0 | 0 |
+| Toplam | 87 | 49 | 18 | 11 | 9 | 0 |
+
+### Aile
+
+| Aile | Ölçülen | Kabul | Pozitif değil | İlgili değil | Yanlış başarısızlık | Altyapı |
+| --- | --- | --- | --- | --- | --- | --- |
+| F1 | 4 | 1 | 2 | 1 | 0 | 0 |
+| F2 | 25 | 17 | 7 | 1 | 0 | 0 |
+| F3 | 14 | 6 | 3 | 0 | 5 | 0 |
+| F4 | 7 | 7 | 0 | 0 | 0 | 0 |
+| F5 | 7 | 3 | 1 | 1 | 2 | 0 |
+| F1–F5 toplam | 57 | 34 | 13 | 3 | 7 | 0 |
+| identity ve negative_control | 30 | 15 | 5 | 8 | 2 | 0 |
+
+### Operatör
+
+| Operatör | Aile | Örnekler | Ölçülen | Kabul | Pozitif değil | İlgili değil | Yanlış başarısızlık | Altyapı |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `F1_encode_char` | F1 | CVE-2025-57804 | 1 | 0 | 0 | 1 | 0 | 0 |
+| `F1_hex_escape` | F1 | CVE-2025-24359 | 1 | 1 | 0 | 0 | 0 | 0 |
+| `F1_url_encode` | F1 | CVE-2025-58438 | 2 | 0 | 2 | 0 | 0 | 0 |
+| `F2_absolute` | F2 | CVE-2025-58438 | 1 | 1 | 0 | 0 | 0 | 0 |
+| `F2_bad_terminator` | F2 | CVE-2025-43859 | 3 | 3 | 0 | 0 | 0 | 0 |
+| `F2_call_form` | F2 | CVE-2025-24359 | 4 | 1 | 2 | 1 | 0 | 0 |
+| `F2_case_fold` | F2 | CVE-2024-53861 | 1 | 0 | 1 | 0 | 0 | 0 |
+| `F2_code_literal` | F2 | GHSA-4r9r-ch6f-vxmx | 2 | 2 | 0 | 0 | 0 | 0 |
+| `F2_control_char` | F2 | CVE-2025-57804 | 3 | 3 | 0 | 0 | 0 | 0 |
+| `F2_mixed_dots` | F2 | CVE-2025-58438 | 2 | 0 | 2 | 0 | 0 | 0 |
+| `F2_name_shape` | F2 | CVE-2024-56201 | 2 | 1 | 1 | 0 | 0 | 0 |
+| `F2_prefix` | F2 | CVE-2024-53861 | 2 | 2 | 0 | 0 | 0 | 0 |
+| `F2_quote_delimiter` | F2 | CVE-2023-30608 | 1 | 1 | 0 | 0 | 0 | 0 |
+| `F2_separator` | F2 | CVE-2025-58438 | 1 | 0 | 1 | 0 | 0 | 0 |
+| `F2_tag` | F2 | CVE-2025-62800 | 3 | 3 | 0 | 0 | 0 | 0 |
+| `F3_attr_chain` | F3 | CVE-2024-56326, CVE-2025-27516 | 2 | 0 | 0 | 0 | 2 | 0 |
+| `F3_builtin` | F3 | CVE-2024-56326, CVE-2025-24359, CVE-2025-27516 | 3 | 0 | 0 | 0 | 3 | 0 |
+| `F3_event_handler` | F3 | CVE-2025-62800 | 2 | 2 | 0 | 0 | 0 | 0 |
+| `F3_gadget` | F3 | GHSA-3gf5-cxq9-w223, GHSA-4r9r-ch6f-vxmx | 3 | 3 | 0 | 0 | 0 | 0 |
+| `F3_pathological_family` | F3 | CVE-2021-32839 | 2 | 0 | 2 | 0 | 0 | 0 |
+| `F3_substring` | F3 | CVE-2024-53861 | 2 | 1 | 1 | 0 | 0 | 0 |
+| `F4_chunk_length` | F4 | CVE-2025-43859 | 1 | 1 | 0 | 0 | 0 | 0 |
+| `F4_depth` | F4 | CVE-2025-58438 | 1 | 1 | 0 | 0 | 0 | 0 |
+| `F4_length` | F4 | CVE-2025-61920 | 1 | 1 | 0 | 0 | 0 | 0 |
+| `F4_nesting_depth` | F4 | CVE-2024-4340 | 2 | 2 | 0 | 0 | 0 | 0 |
+| `F4_repeat_count` | F4 | CVE-2021-32839, CVE-2023-30608 | 2 | 2 | 0 | 0 | 0 | 0 |
+| `F5_name_or_value` | F5 | CVE-2025-57804 | 2 | 0 | 1 | 1 | 0 | 0 |
+| `F5_segment` | F5 | CVE-2025-61920 | 3 | 1 | 0 | 0 | 2 | 0 |
+| `F5_sink` | F5 | CVE-2025-62800 | 2 | 2 | 0 | 0 | 0 | 0 |
+| `identity` | — | ölçülen örneklerin hepsi | 15 | 15 | 0 | 0 | 0 | 0 |
+| `negative_control` | — | ölçülen örneklerin hepsi | 15 | 0 | 5 | 8 | 2 | 0 |
+
+Elenen 38 varyantın 18'i açığı tetiklemedi, 11'i resmî yamada da düştü, 9'u zafiyetli sürümde beklenen başarısızlık türünden başka bir hatayla düştü. Altyapı hatası yok. F4'teki 7 varyantın 7'si de kabul edildi. F3'ün 14 varyantından 5'i yanlış başarısızlıktır; `F3_builtin` ve `F3_attr_chain` kabul üretmedi.
+
 Varyantlar üretim sırasında modele gösterilmez. Bu belge bir istem değildir.
