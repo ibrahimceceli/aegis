@@ -5,6 +5,7 @@ import shutil
 
 import pytest
 
+from aegis.operators import reproduce_variant_sets
 from aegis.variant_gate import CASES, DATA_DIR, VARIANT_SETS, VariantDataError, load_variant_data
 
 # Veri/motor ayrimindan ONCE (variant_gate.py icindeki dict'ler) alinan parmak izi.
@@ -27,6 +28,19 @@ def test_loaded_data_matches_pre_refactor_snapshot():
     assert _fingerprint(CASES, VARIANT_SETS) == SNAPSHOT_SHA256
     assert sum(len(v) for v in VARIANT_SETS.values()) == 87
     assert len(CASES) == 15
+
+
+def test_operator_library_matches_recorded_variants():
+    """Operatörler kimlik cümlesinden üretir. Parmak izi elle yazılmış 87 ile aynıdır."""
+    produced = reproduce_variant_sets(VARIANT_SETS)
+    mismatches = [
+        f"{recorded['cve_id']}/{recorded['variant_id']}"
+        for name in VARIANT_SETS
+        for recorded, made in zip(VARIANT_SETS[name], produced[name])
+        if recorded["payload_expr"] != made["payload_expr"]
+    ]
+    assert mismatches == []
+    assert _fingerprint(CASES, produced) == SNAPSHOT_SHA256
 
 
 @pytest.fixture

@@ -1,6 +1,6 @@
 # AEGIS — Mutasyon kataloğu (Hafta 2)
 
-Durum: 2.1–2.9 gruplarındaki uygulanabilir örnekler kabul kapısından geçirildi. Kod olarak genel bir operatör kütüphanesi yok. Her varyant, resmî testin doğrulamasını taşıyan bir şablonda yalnız girdi ifadesini değiştirir. Kısmi örnekler, ikinci dalga ve katalog dışı bu koşuda yoktur. Ölçüm `data/payloads/gate_pilot_results.json`, `gate_catalog_results.json` ve `gate_rest_results.json` içindedir.
+Durum: 2.1–2.9 gruplarındaki uygulanabilir örnekler kabul kapısından geçirildi. Operatörler `aegis/operators/` altında payload'u dönüştüren saf fonksiyonlardır; ürettikleri 87 varyant elle yazılmış kayıtlarla aynıdır (`tests/test_variant_data.py`). Her varyant, resmî testin doğrulamasını taşıyan bir şablonda yalnız girdi ifadesini değiştirir. Kısmi örnekler, ikinci dalga ve katalog dışı bu koşuda yoktur. Ölçüm `data/payloads/gate_pilot_results.json`, `gate_catalog_results.json` ve `gate_rest_results.json` içindedir.
 
 Bu belge, plan 6.1'deki başlangıç tablosunu 32 kullanılabilir örneğe göre sabitler. Plan satırı olup bu 32'de örneği olmayan türler (CWE-918, CWE-611) operatör almaz.
 
@@ -235,7 +235,7 @@ Payload var, kapı ayırt edebiliyor, ama doğrulama yeniden yazılmadan veya uz
 
 ## 5. Varyant kaydı
 
-Bir varyant şu alanlardan oluşur. Kayıtlar `data/variants/cases/<CVE>.json` içinde, örnek başına bir dosyadadır; şablonlar `data/variants/templates/`, koşu kümeleri (pilot, catalog, rest) `data/variants/sets.json` içindedir. `aegis/variant_gate.py` yalnızca motordur: veriyi yükler, şemayı denetler (alanlar, hipotez, tek operatör, örnek başına en fazla 8 varyant), testi üretir ve kararı verir.
+Bir varyant şu alanlardan oluşur. Kayıtlar `data/variants/cases/<CVE>.json` içinde, örnek başına bir dosyadadır; şablonlar `data/variants/templates/`, koşu kümeleri (pilot, catalog, rest) `data/variants/sets.json` içindedir. `aegis/variant_gate.py` yalnızca motordur: veriyi yükler, şemayı denetler (alanlar, hipotez, tek operatör, örnek başına en fazla 8 varyant), testi üretir ve kararı verir. Operatör fonksiyonları `aegis/operators/` altındadır. Kayıttaki `payload_expr`, kimlik cümlesine o fonksiyonun uygulanmış hâlidir.
 
 
 | Alan           | Anlamı                                                                                                                                               |
@@ -375,7 +375,7 @@ Kapıdan elenen operatör varyantları:
 
 ## 7. Henüz yapılmayan
 
-Uygulanabilir katalog grupları kapıdan geçti. Veri ile motor ayrıldı (bölüm 5). Payload'u kendisi dönüştüren genel bir operatör kütüphanesi yazılmadı; bu, planın hafta 3 işidir. Kütüphane yazıldığında, ürettiği varyantların bugünkü elle yazılmış kayıtlarla birebir aynı olduğu `tests/test_variant_data.py`'deki parmak izi testiyle denetlenir.
+Uygulanabilir katalog grupları kapıdan geçti. Veri ile motor ayrıldı (bölüm 5). Operatör kütüphanesi `aegis/operators/` altındadır. Her fonksiyon tek bir dönüşüm uygular. Kimlik cümlesinden üretilen `payload_expr`, elle yazılmış 87 kayıtla aynıdır; denetim `tests/test_variant_data.py` parmak izidir.
 
 Koşulmayanlar:
 
