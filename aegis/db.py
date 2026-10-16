@@ -181,6 +181,9 @@ def connect(path: str | Path) -> sqlite3.Connection:
     conn.row_factory = sqlite3.Row
     conn.executescript(SCHEMA)
     _migrate(conn)
+    from aegis.accepted_set import ensure_current_view
+
+    ensure_current_view(conn)
     return conn
 
 

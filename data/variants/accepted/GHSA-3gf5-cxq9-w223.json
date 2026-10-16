@@ -1,0 +1,29 @@
+{
+ "cve_id": "GHSA-3gf5-cxq9-w223",
+ "run_labels": [
+  "rest"
+ ],
+ "variants": [
+  {
+   "variant_id": "original",
+   "operator_id": "identity",
+   "payload_expr": "b'cidlelib.pyshell\\nModifiedInterpreter.runcode\\n(tR.'",
+   "run_label": "rest",
+   "decision": "accepted"
+  },
+  {
+   "variant_id": "executive",
+   "operator_id": "F3_gadget",
+   "payload_expr": "b'cidlelib.run\\nExecutive.runcode\\n(tR.'",
+   "run_label": "rest",
+   "decision": "accepted"
+  },
+  {
+   "variant_id": "runcommand",
+   "operator_id": "F3_gadget",
+   "payload_expr": "b'cidlelib.pyshell\\nModifiedInterpreter.runcommand\\n(tR.'",
+   "run_label": "rest",
+   "decision": "accepted"
+  }
+ ]
+}
