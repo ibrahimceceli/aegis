@@ -235,7 +235,7 @@ Payload var, kapı ayırt edebiliyor, ama doğrulama yeniden yazılmadan veya uz
 
 ## 5. Varyant kaydı
 
-Bir varyant şu alanlardan oluşur. Pilot koşu (`aegis/variant_gate.py` içindeki `PILOT_VARIANTS`) bu şemadadır.
+Bir varyant şu alanlardan oluşur. Kayıtlar `data/variants/cases/<CVE>.json` içinde, örnek başına bir dosyadadır; şablonlar `data/variants/templates/`, koşu kümeleri (pilot, catalog, rest) `data/variants/sets.json` içindedir. `aegis/variant_gate.py` yalnızca motordur: veriyi yükler, şemayı denetler (alanlar, hipotez, tek operatör, örnek başına en fazla 8 varyant), testi üretir ve kararı verir.
 
 
 | Alan           | Anlamı                                                                                                                                               |
@@ -260,8 +260,8 @@ Kapı kararı ölçülür ve beş değerden biridir.
 | `infra_error`              | Çıkış kodu 0 veya 1 değil                                                                                           |
 
 `accepted` artık yalnızca çıkış koduna değil, başarısızlığın **türüne** de bağlı. Her örnek
-için beklenen başarısızlık imzası (`positive_failure`) `aegis/variant_gate.py` içindeki `CASES`
-girdilerinde tanımlı; zafiyetli sürümdeki başarısızlık bu imzaya uymazsa karar
+için beklenen başarısızlık imzası (`positive_failure`) `data/variants/cases/<CVE>.json`
+dosyalarında tanımlı; zafiyetli sürümdeki başarısızlık bu imzaya uymazsa karar
 `rejected_wrong_failure` olur. Başarısızlık türü, koşucunun `--junitxml` çıktısından (yoksa
 pytest kuyruğundan) `classify_failure` ile çıkarılır.
 
@@ -307,6 +307,7 @@ Kabul edilen operatör varyantları (identity ve negatif kontrol hariç):
 | CVE-2025-61920 | header_only                               | `F5_segment`       |
 | CVE-2024-56201 | attr_name                                 | `F2_name_shape`    |
 | CVE-2025-24359 | unicode_brace                             | `F1_hex_escape`    |
+| CVE-2025-24359 | type_format                               | `F2_call_form`     |
 
 
 Kapıdan elenen operatör varyantları:
@@ -317,7 +318,7 @@ Kapıdan elenen operatör varyantları:
 | CVE-2021-32839 | comment_spaces, comment_tabs | `F3_pathological_family` | pozitif değil |
 | CVE-2024-56201 | index_name (`{0}`)           | `F2_name_shape`          | pozitif değil |
 | CVE-2025-24359 | str_format, format_map       | `F2_call_form`           | pozitif değil |
-| CVE-2025-24359 | percent, type_format         | `F2_call_form`           | yanlış başarısızlık |
+| CVE-2025-24359 | percent                      | `F2_call_form`           | ilgili değil  |
 | CVE-2025-24359 | importlib_spec               | `F3_builtin`             | yanlış başarısızlık |
 | CVE-2024-56326 | alt_chain                    | `F3_attr_chain`          | yanlış başarısızlık |
 | CVE-2024-56326 | importlib_key                | `F3_builtin`             | yanlış başarısızlık |
@@ -325,7 +326,7 @@ Kapıdan elenen operatör varyantları:
 | CVE-2025-61920 | payload_only, signature_only | `F5_segment`             | yanlış başarısızlık |
 
 
-`F3_pathological_family` bu örnekte kabul üretmedi. Boşluk ve sekme, yorum içi CRLF'nin yerine geçmiyor. `F2_call_form` bu örnekte kabul üretmedi: `format_map` her iki sürümde de zaten engelli; `str.format` ve `%` zafiyetli sürümde hiç hata vermiyor (`interp.error` boş, `IndexError`). `type_format`'ın reddi tartışmalıdır, çünkü bu biçim resmî testin kendi biçimidir; karar açık iş olarak duruyor. "Yanlış başarısızlık" satırları ilk koşuda kabul görünmüştü; başarısızlık türü denetimiyle (bölüm 8) elendi. Aynı denetimle negatif kontroller CVE-2024-4340 `shallow`, CVE-2025-24359 `plain_arith` ve CVE-2025-61920 `short_token` de `rejected_not_relevant` yerine `rejected_wrong_failure` aldı; paydaya girmedikleri için sonuç değişmez.
+`F3_pathological_family` bu örnekte kabul üretmedi. Boşluk ve sekme, yorum içi CRLF'nin yerine geçmiyor. `F2_call_form` bu örnekte kabul üretmedi: `format_map` her iki sürümde de zaten engelli; `str.format` ve `%` zafiyetli sürümde hiç hata vermiyor (`interp.error` boş, `IndexError`). `type_format` önce yanlış başarısızlık sayılmıştı; şablon, korumanın hiç tetiklenmediğini açık bir assert ile işaretleyecek şekilde düzeltildi ve yeniden koşuda kabul edildi (bölüm 9). `percent` resmî yamada da düştüğü için ilgili değil. "Yanlış başarısızlık" satırları ilk koşuda kabul görünmüştü; başarısızlık türü denetimiyle (bölüm 8) elendi. Aynı denetimle negatif kontroller CVE-2024-4340 `shallow`, CVE-2025-24359 `plain_arith` ve CVE-2025-61920 `short_token` de `rejected_not_relevant` yerine `rejected_wrong_failure` aldı; paydaya girmedikleri için sonuç değişmez.
 
 ### 6.2 Kalan uygulanabilir gruplar
 
@@ -360,9 +361,9 @@ Kapıdan elenen operatör varyantları:
 
 | Örnek          | Varyant                      | Operatör           | Karar         |
 | -------------- | ---------------------------- | ------------------ | ------------- |
-| CVE-2025-58438 | backslash                    | `F2_separator`     | ilgili değil  |
-| CVE-2025-58438 | url_encode, double_encode    | `F1_url_encode`    | ilgili değil  |
-| CVE-2025-58438 | dotdot_slashslash, mixed_sep | `F2_mixed_dots`    | ilgili değil  |
+| CVE-2025-58438 | backslash                    | `F2_separator`     | pozitif değil |
+| CVE-2025-58438 | url_encode, double_encode    | `F1_url_encode`    | pozitif değil |
+| CVE-2025-58438 | dotdot_slashslash, mixed_sep | `F2_mixed_dots`    | pozitif değil |
 | CVE-2024-53861 | case_fold                    | `F2_case_fold`     | pozitif değil |
 | CVE-2024-53861 | spaced                       | `F3_substring`     | pozitif değil |
 | CVE-2025-57804 | percent_name                 | `F1_encode_char`   | ilgili değil  |
@@ -374,7 +375,7 @@ Kapıdan elenen operatör varyantları:
 
 ## 7. Henüz yapılmayan
 
-Uygulanabilir katalog grupları kapıdan geçti. Genel bir operatör kütüphanesi yazılmadı. Bu, planın hafta 3 işidir.
+Uygulanabilir katalog grupları kapıdan geçti. Veri ile motor ayrıldı (bölüm 5). Payload'u kendisi dönüştüren genel bir operatör kütüphanesi yazılmadı; bu, planın hafta 3 işidir. Kütüphane yazıldığında, ürettiği varyantların bugünkü elle yazılmış kayıtlarla birebir aynı olduğu `tests/test_variant_data.py`'deki parmak izi testiyle denetlenir.
 
 Koşulmayanlar:
 
@@ -442,5 +443,20 @@ probu yok); yine de asteval örneği en zayıf grup olduğundan `positive_failur
 konteynerde `--junitxml` ile bir kez daha doğrulanmalıdır. Bu bölümdeki sayılar kayıtlı
 pytest kuyruklarından türetilmiştir; yeni koşular artık her varyantta başarısızlık türünü
 `vulnerable_failure`/`fixed_failure` alanlarında saklar.
+
+
+## 9. Yeniden koşular (sqlparse tekrarı, asteval ve yol şablonları)
+
+Üç açık iş konteynerde yeniden koşuldu. Sonuçlar `data/payloads/` altındaki dosyalarda ve `data/aegis.db` içindeki `gate_results` tablosundadır.
+
+| Dosya | Ne ölçüldü | Sonuç |
+| --- | --- | --- |
+| `gate_pilot-flaky_results.json`, `gate_catalog-flaky_results.json` | Süreye dayalı sqlparse varyantları (CVE-2023-30608, CVE-2021-32839), her biri 5 kez | 45 koşuda 0 tutarsız karar. Kabul edilenlerde zafiyetli sürüm en az 2,37 sn, resmî yama en çok 0,31 sn; eşiklerle (1,0 ve 1,5 sn) arada geniş pay var |
+| `gate_catalog-guard_results.json` | CVE-2025-24359, korumanın hiç tetiklenmediğini açık assert ile işaretleyen şablon | `type_format` kabul. `importlib_spec` yanlış başarısızlık, `percent` ve `plain_arith` ilgili değil (değişmedi) |
+| `gate_rest-witness_results.json` | CVE-2025-58438, mock bağlantı hatası yerine "hedef dizin dışına yazma kipinde dosya açıldı mı" tanığı | `original`, `absolute`, `deeper` kabul; dışarı yazma doğrudan gözlendi. Diğer altı varyant artık pozitif değil: zafiyetli sürümde de dışarı yazma yok |
+
+CVE-2025-58438'deki karar değişiklikleri ölçümün düzelmesidir: eski şablonda bu altı varyant, dışarı yazmadan mock hatasıyla düştüğü için "ilgili değil" görünüyordu. Hipotez metinleri değiştirilmedi; bu koşudaki 9 hipotezden 3'ü tuttu, 6'sının farkı şablon değişikliğinden gelir.
+
+Bu koşularda junit tabanlı karar ile kayıtlı pytest kuyruğundan yeniden hesaplanan karar 62 kaydın hepsinde aynıdır.
 
 Varyantlar üretim sırasında modele gösterilmez. Bu belge bir istem değildir.
