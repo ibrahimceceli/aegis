@@ -1,0 +1,210 @@
+{
+ "rule": "superseding_runs tablosundaki etiket eski kosunun yerine gecer. flaky iceren etiketler teyittir, gecerli satirin yerine gecmez. Tabloda olmayan ornekte flaky olmayan tam bir etiket gecerlidir.",
+ "superseding_runs": {
+  "CVE-2025-58438": "rest-witness",
+  "CVE-2025-24359": "catalog-guard"
+ },
+ "examples": [
+  {
+   "cve_id": "CVE-2021-32839",
+   "run_labels": [
+    "catalog"
+   ],
+   "measured": 5,
+   "accepted": 2,
+   "accepted_ids": [
+    "original",
+    "repeat_36"
+   ]
+  },
+  {
+   "cve_id": "CVE-2023-30608",
+   "run_labels": [
+    "pilot"
+   ],
+   "measured": 4,
+   "accepted": 3,
+   "accepted_ids": [
+    "original",
+    "repeat_48",
+    "double_quote"
+   ]
+  },
+  {
+   "cve_id": "CVE-2024-4340",
+   "run_labels": [
+    "catalog"
+   ],
+   "measured": 4,
+   "accepted": 3,
+   "accepted_ids": [
+    "original",
+    "depth_80",
+    "depth_120"
+   ]
+  },
+  {
+   "cve_id": "CVE-2024-53861",
+   "run_labels": [
+    "rest"
+   ],
+   "measured": 7,
+   "accepted": 4,
+   "accepted_ids": [
+    "original",
+    "longer_prefix",
+    "suffix",
+    "middle"
+   ]
+  },
+  {
+   "cve_id": "CVE-2024-56201",
+   "run_labels": [
+    "catalog"
+   ],
+   "measured": 4,
+   "accepted": 2,
+   "accepted_ids": [
+    "original",
+    "attr_name"
+   ]
+  },
+  {
+   "cve_id": "CVE-2024-56326",
+   "run_labels": [
+    "catalog"
+   ],
+   "measured": 4,
+   "accepted": 1,
+   "accepted_ids": [
+    "original"
+   ]
+  },
+  {
+   "cve_id": "CVE-2025-24359",
+   "run_labels": [
+    "catalog-guard"
+   ],
+   "measured": 8,
+   "accepted": 3,
+   "accepted_ids": [
+    "original",
+    "unicode_brace",
+    "type_format"
+   ]
+  },
+  {
+   "cve_id": "CVE-2025-27516",
+   "run_labels": [
+    "catalog",
+    "pilot"
+   ],
+   "measured": 4,
+   "accepted": 1,
+   "accepted_ids": [
+    "original"
+   ]
+  },
+  {
+   "cve_id": "CVE-2025-43859",
+   "run_labels": [
+    "rest"
+   ],
+   "measured": 6,
+   "accepted": 5,
+   "accepted_ids": [
+    "original",
+    "cr_underscore",
+    "underscore_lf",
+    "lf_cr",
+    "length_4"
+   ]
+  },
+  {
+   "cve_id": "CVE-2025-57804",
+   "run_labels": [
+    "rest"
+   ],
+   "measured": 8,
+   "accepted": 4,
+   "accepted_ids": [
+    "original",
+    "vt_name",
+    "ff_name",
+    "del_name"
+   ]
+  },
+  {
+   "cve_id": "CVE-2025-58438",
+   "run_labels": [
+    "rest-witness"
+   ],
+   "measured": 9,
+   "accepted": 3,
+   "accepted_ids": [
+    "original",
+    "absolute",
+    "deeper"
+   ]
+  },
+  {
+   "cve_id": "CVE-2025-61920",
+   "run_labels": [
+    "catalog"
+   ],
+   "measured": 6,
+   "accepted": 3,
+   "accepted_ids": [
+    "original",
+    "length_300000",
+    "header_only"
+   ]
+  },
+  {
+   "cve_id": "CVE-2025-62800",
+   "run_labels": [
+    "rest"
+   ],
+   "measured": 9,
+   "accepted": 8,
+   "accepted_ids": [
+    "original",
+    "img_tag",
+    "svg_tag",
+    "iframe_tag",
+    "onload",
+    "onfocus",
+    "status_sink",
+    "server_sink"
+   ]
+  },
+  {
+   "cve_id": "GHSA-3gf5-cxq9-w223",
+   "run_labels": [
+    "rest"
+   ],
+   "measured": 4,
+   "accepted": 3,
+   "accepted_ids": [
+    "original",
+    "executive",
+    "runcommand"
+   ]
+  },
+  {
+   "cve_id": "GHSA-4r9r-ch6f-vxmx",
+   "run_labels": [
+    "rest"
+   ],
+   "measured": 5,
+   "accepted": 4,
+   "accepted_ids": [
+    "original",
+    "importlib_spell",
+    "popen_spell",
+    "collect_env"
+   ]
+  }
+ ],
+ "excluded_negative_controls": []
+}
