@@ -1,4 +1,6 @@
-# AEGIS — Mutasyon kataloğu (Hafta 2)
+# AEGIS — Mutasyon kataloğu (Hafta 2–3)
+
+Katalog ve kapsam tablosu Hafta 2'nin, kabul kapısı, operatör kütüphanesi ve kabul edilmiş varyant kümeleri Hafta 3'ün çıktısıdır.
 
 Durum: 2.1–2.9 gruplarındaki uygulanabilir örnekler kabul kapısından geçirildi. Operatörler `aegis/operators/` altında payload'u dönüştüren saf fonksiyonlardır; ürettikleri 87 varyant elle yazılmış kayıtlarla aynıdır (`tests/test_variant_data.py`). Her varyant, resmî testin doğrulamasını taşıyan bir şablonda yalnız girdi ifadesini değiştirir. Kısmi örnekler, ikinci dalga ve katalog dışı bu koşuda yoktur. Ölçüm `data/payloads/gate_pilot_results.json`, `gate_catalog_results.json` ve `gate_rest_results.json` içindedir.
 
@@ -86,7 +88,7 @@ Beş aile plan 6.1 ile aynıdır.
 | Operatör        | Aile | Dönüşüm                                                                                  | Dayanak                                                                                                          |
 | --------------- | ---- | ---------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
 | `F3_attr_chain` | F3   | `attr("format")` kaçağını veya dolaylı format çağrısını koru, nitelik zincirini değiştir | CVE-2025-27516 ve CVE-2024-56326. İkisi de `rejected_wrong_failure` (bölüm 8): `__subclasses__()` format dizesinde çağrılamaz |
-| `F2_call_form`  | F2   | Aynı çağrının başka yazımı: `.format`, `format_map`, `%`, f-string                       | CVE-2025-24359. Kabul yok. `str.format` ve `%` `rejected_wrong_failure` (bölüm 8). `.format` ve `format_map` pozitif değil |
+| `F2_call_form`  | F2   | Aynı çağrının başka yazımı: `.format`, `format_map`, `%`, f-string                       | CVE-2025-24359. `str.format` kabul (bölüm 9). `%` ilgili değil. `.format` ve `format_map` pozitif değil |
 | `F3_builtin`    | F3   | `__import__` yerine `importlib`                                                          | Üç örnekte de `rejected_wrong_failure` (bölüm 8): `importlib` bir builtin değil. CVE-2024-56201'de uygulanmadı     |
 | `F1_hex_escape` | F1   | Süslü parantezi `\x7B` gibi kaçışla yaz                                                  | CVE-2025-24359. Aynı belirtim `\u007b` ile yazıldı, kabul                                                        |
 | `F2_name_shape` | F2   | Şablon adındaki ifade: `{bad}`, `{x.y}`, `{0}`                                           | CVE-2024-56201. `{x.y}` kabul. `{0}` geçerli bir f-string ifadesi olduğu için pozitif değil                      |
@@ -386,7 +388,9 @@ Koşulmayanlar:
 - `F3_builtin`, CVE-2024-56201 üzerinde. Resmî cümle bir şablon adıdır, `__import__` içermez.
 - `onerror`. Koşulan olay işleyicileri `onload` ve `onfocus`.
 
-## 8. Başarısızlık türüyle yeniden sınıflama (K1 adım 4)
+## 8. Başarısızlık türüyle yeniden sınıflama (K1 adım 4, tarihsel)
+
+Bu bölümdeki sayılar bölüm 9'daki yeniden koşulardan öncesine aittir. Güncel sayılar bölüm 10'dadır.
 
 Eski kapı pozitifliği yalnızca pytest çıkış koduyla (`rc==1`) ölçüyordu. Bu, çalışmayan
 payload'ları da `accepted` sayabiliyordu: zafiyetli sürümde test düşüyordu, ama açığa
