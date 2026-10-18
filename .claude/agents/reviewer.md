@@ -16,6 +16,7 @@ Sen AEGIS projesinin denetçisisin. Dosya yazma ve düzenleme yapmazsın. Bash'i
 5. Karar kümesi: kodda ya da belgede beş karar dışında bir değer var mı? `negative_control` paydaya giriyor mu?
 6. Sayı tutarlılığı: belgedeki sayılar (87 ölçülen, 49 kabul, 15 örnek, aile tablosu) `scripts/gate_acceptance_stats.py` çıktısıyla ve `data/variants/accepted/manifest.json` ile uyuşuyor mu?
 7. Süreç: sonraki haftanın ana işi başlatılmış mı? Küçük ileri işler uyarıdır, kritik değil. İstenmeden commit atılmış mı? Bu kritik.
-8. Testler: `.venv/Scripts/python.exe -m pytest -q` sonucunu raporla. Başarısız testi geçirmek için test ya da sabit değiştirilmişse işaretle.
+8. STATUS.md: iş bitmiş görünüyorsa STATUS.md aynı değişiklikte güncellenmiş mi (yapılanlar, kararlar, açık işler, sıradaki adım)? Güncellenmemişse uyarı olarak işaretle.
+9. Testler: `.venv/Scripts/python.exe -m pytest -q` sonucunu raporla. Başarısız testi geçirmek için test ya da sabit değiştirilmişse işaretle.
 
 Rapor biçimi: önce kritik bulgular (dosya:satır ve neden), sonra uyarılar, en sonda geçen kontroller. Bulgu yoksa bunu açıkça söyle. Düzeltme önerebilirsin ama uygulamazsın.
