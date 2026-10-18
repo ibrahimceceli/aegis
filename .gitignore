@@ -50,3 +50,6 @@ docs/*.pdf
 Thumbs.db
 .idea/
 .vscode/
+
+# Claude Code: ajan worktree klasorleri yerel
+.claude/worktrees/
