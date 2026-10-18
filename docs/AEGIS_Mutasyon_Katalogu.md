@@ -422,6 +422,8 @@ tali hatalardır.
 | CVE-2025-61920 | signature_only | accepted | rejected_wrong_failure | exception (BadSignatureError) | authlib.jose.errors.BadSignatureError |
 
 
+Aşağıdaki dağılım bölüm 9'daki yeniden koşulardan önceki durumdur; tarihsel kayıt olarak duruyor. Güncel sayılar bölüm 10'dadır (87 ölçülen, 49 kabul, 18 pozitif değil, 11 ilgili değil, 9 yanlış başarısızlık).
+
 Dağılım (87 kayıt): `accepted` 56 → **48**, `rejected_not_relevant` 19 → 15,
 `rejected_wrong_failure` 0 → **12**, `rejected_not_positive` 12 (değişmedi).
 
@@ -439,8 +441,10 @@ Düşen `accepted` kayıtların okuması:
   olarak kalır.
 
 Not: CVE-2025-24359 `original` ve `unicode_brace` `accepted` olarak kalır (assertion, dunder
-probu yok); yine de asteval örneği en zayıf grup olduğundan `positive_failure` imzaları
-konteynerde `--junitxml` ile bir kez daha doğrulanmalıdır. Bu bölümdeki sayılar kayıtlı
+probu yok); asteval örneği en zayıf grup olduğundan `positive_failure` imzalarının konteynerde
+`--junitxml` ile bir kez daha doğrulanması gerekiyordu. Bu, bölüm 9'daki `catalog-guard` koşusuyla
+yapıldı: örneğin 8 varyantı junit çıktısıyla yeniden koşuldu; junit tabanlı karar ile kuyruktan
+yeniden hesaplanan karar hepsinde aynı çıktı. Bu bölümdeki sayılar kayıtlı
 pytest kuyruklarından türetilmiştir; yeni koşular artık her varyantta başarısızlık türünü
 `vulnerable_failure`/`fixed_failure` alanlarında saklar.
 
