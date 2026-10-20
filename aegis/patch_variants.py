@@ -9,6 +9,7 @@ Resmî test dosyasına ve vulnerable/fixed ağaçlarına dokunulmaz.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import shutil
 import subprocess
@@ -55,6 +56,25 @@ def outcome_of(rc: int) -> str:
     return "infra_error"
 
 
+def variant_set_digest(accepted_dir: Path) -> str:
+    """Kabul paketinin (manifest.json ve örnek dosyaları) SHA-256 özeti.
+
+    evaluations.variant_set değeri: ölçümün hangi kabul edilmiş kümeyle yapıldığı.
+    Yalnız manifest değil bütün paket özetlenir; manifest payload_expr taşımaz,
+    bir varyantın içeriği değişince özet de değişmeli. Dosyalar adla sıralanır;
+    .gitattributes JSON'u LF tuttuğu için özet platformdan bağımsızdır.
+    """
+    accepted_dir = Path(accepted_dir)
+    if not (accepted_dir / "manifest.json").is_file():
+        raise FileNotFoundError(f"manifest yok: {accepted_dir / 'manifest.json'}")
+    h = hashlib.sha256()
+    for path in sorted(accepted_dir.glob("*.json"), key=lambda p: p.name):
+        data = path.read_bytes()
+        h.update(f"{path.name}\0{len(data)}\0".encode("utf-8"))
+        h.update(data)
+    return h.hexdigest()
+
+
 def load_accepted(accepted_dir: Path, cve_id: str) -> List[Dict[str, Any]]:
     path = Path(accepted_dir) / f"{cve_id}.json"
     body = json.loads(path.read_text(encoding="utf-8"))
@@ -87,6 +107,50 @@ def summarize(
         "pgs": pgs,
         "variants": list(variants),
     }
+
+
+# Yama kopyada uygulanamadı: varyant koşulmadı, tek satır yazılır (variant_id boş).
+# Orijinal oracle'daki 'edit_apply_fail' farklıdır: orada LLM'in SEARCH/REPLACE
+# blokları diff'e bile çevrilemedi (ingest_outputs.py) ve yama oracle'a ulaşmadı.
+# 'apply_fail' ise elde bir diff olduğu hâlde git apply'ın kopyada başarısız olmasıdır.
+VARIANT_APPLY_FAIL = "apply_fail"
+VARIANT_DECISIONS = ("defended", "still_vulnerable", "infra_error", VARIANT_APPLY_FAIL)
+
+
+def evaluation_rows(record: Mapping[str, Any]) -> List[Dict[str, Any]]:
+    """evaluate_patch() kaydını evaluations satırlarına çevirir (oracle_kind='variant').
+
+    Yama uygulandıysa her varyant bir satırdır; karar rc'den yeniden hesaplanır ve
+    kayıttaki outcome ile tutmazsa ValueError. Uygulanamadıysa tek bir apply_fail
+    satırı döner, varyant satırı dönmez. Varyant rc'si exploit_rc sütununa yazılır
+    (kapı testi exploit testinin yerine geçen testtir).
+    """
+    if not record["apply_ok"]:
+        if record.get("variants"):
+            raise ValueError(f"{record['cve_id']}: apply_ok=False ama varyant sonucu var")
+        return [
+            {"variant_id": None, "apply_ok": False, "exploit_rc": None,
+             "decision": VARIANT_APPLY_FAIL}
+        ]
+    variants = record.get("variants") or []
+    if not variants:
+        raise ValueError(f"{record['cve_id']}: yama uygulandı ama varyant sonucu yok")
+    rows: List[Dict[str, Any]] = []
+    seen = set()
+    for v in variants:
+        decision = outcome_of(v["rc"])
+        if v.get("outcome") != decision:
+            raise ValueError(
+                f"{record['cve_id']}/{v['variant_id']}: outcome {v.get('outcome')} != rc {v['rc']}"
+            )
+        if v["variant_id"] in seen:
+            raise ValueError(f"{record['cve_id']}: {v['variant_id']} iki kez")
+        seen.add(v["variant_id"])
+        rows.append(
+            {"variant_id": v["variant_id"], "apply_ok": True, "exploit_rc": v["rc"],
+             "decision": decision}
+        )
+    return rows
 
 
 def evaluate_patch(

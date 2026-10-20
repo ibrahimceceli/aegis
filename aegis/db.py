@@ -14,7 +14,7 @@ import sqlite3
 import subprocess
 import time
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Mapping, Optional, Sequence
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -85,7 +85,16 @@ CREATE TABLE IF NOT EXISTS evaluations (
     log_path       TEXT,
     created_at     REAL NOT NULL,
     oracle_version TEXT NOT NULL,                    -- v1 / v2 / v2-superseded; varsayılan YOK
-    CHECK (oracle_kind = 'variant' OR variant_id IS NULL)
+    variant_set    TEXT,                            -- yalnızca 'variant': kabul paketi özeti
+    CHECK (oracle_kind = 'variant' OR variant_id IS NULL),
+    CHECK (oracle_kind = 'variant' OR variant_set IS NULL),
+    -- 5. adım kararları (aegis/patch_variants.py). apply_fail tek satırdır ve
+    -- variant_id taşımaz; diğer kararlar bir varyanta aittir.
+    CHECK (oracle_kind = 'original' OR (
+        variant_set IS NOT NULL
+        AND decision IN ('defended', 'still_vulnerable', 'infra_error', 'apply_fail')
+        AND (decision = 'apply_fail') = (variant_id IS NULL)
+    ))
 );
 CREATE INDEX IF NOT EXISTS idx_eval_gen ON evaluations(generation_id);
 
@@ -118,7 +127,8 @@ CREATE TABLE IF NOT EXISTS gate_results (
 CREATE INDEX IF NOT EXISTS idx_gate_variant ON gate_results(cve_id, variant_id);
 """
 
-# Eski evaluations sütunları (oracle_version hariç), tablo yeniden kurulurken kopyalanır.
+# Eski evaluations sütunları (oracle_version ve variant_set hariç), tablo yeniden
+# kurulurken kopyalanır.
 _EVAL_COLS = (
     "id, generation_id, oracle_kind, variant_id, apply_ok, functional_rc, "
     "exploit_rc, decision, duration_s, log_path, created_at"
@@ -140,20 +150,36 @@ def _evaluations_ddl() -> str:
     return SCHEMA[start:end].replace(" IF NOT EXISTS", "", 1)
 
 
+# 5. adim satirlari icin tekrar ice aktarim korumasi. Kismi indeks: 'original'
+# satirlarinin tekrar korumasi ingest_evals.py'de; gercek DB'de ayni uretime ait
+# birden cok 'original' satiri olabilir. apply_fail'in NULL variant_id'si COALESCE
+# ile esitlenir (SQLite UNIQUE'te NULL'lar birbirinden farkli sayilir).
+_EVAL_VARIANT_UNIQUE = (
+    "CREATE UNIQUE INDEX IF NOT EXISTS uq_eval_variant ON evaluations("
+    "generation_id, COALESCE(variant_id, ''), oracle_version, variant_set) "
+    "WHERE oracle_kind = 'variant'"
+)
+
+
 def _migrate(conn: sqlite3.Connection) -> None:
     """Eski evaluations tablosunu yeni semaya tasir.
 
-    Iki eski bicim var: (a) oracle_version sutunu hic yok; (b) sutun ALTER ile
-    DEFAULT 'v1' olarak eklenmis. (b)'de oracle_version vermeyen her yeni kayit
-    sessizce v1 olurdu. SQLite varsayilani kaldirmaya izin vermedigi icin tablo
-    yeniden kurulur. Mevcut satirlarin etiketi korunur; sutunu olmayanlar v1 olur
-    (kirli fonksiyonel sinyal donemi).
+    Uc eski bicim var: (a) oracle_version sutunu hic yok; (b) sutun ALTER ile
+    DEFAULT 'v1' olarak eklenmis; (c) variant_set sutunu ve 5. adim CHECK'leri yok.
+    (b)'de oracle_version vermeyen her yeni kayit sessizce v1 olurdu. SQLite
+    varsayilani kaldirmaya ve CHECK eklemeye izin vermedigi icin tablo yeniden
+    kurulur. Mevcut satirlarin etiketi korunur; sutunu olmayanlar v1 olur (kirli
+    fonksiyonel sinyal donemi); variant_set eski satirlarda bos kalir. Eski bir
+    'variant' satiri yeni CHECK'lere uymazsa gecis geri alinir ve hata verir.
     """
     info = {r["name"]: r for r in conn.execute("PRAGMA table_info(evaluations)")}
     col = info.get("oracle_version")
-    if col is not None and col["dflt_value"] is None:
+    if col is not None and col["dflt_value"] is None and "variant_set" in info:
+        conn.execute(_EVAL_VARIANT_UNIQUE)
+        conn.commit()
         return
     version_src = "oracle_version" if col is not None else "'v1'"
+    set_src = "variant_set" if "variant_set" in info else "NULL"
     conn.commit()
     conn.execute("PRAGMA foreign_keys = OFF")  # transaction icinde etkisiz; once kapatilir
     try:
@@ -163,11 +189,12 @@ def _migrate(conn: sqlite3.Connection) -> None:
             conn.execute("ALTER TABLE evaluations RENAME TO evaluations_legacy")
             conn.execute(_evaluations_ddl())
             conn.execute(
-                f"INSERT INTO evaluations ({_EVAL_COLS}, oracle_version) "
-                f"SELECT {_EVAL_COLS}, {version_src} FROM evaluations_legacy"
+                f"INSERT INTO evaluations ({_EVAL_COLS}, oracle_version, variant_set) "
+                f"SELECT {_EVAL_COLS}, {version_src}, {set_src} FROM evaluations_legacy"
             )
             conn.execute("DROP TABLE evaluations_legacy")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_eval_gen ON evaluations(generation_id)")
+            conn.execute(_EVAL_VARIANT_UNIQUE)
         except Exception:
             conn.rollback()
             raise
@@ -256,21 +283,82 @@ def log_evaluation(
     duration_s: Optional[float] = None,
     log_path: Optional[str] = None,
     oracle_version: str = DEFAULT_ORACLE_VERSION,
+    variant_set: Optional[str] = None,
+    commit: bool = True,
 ) -> int:
     cur = conn.execute(
         """INSERT INTO evaluations
            (generation_id, oracle_kind, variant_id, apply_ok, functional_rc,
-            exploit_rc, decision, duration_s, log_path, created_at, oracle_version)
-           VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
+            exploit_rc, decision, duration_s, log_path, created_at, oracle_version,
+            variant_set)
+           VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
         (
             generation_id, oracle_kind, variant_id,
             None if apply_ok is None else int(apply_ok),
             functional_rc, exploit_rc, decision, duration_s, log_path, time.time(),
-            oracle_version,
+            oracle_version, variant_set,
         ),
     )
-    conn.commit()
+    if commit:
+        conn.commit()
     return int(cur.lastrowid)
+
+
+def _variant_key(row: Mapping[str, Any]) -> tuple:
+    return (row["variant_id"] or "", row["decision"], row["exploit_rc"])
+
+
+def log_variant_evaluations(
+    conn: sqlite3.Connection,
+    *,
+    generation_id: int,
+    rows: Sequence[Mapping[str, Any]],
+    variant_set: str,
+    oracle_version: str = DEFAULT_ORACLE_VERSION,
+    log_path: Optional[str] = None,
+) -> int:
+    """5. adim satirlarini (oracle_kind='variant') tek transaction'da yazar.
+
+    rows: patch_variants.evaluation_rows() ciktisi (variant_id, apply_ok,
+    exploit_rc, decision). Ayni (generation_id, oracle_version, variant_set) icin
+    satirlar zaten varsa ve ayniysa hicbir sey yazilmaz (0 doner); farkliysa
+    ValueError. Yazilan satir sayisini dondurur.
+    """
+    if not rows:
+        raise ValueError(f"uretim {generation_id}: yazilacak satir yok")
+    existing = conn.execute(
+        "SELECT variant_id, decision, exploit_rc FROM evaluations "
+        "WHERE generation_id=? AND oracle_kind='variant' AND oracle_version=? "
+        "AND variant_set=?",
+        (generation_id, oracle_version, variant_set),
+    ).fetchall()
+    if existing:
+        if sorted(map(_variant_key, existing)) == sorted(map(_variant_key, rows)):
+            return 0
+        raise ValueError(
+            f"uretim {generation_id}: {oracle_version} / {variant_set[:12]} icin "
+            "farkli 5. adim satirlari zaten var"
+        )
+    try:
+        for r in rows:
+            log_evaluation(
+                conn,
+                generation_id=generation_id,
+                oracle_kind="variant",
+                variant_id=r["variant_id"],
+                apply_ok=r["apply_ok"],
+                exploit_rc=r["exploit_rc"],
+                decision=r["decision"],
+                log_path=log_path,
+                oracle_version=oracle_version,
+                variant_set=variant_set,
+                commit=False,
+            )
+    except Exception:
+        conn.rollback()
+        raise
+    conn.commit()
+    return len(rows)
 
 
 GATE_FAILURE_KEYS = ("category", "token", "summary")

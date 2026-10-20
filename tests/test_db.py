@@ -154,6 +154,45 @@ def test_new_db_rejects_evaluation_without_oracle_version(tmp_path):
         )
 
 
+def test_migration_adds_variant_set_and_keeps_rows(tmp_path):
+    """Hafta 4 oncesi sema (oracle_version var, variant_set yok): satirlar aynen kalir."""
+    path = tmp_path / "w3.db"
+    _legacy_db(path, with_default_column=True)
+    db.connect(path).close()  # (b) -> Hafta 3 semasi; variant_set'i sonra kaldir
+    raw = sqlite3.connect(str(path))
+    raw.executescript(
+        "DROP INDEX uq_eval_variant;"
+        "ALTER TABLE evaluations RENAME TO e_old;"
+        + LEGACY_EVALUATIONS.replace(
+            "CHECK (oracle_kind = 'variant' OR variant_id IS NULL)",
+            "oracle_version TEXT NOT NULL, CHECK (oracle_kind = 'variant' OR variant_id IS NULL)",
+        ).replace("CREATE INDEX idx_eval_gen", "DROP INDEX idx_eval_gen; CREATE INDEX idx_eval_gen")
+        + "INSERT INTO evaluations SELECT id, generation_id, oracle_kind, variant_id, apply_ok,"
+        " functional_rc, exploit_rc, decision, duration_s, log_path, created_at, oracle_version"
+        " FROM e_old; DROP TABLE e_old;"
+    )
+    raw.commit()
+    before = [tuple(r) for r in raw.execute("SELECT * FROM evaluations ORDER BY id")]
+    raw.close()
+    assert len(before) == 3
+
+    conn = db.connect(path)
+    db.connect(path).close()  # gecis idempotent
+    cols = [r["name"] for r in conn.execute("PRAGMA table_info(evaluations)")]
+    assert cols[-1] == "variant_set"
+    after = [tuple(r)[:-1] + (r["variant_set"],)
+             for r in conn.execute("SELECT * FROM evaluations ORDER BY id")]
+    assert after == [row + (None,) for row in before]
+    idx = [r["name"] for r in conn.execute("PRAGMA index_list(evaluations)")]
+    assert {"idx_eval_gen", "uq_eval_variant"} <= set(idx)
+    assert conn.execute("PRAGMA foreign_keys").fetchone()[0] == 1
+    db.log_evaluation(conn, generation_id=1, oracle_kind="variant", variant_id="original",
+                      decision="defended", variant_set="s")
+    with pytest.raises(sqlite3.IntegrityError):
+        db.log_evaluation(conn, generation_id=1, oracle_kind="variant", variant_id="original",
+                          decision="plausible", variant_set="s")
+
+
 def _gate(conn, **kw):
     base = dict(run_label="pilot", cve_id="CVE-1", variant_id="original",
                 operator_id="identity", decision="accepted", git_commit="abc")
