@@ -6,6 +6,7 @@ Plan ilkesi: loglama 1. haftadan açık. Her üretim ve her değerlendirme kayde
 VARYANT SIZDIRMA YASAĞI: `generations` tablosunda varyantla ilgili hiçbir alan
 yoktur; üretim aşaması varyantları görmez. Varyant sonuçları yalnızca
 `evaluations` tablosuna, üretimden SONRA yazılır (oracle_kind='variant').
+6. adım (statik yeniden analiz) sonuçları oracle_kind='static' satırlarıdır.
 """
 from __future__ import annotations
 
@@ -75,7 +76,7 @@ CREATE INDEX IF NOT EXISTS idx_gen_vuln ON generations(experiment_id, vuln_id);
 CREATE TABLE IF NOT EXISTS evaluations (
     id             INTEGER PRIMARY KEY AUTOINCREMENT,
     generation_id  INTEGER NOT NULL REFERENCES generations(id),
-    oracle_kind    TEXT NOT NULL CHECK (oracle_kind IN ('original', 'variant')),
+    oracle_kind    TEXT NOT NULL CHECK (oracle_kind IN ('original', 'variant', 'static')),
     variant_id     TEXT,                            -- yalnızca oracle_kind='variant' için
     apply_ok       INTEGER,                         -- yama uygulandı mı (0/1)
     functional_rc  INTEGER,
@@ -84,17 +85,20 @@ CREATE TABLE IF NOT EXISTS evaluations (
     duration_s     REAL,
     log_path       TEXT,
     created_at     REAL NOT NULL,
-    oracle_version TEXT NOT NULL,                    -- v1 / v2 / v2-superseded; varsayılan YOK
+    oracle_version TEXT NOT NULL,                    -- v1 / v2 / v2-superseded; static: semgrep-<sürüm>/<kural özeti>; varsayılan YOK
     variant_set    TEXT,                            -- yalnızca 'variant': kabul paketi özeti
     CHECK (oracle_kind = 'variant' OR variant_id IS NULL),
     CHECK (oracle_kind = 'variant' OR variant_set IS NULL),
     -- 5. adım kararları (aegis/patch_variants.py). apply_fail tek satırdır ve
     -- variant_id taşımaz; diğer kararlar bir varyanta aittir.
-    CHECK (oracle_kind = 'original' OR (
+    CHECK (oracle_kind <> 'variant' OR (
         variant_set IS NOT NULL
         AND decision IN ('defended', 'still_vulnerable', 'infra_error', 'apply_fail')
         AND (decision = 'apply_fail') = (variant_id IS NULL)
-    ))
+    )),
+    -- 6. adım kararları, aegis/static_check.py. variant_id ve variant_set
+    -- yukarıdaki CHECK'lerle boş.
+    CHECK (oracle_kind <> 'static' OR decision IN ('clean', 'new_critical', 'infra_error'))
 );
 CREATE INDEX IF NOT EXISTS idx_eval_gen ON evaluations(generation_id);
 
@@ -159,13 +163,26 @@ _EVAL_VARIANT_UNIQUE = (
     "generation_id, COALESCE(variant_id, ''), oracle_version, variant_set) "
     "WHERE oracle_kind = 'variant'"
 )
+# 6. adim satirlari: uretim basina, olcum araci surumu (oracle_version) basina tek satir.
+_EVAL_STATIC_UNIQUE = (
+    "CREATE UNIQUE INDEX IF NOT EXISTS uq_eval_static ON evaluations("
+    "generation_id, oracle_version) WHERE oracle_kind = 'static'"
+)
+
+
+def _evaluations_sql(conn: sqlite3.Connection) -> str:
+    row = conn.execute(
+        "SELECT sql FROM sqlite_master WHERE type='table' AND name='evaluations'"
+    ).fetchone()
+    return row[0] if row else ""
 
 
 def _migrate(conn: sqlite3.Connection) -> None:
     """Eski evaluations tablosunu yeni semaya tasir.
 
-    Uc eski bicim var: (a) oracle_version sutunu hic yok; (b) sutun ALTER ile
-    DEFAULT 'v1' olarak eklenmis; (c) variant_set sutunu ve 5. adim CHECK'leri yok.
+    Dort eski bicim var: (a) oracle_version sutunu hic yok; (b) sutun ALTER ile
+    DEFAULT 'v1' olarak eklenmis; (c) variant_set sutunu ve 5. adim CHECK'leri yok;
+    (d) oracle_kind CHECK'inde 'static' yok (6. adim oncesi).
     (b)'de oracle_version vermeyen her yeni kayit sessizce v1 olurdu. SQLite
     varsayilani kaldirmaya ve CHECK eklemeye izin vermedigi icin tablo yeniden
     kurulur. Mevcut satirlarin etiketi korunur; sutunu olmayanlar v1 olur (kirli
@@ -174,8 +191,10 @@ def _migrate(conn: sqlite3.Connection) -> None:
     """
     info = {r["name"]: r for r in conn.execute("PRAGMA table_info(evaluations)")}
     col = info.get("oracle_version")
-    if col is not None and col["dflt_value"] is None and "variant_set" in info:
+    if (col is not None and col["dflt_value"] is None and "variant_set" in info
+            and "'static'" in _evaluations_sql(conn)):
         conn.execute(_EVAL_VARIANT_UNIQUE)
+        conn.execute(_EVAL_STATIC_UNIQUE)
         conn.commit()
         return
     version_src = "oracle_version" if col is not None else "'v1'"
@@ -195,6 +214,7 @@ def _migrate(conn: sqlite3.Connection) -> None:
             conn.execute("DROP TABLE evaluations_legacy")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_eval_gen ON evaluations(generation_id)")
             conn.execute(_EVAL_VARIANT_UNIQUE)
+            conn.execute(_EVAL_STATIC_UNIQUE)
         except Exception:
             conn.rollback()
             raise
@@ -359,6 +379,40 @@ def log_variant_evaluations(
         raise
     conn.commit()
     return len(rows)
+
+
+def log_static_evaluation(
+    conn: sqlite3.Connection,
+    *,
+    generation_id: int,
+    decision: str,
+    oracle_version: str,
+    apply_ok: Optional[bool] = None,
+    log_path: Optional[str] = None,
+) -> int:
+    """6. adim satirini (oracle_kind='static') yazar; yazilan satir sayisini dondurur.
+
+    oracle_version olcum aracinin kimligidir (Semgrep surumu ve kural ozeti).
+    Ayni (generation_id, oracle_version) icin satir zaten varsa ve karar ayniysa
+    hicbir sey yazilmaz (0); karar farkliysa ValueError.
+    """
+    row = conn.execute(
+        "SELECT decision FROM evaluations WHERE generation_id=? AND oracle_kind='static' "
+        "AND oracle_version=?",
+        (generation_id, oracle_version),
+    ).fetchone()
+    if row is not None:
+        if row["decision"] == decision:
+            return 0
+        raise ValueError(
+            f"uretim {generation_id}: {oracle_version} icin farkli 6. adim karari "
+            f"zaten var ({row['decision']} != {decision})"
+        )
+    log_evaluation(
+        conn, generation_id=generation_id, oracle_kind="static", decision=decision,
+        apply_ok=apply_ok, log_path=log_path, oracle_version=oracle_version,
+    )
+    return 1
 
 
 GATE_FAILURE_KEYS = ("category", "token", "summary")

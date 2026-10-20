@@ -193,6 +193,94 @@ def test_migration_adds_variant_set_and_keeps_rows(tmp_path):
                           decision="plausible", variant_set="s")
 
 
+def _week4_step5_ddl():
+    """6. adim oncesi (is 2) evaluations semasi: 'static' yok."""
+    ddl = db._evaluations_ddl()
+    start = ddl.index("    -- 6. adım kararları")
+    old = ddl[:start].rstrip().rstrip(",") + "\n);"
+    old = old.replace("'variant', 'static'", "'variant'")
+    old = old.replace("CHECK (oracle_kind <> 'variant' OR (", "CHECK (oracle_kind = 'original' OR (")
+    assert "'static'" not in old
+    return old
+
+
+def test_migration_adds_static_kind_and_keeps_rows(tmp_path):
+    """Is 2 semasi (variant_set var, 'static' yok): satirlar aynen kalir, static yazilabilir."""
+    path = tmp_path / "w4.db"
+    db.connect(path).close()
+    raw = sqlite3.connect(str(path))
+    raw.executescript(
+        "DROP INDEX uq_eval_variant; DROP INDEX uq_eval_static; DROP INDEX idx_eval_gen;"
+        "DROP TABLE evaluations;" + _week4_step5_ddl()
+        + "CREATE INDEX idx_eval_gen ON evaluations(generation_id);"
+        + db._EVAL_VARIANT_UNIQUE + ";"
+        "INSERT INTO experiments (id, name, created_at) VALUES (1, 'e', 0);"
+        "INSERT INTO generations (id, experiment_id, vuln_id, model, provider, prompt_version,"
+        " created_at) VALUES (1, 1, 'v', 'm', 'p', '1', 0);"
+        "INSERT INTO evaluations (generation_id, oracle_kind, decision, created_at, oracle_version)"
+        " VALUES (1, 'original', 'plausible', 1.5, 'v2');"
+        "INSERT INTO evaluations (generation_id, oracle_kind, variant_id, apply_ok, exploit_rc,"
+        " decision, created_at, oracle_version, variant_set)"
+        " VALUES (1, 'variant', 'original', 1, 0, 'defended', 2.5, 'v2', 's');"
+    )
+    raw.commit()
+    with pytest.raises(sqlite3.IntegrityError):  # eski sema static'i reddeder
+        raw.execute("INSERT INTO evaluations (generation_id, oracle_kind, decision, created_at,"
+                    " oracle_version) VALUES (1, 'static', 'clean', 0, 'x')")
+    before = [tuple(r) for r in raw.execute("SELECT * FROM evaluations ORDER BY id")]
+    raw.close()
+    assert len(before) == 2
+
+    conn = db.connect(path)
+    db.connect(path).close()  # gecis idempotent
+    after = [tuple(r) for r in conn.execute("SELECT * FROM evaluations ORDER BY id")]
+    assert after == before
+    idx = [r["name"] for r in conn.execute("PRAGMA index_list(evaluations)")]
+    assert {"idx_eval_gen", "uq_eval_variant", "uq_eval_static"} <= set(idx)
+    assert conn.execute("PRAGMA foreign_keys").fetchone()[0] == 1
+    assert conn.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+
+    assert db.log_static_evaluation(conn, generation_id=1, decision="clean",
+                                    oracle_version="semgrep-1/abc", apply_ok=True) == 1
+    assert db.log_static_evaluation(conn, generation_id=1, decision="clean",
+                                    oracle_version="semgrep-1/abc", apply_ok=True) == 0
+    with pytest.raises(ValueError):
+        db.log_static_evaluation(conn, generation_id=1, decision="new_critical",
+                                 oracle_version="semgrep-1/abc")
+    # Baska arac surumu ayri olcumdur.
+    assert db.log_static_evaluation(conn, generation_id=1, decision="new_critical",
+                                    oracle_version="semgrep-2/def") == 1
+
+
+def test_static_rows_are_constrained_by_check(tmp_path):
+    conn = _conn(tmp_path)
+    exp = db.get_or_create_experiment(conn, "x", git_commit="abc")
+    gid = db.log_generation(conn, experiment_id=exp, vuln_id="v", model="m", provider="p",
+                            prompt_version="1")
+    for decision in ("clean", "new_critical", "infra_error"):
+        db.log_evaluation(conn, generation_id=gid, oracle_kind="static", decision=decision,
+                          oracle_version=f"s-{decision}")
+    bad = [
+        dict(decision="plausible"),
+        dict(decision="defended"),
+        dict(decision="clean", variant_id="original"),
+        dict(decision="clean", variant_set="s"),
+    ]
+    for kw in bad:
+        with pytest.raises(sqlite3.IntegrityError):
+            db.log_evaluation(conn, generation_id=gid, oracle_kind="static",
+                              oracle_version="s-bad", **kw)
+    with pytest.raises(sqlite3.IntegrityError):  # uq_eval_static
+        db.log_evaluation(conn, generation_id=gid, oracle_kind="static", decision="clean",
+                          oracle_version="s-clean")
+    # 5. adim CHECK'i static'e uygulanmaz, static CHECK'i variant'a uygulanmaz.
+    db.log_evaluation(conn, generation_id=gid, oracle_kind="variant", variant_id="original",
+                      decision="defended", variant_set="s")
+    with pytest.raises(sqlite3.IntegrityError):
+        db.log_evaluation(conn, generation_id=gid, oracle_kind="variant", variant_id="o2",
+                          decision="clean", variant_set="s")
+
+
 def _gate(conn, **kw):
     base = dict(run_label="pilot", cve_id="CVE-1", variant_id="original",
                 operator_id="identity", decision="accepted", git_commit="abc")
