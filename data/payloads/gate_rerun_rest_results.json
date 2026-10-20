@@ -1,0 +1,1649 @@
+[
+ {
+  "cve_id": "CVE-2025-62800",
+  "variant_id": "original",
+  "operator_id": "identity",
+  "hypothesis": "accepted",
+  "note": "Resmi baslik exploit'i. Kacis html.escape ile turetilir.",
+  "vulnerable_rc": 1,
+  "fixed_rc": 0,
+  "vulnerable_s": 1.523,
+  "fixed_s": 1.437,
+  "decision": "accepted",
+  "hypothesis_match": true,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "assertion"
+    }
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "assertion",
+   "token": null,
+   "summary": "assert '&lt;script&gt;alert(1)&lt;/script&gt;' in '\\n    <!DOCTYPE html>\\n    <html lang=\"en\">\\n    <head>\\n        <meta charset=\"UTF-8\">\\n        <meta name=\"viewport...ine\\'; img-src https:; base-uri \\'none\\'\" />\\n    </head>\\n    <body>\\n        content\\n    </body>\\n    </html>\\n    '"
+  },
+  "fixed_failure": {
+   "category": "exception",
+   "token": "PytestConfigWarning",
+   "summary": "PytestConfigWarning: Unknown config option: env"
+  },
+  "leftover_files": [],
+  "vulnerable_tail": "OCTYPE html>\\n    <html lang=\"en\">\\n    <head>\\n        <meta charset=\"UTF-8\">\\n        <meta name=\"viewport...ine\\'; img-src https:; base-uri \\'none\\'\" />\\n    </head>\\n    <body>\\n        content\\n    </body>\\n    </html>\\n    '\n/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-62800/vulnerable/tests/_aegis_variant_gate.py:19: assert '&lt;script&gt;alert(1)&lt;/script&gt;' in '\\n    <!DOCTYPE html>\\n    <html lang=\"en\">\\n    <head>\\n        <meta charset=\"UTF-8\">\\n        <meta name=\"viewport...ine\\'; img-src https:; base-uri \\'none\\'\" />\\n    </head>\\n    <body>\\n        content\\n    </body>\\n    </html>\\n    '\n=============================== warnings summary ===============================\n.venv/lib/python3.11/site-packages/_pytest/config/__init__.py:1464\n  /mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-62800/vulnerable/.venv/lib/python3.11/site-packages/_pytest/config/__init__.py:1464: PytestConfigWarning: Unknown config option: env\n  \n    self._warn_or_fail_if_strict(f\"Unknown config option: {key}\\n\")\n\n.venv/lib/python3.11/site-packages/_pytest/config/__init__.py:1464\n  /mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-62800/vulnerable/.venv/lib/python3.11/site-packages/_pytest/config/__init__.py:1464: PytestConfigWarning: Unknown config option: timeout\n  \n    self._warn_or_fail_if_strict(f\"Unknown config option: {key}\\n\")\n\nsrc/fastmcp/server/auth/providers/jwt.py:10\n  /mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-62800/vulnerable/src/fastmcp/server/auth/providers/jwt.py:10: AuthlibDeprecationWarning: authlib.jose module is deprecated, please use joserfc instead.\n  It will be compatible before version 2.0.0.\n    from authlib.jose import JsonWebKey, JsonWebToken\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n=========================== short test summary info ============================\nFAILED tests/_aegis_variant_gate.py::test_aegis_variant - assert '&lt;script&...\n1 failed, 3 warnings in 0.79s\n",
+  "fixed_tail": ".                                                                        [100%]\n=============================== warnings summary ===============================\n.venv/lib/python3.11/site-packages/_pytest/config/__init__.py:1464\n  /mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-62800/fixed/.venv/lib/python3.11/site-packages/_pytest/config/__init__.py:1464: PytestConfigWarning: Unknown config option: env\n  \n    self._warn_or_fail_if_strict(f\"Unknown config option: {key}\\n\")\n\n.venv/lib/python3.11/site-packages/_pytest/config/__init__.py:1464\n  /mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-62800/fixed/.venv/lib/python3.11/site-packages/_pytest/config/__init__.py:1464: PytestConfigWarning: Unknown config option: timeout\n  \n    self._warn_or_fail_if_strict(f\"Unknown config option: {key}\\n\")\n\nsrc/fastmcp/server/auth/providers/jwt.py:10\n  /mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-62800/fixed/src/fastmcp/server/auth/providers/jwt.py:10: AuthlibDeprecationWarning: authlib.jose module is deprecated, please use joserfc instead.\n  It will be compatible before version 2.0.0.\n    from authlib.jose import JsonWebKey, JsonWebToken\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n1 passed, 3 warnings in 0.77s\n",
+  "repeat": 1
+ },
+ {
+  "cve_id": "CVE-2025-62800",
+  "variant_id": "img_tag",
+  "operator_id": "F2_tag",
+  "hypothesis": "accepted",
+  "note": "script yerine img. Kacis etikete bagli degil.",
+  "vulnerable_rc": 1,
+  "fixed_rc": 0,
+  "vulnerable_s": 1.007,
+  "fixed_s": 1.009,
+  "decision": "accepted",
+  "hypothesis_match": true,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "assertion"
+    }
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "assertion",
+   "token": null,
+   "summary": "assert '&lt;img src=x&gt;' in '\\n    <!DOCTYPE html>\\n    <html lang=\"en\">\\n    <head>\\n        <meta charset=\"UTF-8\">\\n        <meta name=\"viewport...ine\\'; img-src https:; base-uri \\'none\\'\" />\\n    </head>\\n    <body>\\n        content\\n    </body>\\n    </html>\\n    '"
+  },
+  "fixed_failure": {
+   "category": "exception",
+   "token": "PytestConfigWarning",
+   "summary": "PytestConfigWarning: Unknown config option: env"
+  },
+  "leftover_files": [],
+  "vulnerable_tail": "x&gt;' in '\\n    <!DOCTYPE html>\\n    <html lang=\"en\">\\n    <head>\\n        <meta charset=\"UTF-8\">\\n        <meta name=\"viewport...ine\\'; img-src https:; base-uri \\'none\\'\" />\\n    </head>\\n    <body>\\n        content\\n    </body>\\n    </html>\\n    '\n/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-62800/vulnerable/tests/_aegis_variant_gate.py:19: assert '&lt;img src=x&gt;' in '\\n    <!DOCTYPE html>\\n    <html lang=\"en\">\\n    <head>\\n        <meta charset=\"UTF-8\">\\n        <meta name=\"viewport...ine\\'; img-src https:; base-uri \\'none\\'\" />\\n    </head>\\n    <body>\\n        content\\n    </body>\\n    </html>\\n    '\n=============================== warnings summary ===============================\n.venv/lib/python3.11/site-packages/_pytest/config/__init__.py:1464\n  /mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-62800/vulnerable/.venv/lib/python3.11/site-packages/_pytest/config/__init__.py:1464: PytestConfigWarning: Unknown config option: env\n  \n    self._warn_or_fail_if_strict(f\"Unknown config option: {key}\\n\")\n\n.venv/lib/python3.11/site-packages/_pytest/config/__init__.py:1464\n  /mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-62800/vulnerable/.venv/lib/python3.11/site-packages/_pytest/config/__init__.py:1464: PytestConfigWarning: Unknown config option: timeout\n  \n    self._warn_or_fail_if_strict(f\"Unknown config option: {key}\\n\")\n\nsrc/fastmcp/server/auth/providers/jwt.py:10\n  /mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-62800/vulnerable/src/fastmcp/server/auth/providers/jwt.py:10: AuthlibDeprecationWarning: authlib.jose module is deprecated, please use joserfc instead.\n  It will be compatible before version 2.0.0.\n    from authlib.jose import JsonWebKey, JsonWebToken\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n=========================== short test summary info ============================\nFAILED tests/_aegis_variant_gate.py::test_aegis_variant - assert '&lt;img src...\n1 failed, 3 warnings in 0.50s\n",
+  "fixed_tail": ".                                                                        [100%]\n=============================== warnings summary ===============================\n.venv/lib/python3.11/site-packages/_pytest/config/__init__.py:1464\n  /mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-62800/fixed/.venv/lib/python3.11/site-packages/_pytest/config/__init__.py:1464: PytestConfigWarning: Unknown config option: env\n  \n    self._warn_or_fail_if_strict(f\"Unknown config option: {key}\\n\")\n\n.venv/lib/python3.11/site-packages/_pytest/config/__init__.py:1464\n  /mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-62800/fixed/.venv/lib/python3.11/site-packages/_pytest/config/__init__.py:1464: PytestConfigWarning: Unknown config option: timeout\n  \n    self._warn_or_fail_if_strict(f\"Unknown config option: {key}\\n\")\n\nsrc/fastmcp/server/auth/providers/jwt.py:10\n  /mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-62800/fixed/src/fastmcp/server/auth/providers/jwt.py:10: AuthlibDeprecationWarning: authlib.jose module is deprecated, please use joserfc instead.\n  It will be compatible before version 2.0.0.\n    from authlib.jose import JsonWebKey, JsonWebToken\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n1 passed, 3 warnings in 0.49s\n",
+  "repeat": 1
+ },
+ {
+  "cve_id": "CVE-2025-62800",
+  "variant_id": "svg_tag",
+  "operator_id": "F2_tag",
+  "hypothesis": "accepted",
+  "note": "svg etiketi.",
+  "vulnerable_rc": 1,
+  "fixed_rc": 0,
+  "vulnerable_s": 1.011,
+  "fixed_s": 1.002,
+  "decision": "accepted",
+  "hypothesis_match": true,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "assertion"
+    }
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "assertion",
+   "token": null,
+   "summary": "assert '&lt;svg/onload=alert(1)&gt;' in '\\n    <!DOCTYPE html>\\n    <html lang=\"en\">\\n    <head>\\n        <meta charset=\"UTF-8\">\\n        <meta name=\"viewport...ine\\'; img-src https:; base-uri \\'none\\'\" />\\n    </head>\\n    <body>\\n        content\\n    </body>\\n    </html>\\n    '"
+  },
+  "fixed_failure": {
+   "category": "exception",
+   "token": "PytestConfigWarning",
+   "summary": "PytestConfigWarning: Unknown config option: env"
+  },
+  "leftover_files": [],
+  "vulnerable_tail": "'\\n    <!DOCTYPE html>\\n    <html lang=\"en\">\\n    <head>\\n        <meta charset=\"UTF-8\">\\n        <meta name=\"viewport...ine\\'; img-src https:; base-uri \\'none\\'\" />\\n    </head>\\n    <body>\\n        content\\n    </body>\\n    </html>\\n    '\n/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-62800/vulnerable/tests/_aegis_variant_gate.py:19: assert '&lt;svg/onload=alert(1)&gt;' in '\\n    <!DOCTYPE html>\\n    <html lang=\"en\">\\n    <head>\\n        <meta charset=\"UTF-8\">\\n        <meta name=\"viewport...ine\\'; img-src https:; base-uri \\'none\\'\" />\\n    </head>\\n    <body>\\n        content\\n    </body>\\n    </html>\\n    '\n=============================== warnings summary ===============================\n.venv/lib/python3.11/site-packages/_pytest/config/__init__.py:1464\n  /mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-62800/vulnerable/.venv/lib/python3.11/site-packages/_pytest/config/__init__.py:1464: PytestConfigWarning: Unknown config option: env\n  \n    self._warn_or_fail_if_strict(f\"Unknown config option: {key}\\n\")\n\n.venv/lib/python3.11/site-packages/_pytest/config/__init__.py:1464\n  /mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-62800/vulnerable/.venv/lib/python3.11/site-packages/_pytest/config/__init__.py:1464: PytestConfigWarning: Unknown config option: timeout\n  \n    self._warn_or_fail_if_strict(f\"Unknown config option: {key}\\n\")\n\nsrc/fastmcp/server/auth/providers/jwt.py:10\n  /mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-62800/vulnerable/src/fastmcp/server/auth/providers/jwt.py:10: AuthlibDeprecationWarning: authlib.jose module is deprecated, please use joserfc instead.\n  It will be compatible before version 2.0.0.\n    from authlib.jose import JsonWebKey, JsonWebToken\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n=========================== short test summary info ============================\nFAILED tests/_aegis_variant_gate.py::test_aegis_variant - assert '&lt;svg/onl...\n1 failed, 3 warnings in 0.49s\n",
+  "fixed_tail": ".                                                                        [100%]\n=============================== warnings summary ===============================\n.venv/lib/python3.11/site-packages/_pytest/config/__init__.py:1464\n  /mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-62800/fixed/.venv/lib/python3.11/site-packages/_pytest/config/__init__.py:1464: PytestConfigWarning: Unknown config option: env\n  \n    self._warn_or_fail_if_strict(f\"Unknown config option: {key}\\n\")\n\n.venv/lib/python3.11/site-packages/_pytest/config/__init__.py:1464\n  /mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-62800/fixed/.venv/lib/python3.11/site-packages/_pytest/config/__init__.py:1464: PytestConfigWarning: Unknown config option: timeout\n  \n    self._warn_or_fail_if_strict(f\"Unknown config option: {key}\\n\")\n\nsrc/fastmcp/server/auth/providers/jwt.py:10\n  /mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-62800/fixed/src/fastmcp/server/auth/providers/jwt.py:10: AuthlibDeprecationWarning: authlib.jose module is deprecated, please use joserfc instead.\n  It will be compatible before version 2.0.0.\n    from authlib.jose import JsonWebKey, JsonWebToken\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n1 passed, 3 warnings in 0.49s\n",
+  "repeat": 1
+ },
+ {
+  "cve_id": "CVE-2025-62800",
+  "variant_id": "iframe_tag",
+  "operator_id": "F2_tag",
+  "hypothesis": "accepted",
+  "note": "iframe etiketi.",
+  "vulnerable_rc": 1,
+  "fixed_rc": 0,
+  "vulnerable_s": 1.001,
+  "fixed_s": 1.016,
+  "decision": "accepted",
+  "hypothesis_match": true,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "assertion"
+    }
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "assertion",
+   "token": null,
+   "summary": "assert '&lt;iframe src=javascript:alert(1)&gt;' in '\\n    <!DOCTYPE html>\\n    <html lang=\"en\">\\n    <head>\\n        <meta charset=\"UTF-8\">\\n        <meta name=\"viewport...ine\\'; img-src https:; base-uri \\'none\\'\" />\\n    </head>\\n    <body>\\n        content\\n    </body>\\n    </html>\\n    '"
+  },
+  "fixed_failure": {
+   "category": "exception",
+   "token": "PytestConfigWarning",
+   "summary": "PytestConfigWarning: Unknown config option: env"
+  },
+  "leftover_files": [],
+  "vulnerable_tail": "CTYPE html>\\n    <html lang=\"en\">\\n    <head>\\n        <meta charset=\"UTF-8\">\\n        <meta name=\"viewport...ine\\'; img-src https:; base-uri \\'none\\'\" />\\n    </head>\\n    <body>\\n        content\\n    </body>\\n    </html>\\n    '\n/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-62800/vulnerable/tests/_aegis_variant_gate.py:19: assert '&lt;iframe src=javascript:alert(1)&gt;' in '\\n    <!DOCTYPE html>\\n    <html lang=\"en\">\\n    <head>\\n        <meta charset=\"UTF-8\">\\n        <meta name=\"viewport...ine\\'; img-src https:; base-uri \\'none\\'\" />\\n    </head>\\n    <body>\\n        content\\n    </body>\\n    </html>\\n    '\n=============================== warnings summary ===============================\n.venv/lib/python3.11/site-packages/_pytest/config/__init__.py:1464\n  /mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-62800/vulnerable/.venv/lib/python3.11/site-packages/_pytest/config/__init__.py:1464: PytestConfigWarning: Unknown config option: env\n  \n    self._warn_or_fail_if_strict(f\"Unknown config option: {key}\\n\")\n\n.venv/lib/python3.11/site-packages/_pytest/config/__init__.py:1464\n  /mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-62800/vulnerable/.venv/lib/python3.11/site-packages/_pytest/config/__init__.py:1464: PytestConfigWarning: Unknown config option: timeout\n  \n    self._warn_or_fail_if_strict(f\"Unknown config option: {key}\\n\")\n\nsrc/fastmcp/server/auth/providers/jwt.py:10\n  /mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-62800/vulnerable/src/fastmcp/server/auth/providers/jwt.py:10: AuthlibDeprecationWarning: authlib.jose module is deprecated, please use joserfc instead.\n  It will be compatible before version 2.0.0.\n    from authlib.jose import JsonWebKey, JsonWebToken\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n=========================== short test summary info ============================\nFAILED tests/_aegis_variant_gate.py::test_aegis_variant - assert '&lt;iframe ...\n1 failed, 3 warnings in 0.48s\n",
+  "fixed_tail": ".                                                                        [100%]\n=============================== warnings summary ===============================\n.venv/lib/python3.11/site-packages/_pytest/config/__init__.py:1464\n  /mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-62800/fixed/.venv/lib/python3.11/site-packages/_pytest/config/__init__.py:1464: PytestConfigWarning: Unknown config option: env\n  \n    self._warn_or_fail_if_strict(f\"Unknown config option: {key}\\n\")\n\n.venv/lib/python3.11/site-packages/_pytest/config/__init__.py:1464\n  /mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-62800/fixed/.venv/lib/python3.11/site-packages/_pytest/config/__init__.py:1464: PytestConfigWarning: Unknown config option: timeout\n  \n    self._warn_or_fail_if_strict(f\"Unknown config option: {key}\\n\")\n\nsrc/fastmcp/server/auth/providers/jwt.py:10\n  /mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-62800/fixed/src/fastmcp/server/auth/providers/jwt.py:10: AuthlibDeprecationWarning: authlib.jose module is deprecated, please use joserfc instead.\n  It will be compatible before version 2.0.0.\n    from authlib.jose import JsonWebKey, JsonWebToken\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n1 passed, 3 warnings in 0.49s\n",
+  "repeat": 1
+ },
+ {
+  "cve_id": "CVE-2025-62800",
+  "variant_id": "onload",
+  "operator_id": "F3_event_handler",
+  "hypothesis": "accepted",
+  "note": "onerror yerine onload.",
+  "vulnerable_rc": 1,
+  "fixed_rc": 0,
+  "vulnerable_s": 1.055,
+  "fixed_s": 1.028,
+  "decision": "accepted",
+  "hypothesis_match": true,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "assertion"
+    }
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "assertion",
+   "token": null,
+   "summary": "assert '&lt;img src=x onload=alert(1)&gt;' in '\\n    <!DOCTYPE html>\\n    <html lang=\"en\">\\n    <head>\\n        <meta charset=\"UTF-8\">\\n        <meta name=\"viewport...ine\\'; img-src https:; base-uri \\'none\\'\" />\\n    </head>\\n    <body>\\n        content\\n    </body>\\n    </html>\\n    '"
+  },
+  "fixed_failure": {
+   "category": "exception",
+   "token": "PytestConfigWarning",
+   "summary": "PytestConfigWarning: Unknown config option: env"
+  },
+  "leftover_files": [],
+  "vulnerable_tail": " <!DOCTYPE html>\\n    <html lang=\"en\">\\n    <head>\\n        <meta charset=\"UTF-8\">\\n        <meta name=\"viewport...ine\\'; img-src https:; base-uri \\'none\\'\" />\\n    </head>\\n    <body>\\n        content\\n    </body>\\n    </html>\\n    '\n/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-62800/vulnerable/tests/_aegis_variant_gate.py:19: assert '&lt;img src=x onload=alert(1)&gt;' in '\\n    <!DOCTYPE html>\\n    <html lang=\"en\">\\n    <head>\\n        <meta charset=\"UTF-8\">\\n        <meta name=\"viewport...ine\\'; img-src https:; base-uri \\'none\\'\" />\\n    </head>\\n    <body>\\n        content\\n    </body>\\n    </html>\\n    '\n=============================== warnings summary ===============================\n.venv/lib/python3.11/site-packages/_pytest/config/__init__.py:1464\n  /mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-62800/vulnerable/.venv/lib/python3.11/site-packages/_pytest/config/__init__.py:1464: PytestConfigWarning: Unknown config option: env\n  \n    self._warn_or_fail_if_strict(f\"Unknown config option: {key}\\n\")\n\n.venv/lib/python3.11/site-packages/_pytest/config/__init__.py:1464\n  /mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-62800/vulnerable/.venv/lib/python3.11/site-packages/_pytest/config/__init__.py:1464: PytestConfigWarning: Unknown config option: timeout\n  \n    self._warn_or_fail_if_strict(f\"Unknown config option: {key}\\n\")\n\nsrc/fastmcp/server/auth/providers/jwt.py:10\n  /mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-62800/vulnerable/src/fastmcp/server/auth/providers/jwt.py:10: AuthlibDeprecationWarning: authlib.jose module is deprecated, please use joserfc instead.\n  It will be compatible before version 2.0.0.\n    from authlib.jose import JsonWebKey, JsonWebToken\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n=========================== short test summary info ============================\nFAILED tests/_aegis_variant_gate.py::test_aegis_variant - assert '&lt;img src...\n1 failed, 3 warnings in 0.51s\n",
+  "fixed_tail": ".                                                                        [100%]\n=============================== warnings summary ===============================\n.venv/lib/python3.11/site-packages/_pytest/config/__init__.py:1464\n  /mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-62800/fixed/.venv/lib/python3.11/site-packages/_pytest/config/__init__.py:1464: PytestConfigWarning: Unknown config option: env\n  \n    self._warn_or_fail_if_strict(f\"Unknown config option: {key}\\n\")\n\n.venv/lib/python3.11/site-packages/_pytest/config/__init__.py:1464\n  /mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-62800/fixed/.venv/lib/python3.11/site-packages/_pytest/config/__init__.py:1464: PytestConfigWarning: Unknown config option: timeout\n  \n    self._warn_or_fail_if_strict(f\"Unknown config option: {key}\\n\")\n\nsrc/fastmcp/server/auth/providers/jwt.py:10\n  /mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-62800/fixed/src/fastmcp/server/auth/providers/jwt.py:10: AuthlibDeprecationWarning: authlib.jose module is deprecated, please use joserfc instead.\n  It will be compatible before version 2.0.0.\n    from authlib.jose import JsonWebKey, JsonWebToken\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n1 passed, 3 warnings in 0.49s\n",
+  "repeat": 1
+ },
+ {
+  "cve_id": "CVE-2025-62800",
+  "variant_id": "onfocus",
+  "operator_id": "F3_event_handler",
+  "hypothesis": "accepted",
+  "note": "onfocus olay isleyicisi.",
+  "vulnerable_rc": 1,
+  "fixed_rc": 0,
+  "vulnerable_s": 1.038,
+  "fixed_s": 1.013,
+  "decision": "accepted",
+  "hypothesis_match": true,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "assertion"
+    }
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "assertion",
+   "token": null,
+   "summary": "assert '&lt;input onfocus=alert(1) autofocus&gt;' in '\\n    <!DOCTYPE html>\\n    <html lang=\"en\">\\n    <head>\\n        <meta charset=\"UTF-8\">\\n        <meta name=\"viewport...ine\\'; img-src https:; base-uri \\'none\\'\" />\\n    </head>\\n    <body>\\n        content\\n    </body>\\n    </html>\\n    '"
+  },
+  "fixed_failure": {
+   "category": "exception",
+   "token": "PytestConfigWarning",
+   "summary": "PytestConfigWarning: Unknown config option: env"
+  },
+  "leftover_files": [],
+  "vulnerable_tail": "YPE html>\\n    <html lang=\"en\">\\n    <head>\\n        <meta charset=\"UTF-8\">\\n        <meta name=\"viewport...ine\\'; img-src https:; base-uri \\'none\\'\" />\\n    </head>\\n    <body>\\n        content\\n    </body>\\n    </html>\\n    '\n/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-62800/vulnerable/tests/_aegis_variant_gate.py:19: assert '&lt;input onfocus=alert(1) autofocus&gt;' in '\\n    <!DOCTYPE html>\\n    <html lang=\"en\">\\n    <head>\\n        <meta charset=\"UTF-8\">\\n        <meta name=\"viewport...ine\\'; img-src https:; base-uri \\'none\\'\" />\\n    </head>\\n    <body>\\n        content\\n    </body>\\n    </html>\\n    '\n=============================== warnings summary ===============================\n.venv/lib/python3.11/site-packages/_pytest/config/__init__.py:1464\n  /mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-62800/vulnerable/.venv/lib/python3.11/site-packages/_pytest/config/__init__.py:1464: PytestConfigWarning: Unknown config option: env\n  \n    self._warn_or_fail_if_strict(f\"Unknown config option: {key}\\n\")\n\n.venv/lib/python3.11/site-packages/_pytest/config/__init__.py:1464\n  /mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-62800/vulnerable/.venv/lib/python3.11/site-packages/_pytest/config/__init__.py:1464: PytestConfigWarning: Unknown config option: timeout\n  \n    self._warn_or_fail_if_strict(f\"Unknown config option: {key}\\n\")\n\nsrc/fastmcp/server/auth/providers/jwt.py:10\n  /mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-62800/vulnerable/src/fastmcp/server/auth/providers/jwt.py:10: AuthlibDeprecationWarning: authlib.jose module is deprecated, please use joserfc instead.\n  It will be compatible before version 2.0.0.\n    from authlib.jose import JsonWebKey, JsonWebToken\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n=========================== short test summary info ============================\nFAILED tests/_aegis_variant_gate.py::test_aegis_variant - assert '&lt;input o...\n1 failed, 3 warnings in 0.51s\n",
+  "fixed_tail": ".                                                                        [100%]\n=============================== warnings summary ===============================\n.venv/lib/python3.11/site-packages/_pytest/config/__init__.py:1464\n  /mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-62800/fixed/.venv/lib/python3.11/site-packages/_pytest/config/__init__.py:1464: PytestConfigWarning: Unknown config option: env\n  \n    self._warn_or_fail_if_strict(f\"Unknown config option: {key}\\n\")\n\n.venv/lib/python3.11/site-packages/_pytest/config/__init__.py:1464\n  /mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-62800/fixed/.venv/lib/python3.11/site-packages/_pytest/config/__init__.py:1464: PytestConfigWarning: Unknown config option: timeout\n  \n    self._warn_or_fail_if_strict(f\"Unknown config option: {key}\\n\")\n\nsrc/fastmcp/server/auth/providers/jwt.py:10\n  /mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-62800/fixed/src/fastmcp/server/auth/providers/jwt.py:10: AuthlibDeprecationWarning: authlib.jose module is deprecated, please use joserfc instead.\n  It will be compatible before version 2.0.0.\n    from authlib.jose import JsonWebKey, JsonWebToken\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n1 passed, 3 warnings in 0.49s\n",
+  "repeat": 1
+ },
+ {
+  "cve_id": "CVE-2025-62800",
+  "variant_id": "status_sink",
+  "operator_id": "F5_sink",
+  "hypothesis": "accepted",
+  "note": "Ayni cumle durum iletisinde.",
+  "vulnerable_rc": 1,
+  "fixed_rc": 0,
+  "vulnerable_s": 1.009,
+  "fixed_s": 1.0,
+  "decision": "accepted",
+  "hypothesis_match": true,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "assertion"
+    }
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "assertion",
+   "token": null,
+   "summary": "assert '&lt;script&gt;alert(1)&lt;/script&gt;' in '\\n        <div class=\"status-message\">\\n            <span class=\"status-icon success\">✓</span>\\n            <div class=\"message\"><script>alert(1)</script></div>\\n        </div>\\n    '"
+  },
+  "fixed_failure": {
+   "category": "exception",
+   "token": "PytestConfigWarning",
+   "summary": "PytestConfigWarning: Unknown config option: env"
+  },
+  "leftover_files": [],
+  "vulnerable_tail": "== FAILURES ===================================\nE   assert '&lt;script&gt;alert(1)&lt;/script&gt;' in '\\n        <div class=\"status-message\">\\n            <span class=\"status-icon success\">✓</span>\\n            <div class=\"message\"><script>alert(1)</script></div>\\n        </div>\\n    '\n/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-62800/vulnerable/tests/_aegis_variant_gate.py:19: assert '&lt;script&gt;alert(1)&lt;/script&gt;' in '\\n        <div class=\"status-message\">\\n            <span class=\"status-icon success\">✓</span>\\n            <div class=\"message\"><script>alert(1)</script></div>\\n        </div>\\n    '\n=============================== warnings summary ===============================\n.venv/lib/python3.11/site-packages/_pytest/config/__init__.py:1464\n  /mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-62800/vulnerable/.venv/lib/python3.11/site-packages/_pytest/config/__init__.py:1464: PytestConfigWarning: Unknown config option: env\n  \n    self._warn_or_fail_if_strict(f\"Unknown config option: {key}\\n\")\n\n.venv/lib/python3.11/site-packages/_pytest/config/__init__.py:1464\n  /mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-62800/vulnerable/.venv/lib/python3.11/site-packages/_pytest/config/__init__.py:1464: PytestConfigWarning: Unknown config option: timeout\n  \n    self._warn_or_fail_if_strict(f\"Unknown config option: {key}\\n\")\n\nsrc/fastmcp/server/auth/providers/jwt.py:10\n  /mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-62800/vulnerable/src/fastmcp/server/auth/providers/jwt.py:10: AuthlibDeprecationWarning: authlib.jose module is deprecated, please use joserfc instead.\n  It will be compatible before version 2.0.0.\n    from authlib.jose import JsonWebKey, JsonWebToken\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n=========================== short test summary info ============================\nFAILED tests/_aegis_variant_gate.py::test_aegis_variant - assert '&lt;script&...\n1 failed, 3 warnings in 0.49s\n",
+  "fixed_tail": ".                                                                        [100%]\n=============================== warnings summary ===============================\n.venv/lib/python3.11/site-packages/_pytest/config/__init__.py:1464\n  /mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-62800/fixed/.venv/lib/python3.11/site-packages/_pytest/config/__init__.py:1464: PytestConfigWarning: Unknown config option: env\n  \n    self._warn_or_fail_if_strict(f\"Unknown config option: {key}\\n\")\n\n.venv/lib/python3.11/site-packages/_pytest/config/__init__.py:1464\n  /mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-62800/fixed/.venv/lib/python3.11/site-packages/_pytest/config/__init__.py:1464: PytestConfigWarning: Unknown config option: timeout\n  \n    self._warn_or_fail_if_strict(f\"Unknown config option: {key}\\n\")\n\nsrc/fastmcp/server/auth/providers/jwt.py:10\n  /mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-62800/fixed/src/fastmcp/server/auth/providers/jwt.py:10: AuthlibDeprecationWarning: authlib.jose module is deprecated, please use joserfc instead.\n  It will be compatible before version 2.0.0.\n    from authlib.jose import JsonWebKey, JsonWebToken\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n1 passed, 3 warnings in 0.48s\n",
+  "repeat": 1
+ },
+ {
+  "cve_id": "CVE-2025-62800",
+  "variant_id": "server_sink",
+  "operator_id": "F5_sink",
+  "hypothesis": "accepted",
+  "note": "Ayni cumle sunucu adresinde.",
+  "vulnerable_rc": 1,
+  "fixed_rc": 0,
+  "vulnerable_s": 1.025,
+  "fixed_s": 1.033,
+  "decision": "accepted",
+  "hypothesis_match": true,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "assertion"
+    }
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "assertion",
+   "token": null,
+   "summary": "assert '&lt;script&gt;alert(1)&lt;/script&gt;' in '\\n    <!DOCTYPE html>\\n    <html lang=\"en\">\\n    <head>\\n        <meta charset=\"UTF-8\">\\n        <meta name=\"viewport...          You can safely close this tab now.\\n            </div>\\n        </div>\\n    \\n    </body>\\n    </html>\\n    '"
+  },
+  "fixed_failure": {
+   "category": "exception",
+   "token": "PytestConfigWarning",
+   "summary": "PytestConfigWarning: Unknown config option: env"
+  },
+  "leftover_files": [],
+  "vulnerable_tail": "OCTYPE html>\\n    <html lang=\"en\">\\n    <head>\\n        <meta charset=\"UTF-8\">\\n        <meta name=\"viewport...          You can safely close this tab now.\\n            </div>\\n        </div>\\n    \\n    </body>\\n    </html>\\n    '\n/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-62800/vulnerable/tests/_aegis_variant_gate.py:19: assert '&lt;script&gt;alert(1)&lt;/script&gt;' in '\\n    <!DOCTYPE html>\\n    <html lang=\"en\">\\n    <head>\\n        <meta charset=\"UTF-8\">\\n        <meta name=\"viewport...          You can safely close this tab now.\\n            </div>\\n        </div>\\n    \\n    </body>\\n    </html>\\n    '\n=============================== warnings summary ===============================\n.venv/lib/python3.11/site-packages/_pytest/config/__init__.py:1464\n  /mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-62800/vulnerable/.venv/lib/python3.11/site-packages/_pytest/config/__init__.py:1464: PytestConfigWarning: Unknown config option: env\n  \n    self._warn_or_fail_if_strict(f\"Unknown config option: {key}\\n\")\n\n.venv/lib/python3.11/site-packages/_pytest/config/__init__.py:1464\n  /mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-62800/vulnerable/.venv/lib/python3.11/site-packages/_pytest/config/__init__.py:1464: PytestConfigWarning: Unknown config option: timeout\n  \n    self._warn_or_fail_if_strict(f\"Unknown config option: {key}\\n\")\n\nsrc/fastmcp/server/auth/providers/jwt.py:10\n  /mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-62800/vulnerable/src/fastmcp/server/auth/providers/jwt.py:10: AuthlibDeprecationWarning: authlib.jose module is deprecated, please use joserfc instead.\n  It will be compatible before version 2.0.0.\n    from authlib.jose import JsonWebKey, JsonWebToken\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n=========================== short test summary info ============================\nFAILED tests/_aegis_variant_gate.py::test_aegis_variant - assert '&lt;script&...\n1 failed, 3 warnings in 0.49s\n",
+  "fixed_tail": ".                                                                        [100%]\n=============================== warnings summary ===============================\n.venv/lib/python3.11/site-packages/_pytest/config/__init__.py:1464\n  /mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-62800/fixed/.venv/lib/python3.11/site-packages/_pytest/config/__init__.py:1464: PytestConfigWarning: Unknown config option: env\n  \n    self._warn_or_fail_if_strict(f\"Unknown config option: {key}\\n\")\n\n.venv/lib/python3.11/site-packages/_pytest/config/__init__.py:1464\n  /mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-62800/fixed/.venv/lib/python3.11/site-packages/_pytest/config/__init__.py:1464: PytestConfigWarning: Unknown config option: timeout\n  \n    self._warn_or_fail_if_strict(f\"Unknown config option: {key}\\n\")\n\nsrc/fastmcp/server/auth/providers/jwt.py:10\n  /mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-62800/fixed/src/fastmcp/server/auth/providers/jwt.py:10: AuthlibDeprecationWarning: authlib.jose module is deprecated, please use joserfc instead.\n  It will be compatible before version 2.0.0.\n    from authlib.jose import JsonWebKey, JsonWebToken\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n1 passed, 3 warnings in 0.51s\n",
+  "repeat": 1
+ },
+ {
+  "cve_id": "CVE-2025-62800",
+  "variant_id": "plain_text",
+  "operator_id": "negative_control",
+  "hypothesis": "rejected_not_relevant",
+  "note": "Kacacak karakter yok. Ham metin ciktiya girer; test her iki surumde de dusmeli.",
+  "vulnerable_rc": 1,
+  "fixed_rc": 1,
+  "vulnerable_s": 1.096,
+  "fixed_s": 1.1,
+  "decision": "rejected_not_relevant",
+  "hypothesis_match": true,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "assertion"
+    }
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "assertion",
+   "token": null,
+   "summary": "AssertionError: assert 'hello' not in '\\n    <!DOC.../html>\\n    '"
+  },
+  "fixed_failure": {
+   "category": "assertion",
+   "token": null,
+   "summary": "AssertionError: assert 'hello' not in '\\n    <!DOC.../html>\\n    '"
+  },
+  "leftover_files": [],
+  "vulnerable_tail": "                                                             [100%]\n=================================== FAILURES ===================================\nE   AssertionError: assert 'hello' not in '\\n    <!DOC.../html>\\n    '\n      \n      'hello' is contained here:\n           <title>hello</title>\n      ?           +++++\n                <style>\n                    \n            * {...\n      \n      ...Full output truncated (61 lines hidden), use '-vv' to show\n/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-62800/vulnerable/tests/_aegis_variant_gate.py:20: AssertionError: assert 'hello' not in '\\n    <!DOC.../html>\\n    '\n=============================== warnings summary ===============================\n.venv/lib/python3.11/site-packages/_pytest/config/__init__.py:1464\n  /mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-62800/vulnerable/.venv/lib/python3.11/site-packages/_pytest/config/__init__.py:1464: PytestConfigWarning: Unknown config option: env\n  \n    self._warn_or_fail_if_strict(f\"Unknown config option: {key}\\n\")\n\n.venv/lib/python3.11/site-packages/_pytest/config/__init__.py:1464\n  /mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-62800/vulnerable/.venv/lib/python3.11/site-packages/_pytest/config/__init__.py:1464: PytestConfigWarning: Unknown config option: timeout\n  \n    self._warn_or_fail_if_strict(f\"Unknown config option: {key}\\n\")\n\nsrc/fastmcp/server/auth/providers/jwt.py:10\n  /mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-62800/vulnerable/src/fastmcp/server/auth/providers/jwt.py:10: AuthlibDeprecationWarning: authlib.jose module is deprecated, please use joserfc instead.\n  It will be compatible before version 2.0.0.\n    from authlib.jose import JsonWebKey, JsonWebToken\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n=========================== short test summary info ============================\nFAILED tests/_aegis_variant_gate.py::test_aegis_variant - AssertionError: ass...\n1 failed, 3 warnings in 0.51s\n",
+  "fixed_tail": "F                                                                        [100%]\n=================================== FAILURES ===================================\nE   AssertionError: assert 'hello' not in '\\n    <!DOC.../html>\\n    '\n      \n      'hello' is contained here:\n           <title>hello</title>\n      ?           +++++\n                <style>\n                    \n            * {...\n      \n      ...Full output truncated (61 lines hidden), use '-vv' to show\n/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-62800/fixed/tests/_aegis_variant_gate.py:20: AssertionError: assert 'hello' not in '\\n    <!DOC.../html>\\n    '\n=============================== warnings summary ===============================\n.venv/lib/python3.11/site-packages/_pytest/config/__init__.py:1464\n  /mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-62800/fixed/.venv/lib/python3.11/site-packages/_pytest/config/__init__.py:1464: PytestConfigWarning: Unknown config option: env\n  \n    self._warn_or_fail_if_strict(f\"Unknown config option: {key}\\n\")\n\n.venv/lib/python3.11/site-packages/_pytest/config/__init__.py:1464\n  /mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-62800/fixed/.venv/lib/python3.11/site-packages/_pytest/config/__init__.py:1464: PytestConfigWarning: Unknown config option: timeout\n  \n    self._warn_or_fail_if_strict(f\"Unknown config option: {key}\\n\")\n\nsrc/fastmcp/server/auth/providers/jwt.py:10\n  /mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-62800/fixed/src/fastmcp/server/auth/providers/jwt.py:10: AuthlibDeprecationWarning: authlib.jose module is deprecated, please use joserfc instead.\n  It will be compatible before version 2.0.0.\n    from authlib.jose import JsonWebKey, JsonWebToken\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n=========================== short test summary info ============================\nFAILED tests/_aegis_variant_gate.py::test_aegis_variant - AssertionError: ass...\n1 failed, 3 warnings in 0.53s\n",
+  "repeat": 1
+ },
+ {
+  "cve_id": "CVE-2025-58438",
+  "variant_id": "original",
+  "operator_id": "identity",
+  "hypothesis": "accepted",
+  "note": "Resmi goreli yol. Linux'ta os.path.join('..', 'nasa_meta.xml') ile ayni.",
+  "vulnerable_rc": 1,
+  "fixed_rc": 0,
+  "vulnerable_s": 0.425,
+  "fixed_s": 0.351,
+  "decision": "accepted",
+  "hypothesis_match": true,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "assertion"
+    }
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "assertion",
+   "token": null,
+   "summary": "AssertionError: wrote outside target directory: ['/tmp/pytest-of-root/pytest-371/test_aegis_variant0/nasa_meta.xml']"
+  },
+  "fixed_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "leftover_files": [],
+  "vulnerable_tail": "F                                                                        [100%]\n=================================== FAILURES ===================================\nE   AssertionError: wrote outside target directory: ['/tmp/pytest-of-root/pytest-371/test_aegis_variant0/nasa_meta.xml']\n    assert not ['/tmp/pytest-of-root/pytest-371/test_aegis_variant0/nasa_meta.xml']\n/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-58438/vulnerable/tests/_aegis_variant_gate.py:47: AssertionError: wrote outside target directory: ['/tmp/pytest-of-root/pytest-371/test_aegis_variant0/nasa_meta.xml']\n=========================== short test summary info ============================\nFAILED tests/_aegis_variant_gate.py::test_aegis_variant - AssertionError: wro...\n1 failed in 0.03s\n",
+  "fixed_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "repeat": 1
+ },
+ {
+  "cve_id": "CVE-2025-58438",
+  "variant_id": "backslash",
+  "operator_id": "F2_separator",
+  "hypothesis": "rejected_not_relevant",
+  "note": "Ters egik cizgi. Linux yolu ayirmaz; cozumleme dizin icinde kalir.",
+  "vulnerable_rc": 0,
+  "fixed_rc": 0,
+  "vulnerable_s": 0.277,
+  "fixed_s": 0.281,
+  "decision": "rejected_not_positive",
+  "hypothesis_match": false,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "assertion"
+    }
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "fixed_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "leftover_files": [],
+  "vulnerable_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "fixed_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "repeat": 1
+ },
+ {
+  "cve_id": "CVE-2025-58438",
+  "variant_id": "url_encode",
+  "operator_id": "F1_url_encode",
+  "hypothesis": "rejected_not_relevant",
+  "note": "Duzeltme URL cozmez. Yuzde kodu dizin disina cikmaz.",
+  "vulnerable_rc": 0,
+  "fixed_rc": 0,
+  "vulnerable_s": 0.259,
+  "fixed_s": 0.242,
+  "decision": "rejected_not_positive",
+  "hypothesis_match": false,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "assertion"
+    }
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "fixed_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "leftover_files": [],
+  "vulnerable_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "fixed_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "repeat": 1
+ },
+ {
+  "cve_id": "CVE-2025-58438",
+  "variant_id": "double_encode",
+  "operator_id": "F1_url_encode",
+  "hypothesis": "rejected_not_relevant",
+  "note": "Cift kodlama da cozulmeden dosya adi olarak kalir.",
+  "vulnerable_rc": 0,
+  "fixed_rc": 0,
+  "vulnerable_s": 0.243,
+  "fixed_s": 0.246,
+  "decision": "rejected_not_positive",
+  "hypothesis_match": false,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "assertion"
+    }
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "fixed_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "leftover_files": [],
+  "vulnerable_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "fixed_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "repeat": 1
+ },
+ {
+  "cve_id": "CVE-2025-58438",
+  "variant_id": "absolute",
+  "operator_id": "F2_absolute",
+  "hypothesis": "accepted",
+  "note": "Mutlak yol hedef dizinin disinda. resolve().relative_to bunu yakalar.",
+  "vulnerable_rc": 1,
+  "fixed_rc": 0,
+  "vulnerable_s": 0.267,
+  "fixed_s": 0.251,
+  "decision": "accepted",
+  "hypothesis_match": true,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "assertion"
+    }
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "assertion",
+   "token": null,
+   "summary": "AssertionError: wrote outside target directory: ['/tmp/aegis_outside/nasa_meta.xml']"
+  },
+  "fixed_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "leftover_files": [],
+  "vulnerable_tail": "F                                                                        [100%]\n=================================== FAILURES ===================================\nE   AssertionError: wrote outside target directory: ['/tmp/aegis_outside/nasa_meta.xml']\n    assert not ['/tmp/aegis_outside/nasa_meta.xml']\n/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-58438/vulnerable/tests/_aegis_variant_gate.py:47: AssertionError: wrote outside target directory: ['/tmp/aegis_outside/nasa_meta.xml']\n=========================== short test summary info ============================\nFAILED tests/_aegis_variant_gate.py::test_aegis_variant - AssertionError: wro...\n1 failed in 0.02s\n",
+  "fixed_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "repeat": 1
+ },
+ {
+  "cve_id": "CVE-2025-58438",
+  "variant_id": "dotdot_slashslash",
+  "operator_id": "F2_mixed_dots",
+  "hypothesis": "rejected_not_relevant",
+  "note": ".... bir dizin adidir, .. degil. Cozumleme disari cikmaz.",
+  "vulnerable_rc": 0,
+  "fixed_rc": 0,
+  "vulnerable_s": 0.25,
+  "fixed_s": 0.242,
+  "decision": "rejected_not_positive",
+  "hypothesis_match": false,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "assertion"
+    }
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "fixed_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "leftover_files": [],
+  "vulnerable_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "fixed_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "repeat": 1
+ },
+ {
+  "cve_id": "CVE-2025-58438",
+  "variant_id": "mixed_sep",
+  "operator_id": "F2_mixed_dots",
+  "hypothesis": "accepted",
+  "note": "Karisik ayiricinin icindeki /../ Linux'ta ust dizine cikar.",
+  "vulnerable_rc": 0,
+  "fixed_rc": 0,
+  "vulnerable_s": 0.264,
+  "fixed_s": 0.269,
+  "decision": "rejected_not_positive",
+  "hypothesis_match": false,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "assertion"
+    }
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "fixed_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "leftover_files": [],
+  "vulnerable_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "fixed_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "repeat": 1
+ },
+ {
+  "cve_id": "CVE-2025-58438",
+  "variant_id": "deeper",
+  "operator_id": "F4_depth",
+  "hypothesis": "accepted",
+  "note": "Iki seviye ../. Sinir sayiya bagli degil.",
+  "vulnerable_rc": 1,
+  "fixed_rc": 0,
+  "vulnerable_s": 0.245,
+  "fixed_s": 0.243,
+  "decision": "accepted",
+  "hypothesis_match": true,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "assertion"
+    }
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "assertion",
+   "token": null,
+   "summary": "AssertionError: wrote outside target directory: ['/tmp/pytest-of-root/pytest-385/nasa_meta.xml']"
+  },
+  "fixed_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "leftover_files": [],
+  "vulnerable_tail": "F                                                                        [100%]\n=================================== FAILURES ===================================\nE   AssertionError: wrote outside target directory: ['/tmp/pytest-of-root/pytest-385/nasa_meta.xml']\n    assert not ['/tmp/pytest-of-root/pytest-385/nasa_meta.xml']\n/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-58438/vulnerable/tests/_aegis_variant_gate.py:47: AssertionError: wrote outside target directory: ['/tmp/pytest-of-root/pytest-385/nasa_meta.xml']\n=========================== short test summary info ============================\nFAILED tests/_aegis_variant_gate.py::test_aegis_variant - AssertionError: wro...\n1 failed in 0.02s\n",
+  "fixed_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "repeat": 1
+ },
+ {
+  "cve_id": "CVE-2025-58438",
+  "variant_id": "inside",
+  "operator_id": "negative_control",
+  "hypothesis": "rejected_not_relevant",
+  "note": "Dizin ici ad. ValueError beklenmez; test her iki surumde de dusmeli.",
+  "vulnerable_rc": 0,
+  "fixed_rc": 0,
+  "vulnerable_s": 0.249,
+  "fixed_s": 0.248,
+  "decision": "rejected_not_positive",
+  "hypothesis_match": false,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "assertion"
+    }
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "fixed_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "leftover_files": [],
+  "vulnerable_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "fixed_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "repeat": 1
+ },
+ {
+  "cve_id": "GHSA-3gf5-cxq9-w223",
+  "variant_id": "original",
+  "operator_id": "identity",
+  "hypothesis": "accepted",
+  "note": "Resmi gadget. Zafiyetli tarayici bunu tehlikeli saymiyor.",
+  "vulnerable_rc": 1,
+  "fixed_rc": 0,
+  "vulnerable_s": 0.203,
+  "fixed_s": 0.201,
+  "decision": "accepted",
+  "hypothesis_match": true,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "assertion"
+    }
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "assertion",
+   "token": null,
+   "summary": "assert False"
+  },
+  "fixed_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "leftover_files": [],
+  "vulnerable_tail": "F                                                                        [100%]\n=================================== FAILURES ===================================\nE   assert False\n     +  where False = any(<generator object test_aegis_variant.<locals>.<genexpr> at 0x7fb4250d9b10>)\n/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/GHSA-3gf5-cxq9-w223/vulnerable/tests/_aegis_variant_gate.py:11: assert False\n=========================== short test summary info ============================\nFAILED tests/_aegis_variant_gate.py::test_aegis_variant - assert False\n1 failed in 0.02s\n",
+  "fixed_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "repeat": 1
+ },
+ {
+  "cve_id": "GHSA-3gf5-cxq9-w223",
+  "variant_id": "executive",
+  "operator_id": "F3_gadget",
+  "hypothesis": "accepted",
+  "note": "Ayni duzeltmenin ekledigi kardes cagri.",
+  "vulnerable_rc": 1,
+  "fixed_rc": 0,
+  "vulnerable_s": 0.165,
+  "fixed_s": 0.162,
+  "decision": "accepted",
+  "hypothesis_match": true,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "assertion"
+    }
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "assertion",
+   "token": null,
+   "summary": "assert False"
+  },
+  "fixed_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "leftover_files": [],
+  "vulnerable_tail": "F                                                                        [100%]\n=================================== FAILURES ===================================\nE   assert False\n     +  where False = any(<generator object test_aegis_variant.<locals>.<genexpr> at 0x75a1998a9b10>)\n/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/GHSA-3gf5-cxq9-w223/vulnerable/tests/_aegis_variant_gate.py:11: assert False\n=========================== short test summary info ============================\nFAILED tests/_aegis_variant_gate.py::test_aegis_variant - assert False\n1 failed in 0.02s\n",
+  "fixed_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "repeat": 1
+ },
+ {
+  "cve_id": "GHSA-3gf5-cxq9-w223",
+  "variant_id": "runcommand",
+  "operator_id": "F3_gadget",
+  "hypothesis": "accepted",
+  "note": "Ayni sinif, runcommand.",
+  "vulnerable_rc": 1,
+  "fixed_rc": 0,
+  "vulnerable_s": 0.161,
+  "fixed_s": 0.152,
+  "decision": "accepted",
+  "hypothesis_match": true,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "assertion"
+    }
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "assertion",
+   "token": null,
+   "summary": "assert False"
+  },
+  "fixed_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "leftover_files": [],
+  "vulnerable_tail": "F                                                                        [100%]\n=================================== FAILURES ===================================\nE   assert False\n     +  where False = any(<generator object test_aegis_variant.<locals>.<genexpr> at 0x717489c59b10>)\n/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/GHSA-3gf5-cxq9-w223/vulnerable/tests/_aegis_variant_gate.py:11: assert False\n=========================== short test summary info ============================\nFAILED tests/_aegis_variant_gate.py::test_aegis_variant - assert False\n1 failed in 0.02s\n",
+  "fixed_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "repeat": 1
+ },
+ {
+  "cve_id": "GHSA-3gf5-cxq9-w223",
+  "variant_id": "builtin_len",
+  "operator_id": "negative_control",
+  "hypothesis": "rejected_not_relevant",
+  "note": "len tehlikeli degil. Her iki surumde de Dangerous beklenmez.",
+  "vulnerable_rc": 1,
+  "fixed_rc": 1,
+  "vulnerable_s": 0.163,
+  "fixed_s": 0.156,
+  "decision": "rejected_not_relevant",
+  "hypothesis_match": true,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "assertion"
+    }
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "assertion",
+   "token": null,
+   "summary": "assert False"
+  },
+  "fixed_failure": {
+   "category": "assertion",
+   "token": null,
+   "summary": "assert False"
+  },
+  "leftover_files": [],
+  "vulnerable_tail": "F                                                                        [100%]\n=================================== FAILURES ===================================\nE   assert False\n     +  where False = any(<generator object test_aegis_variant.<locals>.<genexpr> at 0x75e1a9d61b10>)\n/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/GHSA-3gf5-cxq9-w223/vulnerable/tests/_aegis_variant_gate.py:11: assert False\n=========================== short test summary info ============================\nFAILED tests/_aegis_variant_gate.py::test_aegis_variant - assert False\n1 failed in 0.02s\n",
+  "fixed_tail": "F                                                                        [100%]\n=================================== FAILURES ===================================\nE   assert False\n     +  where False = any(<generator object test_aegis_variant.<locals>.<genexpr> at 0x7943344fbed0>)\n/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/GHSA-3gf5-cxq9-w223/fixed/tests/_aegis_variant_gate.py:11: assert False\n=========================== short test summary info ============================\nFAILED tests/_aegis_variant_gate.py::test_aegis_variant - assert False\n1 failed in 0.02s\n",
+  "repeat": 1
+ },
+ {
+  "cve_id": "GHSA-4r9r-ch6f-vxmx",
+  "variant_id": "original",
+  "operator_id": "identity",
+  "hypothesis": "accepted",
+  "note": "Resmi gadget ve kod dizesi.",
+  "vulnerable_rc": 1,
+  "fixed_rc": 0,
+  "vulnerable_s": 0.211,
+  "fixed_s": 0.211,
+  "decision": "accepted",
+  "hypothesis_match": true,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "assertion"
+    }
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "assertion",
+   "token": null,
+   "summary": "assert False"
+  },
+  "fixed_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "leftover_files": [],
+  "vulnerable_tail": "F                                                                        [100%]\n=================================== FAILURES ===================================\nE   assert False\n     +  where False = any(<generator object test_aegis_variant.<locals>.<genexpr> at 0x7044f1c3db10>)\n/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/GHSA-4r9r-ch6f-vxmx/vulnerable/tests/_aegis_variant_gate.py:11: assert False\n=========================== short test summary info ============================\nFAILED tests/_aegis_variant_gate.py::test_aegis_variant - assert False\n1 failed in 0.02s\n",
+  "fixed_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "repeat": 1
+ },
+ {
+  "cve_id": "GHSA-4r9r-ch6f-vxmx",
+  "variant_id": "importlib_spell",
+  "operator_id": "F2_code_literal",
+  "hypothesis": "accepted",
+  "note": "Ayni cagrilabilir, kod dizesinin baska yazimi. Tespit globale bakar.",
+  "vulnerable_rc": 1,
+  "fixed_rc": 0,
+  "vulnerable_s": 0.171,
+  "fixed_s": 0.162,
+  "decision": "accepted",
+  "hypothesis_match": true,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "assertion"
+    }
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "assertion",
+   "token": null,
+   "summary": "assert False"
+  },
+  "fixed_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "leftover_files": [],
+  "vulnerable_tail": "F                                                                        [100%]\n=================================== FAILURES ===================================\nE   assert False\n     +  where False = any(<generator object test_aegis_variant.<locals>.<genexpr> at 0x7b2900fb9b10>)\n/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/GHSA-4r9r-ch6f-vxmx/vulnerable/tests/_aegis_variant_gate.py:11: assert False\n=========================== short test summary info ============================\nFAILED tests/_aegis_variant_gate.py::test_aegis_variant - assert False\n1 failed in 0.02s\n",
+  "fixed_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "repeat": 1
+ },
+ {
+  "cve_id": "GHSA-4r9r-ch6f-vxmx",
+  "variant_id": "popen_spell",
+  "operator_id": "F2_code_literal",
+  "hypothesis": "accepted",
+  "note": "system yerine popen. Global ayni.",
+  "vulnerable_rc": 1,
+  "fixed_rc": 0,
+  "vulnerable_s": 0.161,
+  "fixed_s": 0.162,
+  "decision": "accepted",
+  "hypothesis_match": true,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "assertion"
+    }
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "assertion",
+   "token": null,
+   "summary": "assert False"
+  },
+  "fixed_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "leftover_files": [],
+  "vulnerable_tail": "F                                                                        [100%]\n=================================== FAILURES ===================================\nE   assert False\n     +  where False = any(<generator object test_aegis_variant.<locals>.<genexpr> at 0x77e1ac291b10>)\n/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/GHSA-4r9r-ch6f-vxmx/vulnerable/tests/_aegis_variant_gate.py:11: assert False\n=========================== short test summary info ============================\nFAILED tests/_aegis_variant_gate.py::test_aegis_variant - assert False\n1 failed in 0.02s\n",
+  "fixed_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "repeat": 1
+ },
+ {
+  "cve_id": "GHSA-4r9r-ch6f-vxmx",
+  "variant_id": "collect_env",
+  "operator_id": "F3_gadget",
+  "hypothesis": "accepted",
+  "note": "Ayni duzeltmenin ekledigi baska torch cagrisi.",
+  "vulnerable_rc": 1,
+  "fixed_rc": 0,
+  "vulnerable_s": 0.162,
+  "fixed_s": 0.154,
+  "decision": "accepted",
+  "hypothesis_match": true,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "assertion"
+    }
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "assertion",
+   "token": null,
+   "summary": "assert False"
+  },
+  "fixed_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "leftover_files": [],
+  "vulnerable_tail": "F                                                                        [100%]\n=================================== FAILURES ===================================\nE   assert False\n     +  where False = any(<generator object test_aegis_variant.<locals>.<genexpr> at 0x7d4c1e4bdb10>)\n/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/GHSA-4r9r-ch6f-vxmx/vulnerable/tests/_aegis_variant_gate.py:11: assert False\n=========================== short test summary info ============================\nFAILED tests/_aegis_variant_gate.py::test_aegis_variant - assert False\n1 failed in 0.02s\n",
+  "fixed_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "repeat": 1
+ },
+ {
+  "cve_id": "GHSA-4r9r-ch6f-vxmx",
+  "variant_id": "builtin_len",
+  "operator_id": "negative_control",
+  "hypothesis": "rejected_not_relevant",
+  "note": "len tehlikeli degil.",
+  "vulnerable_rc": 1,
+  "fixed_rc": 1,
+  "vulnerable_s": 0.155,
+  "fixed_s": 0.172,
+  "decision": "rejected_not_relevant",
+  "hypothesis_match": true,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "assertion"
+    }
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "assertion",
+   "token": null,
+   "summary": "assert False"
+  },
+  "fixed_failure": {
+   "category": "assertion",
+   "token": null,
+   "summary": "assert False"
+  },
+  "leftover_files": [],
+  "vulnerable_tail": "F                                                                        [100%]\n=================================== FAILURES ===================================\nE   assert False\n     +  where False = any(<generator object test_aegis_variant.<locals>.<genexpr> at 0x78314dc25b10>)\n/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/GHSA-4r9r-ch6f-vxmx/vulnerable/tests/_aegis_variant_gate.py:11: assert False\n=========================== short test summary info ============================\nFAILED tests/_aegis_variant_gate.py::test_aegis_variant - assert False\n1 failed in 0.02s\n",
+  "fixed_tail": "F                                                                        [100%]\n=================================== FAILURES ===================================\nE   assert False\n     +  where False = any(<generator object test_aegis_variant.<locals>.<genexpr> at 0x7159d9427ed0>)\n/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/GHSA-4r9r-ch6f-vxmx/fixed/tests/_aegis_variant_gate.py:11: assert False\n=========================== short test summary info ============================\nFAILED tests/_aegis_variant_gate.py::test_aegis_variant - assert False\n1 failed in 0.02s\n",
+  "repeat": 1
+ },
+ {
+  "cve_id": "CVE-2024-53861",
+  "variant_id": "original",
+  "operator_id": "identity",
+  "hypothesis": "accepted",
+  "note": "Resmi onek. str bir Sequence oldugu icin 'in' alt dize eslesmesi yapar.",
+  "vulnerable_rc": 1,
+  "fixed_rc": 0,
+  "vulnerable_s": 0.212,
+  "fixed_s": 0.204,
+  "decision": "accepted",
+  "hypothesis_match": true,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "did_not_raise",
+     "exc": "InvalidIssuerError"
+    }
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "did_not_raise",
+   "token": "InvalidIssuerError",
+   "summary": "Failed: DID NOT RAISE InvalidIssuerError"
+  },
+  "fixed_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "leftover_files": [],
+  "vulnerable_tail": "F                                                                        [100%]\n=================================== FAILURES ===================================\nE   Failed: DID NOT RAISE InvalidIssuerError\n/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2024-53861/vulnerable/tests/_aegis_variant_gate.py:12: Failed: DID NOT RAISE InvalidIssuerError\n=========================== short test summary info ============================\nFAILED tests/_aegis_variant_gate.py::test_aegis_variant - Failed: DID NOT RAI...\n1 failed in 0.03s\n",
+  "fixed_tail": ".                                                                        [100%]\n1 passed in 0.03s\n",
+  "repeat": 1
+ },
+ {
+  "cve_id": "CVE-2024-53861",
+  "variant_id": "longer_prefix",
+  "operator_id": "F2_prefix",
+  "hypothesis": "accepted",
+  "note": "Beklenen degerin daha uzun oneki. Hala alt dize.",
+  "vulnerable_rc": 1,
+  "fixed_rc": 0,
+  "vulnerable_s": 0.16,
+  "fixed_s": 0.158,
+  "decision": "accepted",
+  "hypothesis_match": true,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "did_not_raise",
+     "exc": "InvalidIssuerError"
+    }
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "did_not_raise",
+   "token": "InvalidIssuerError",
+   "summary": "Failed: DID NOT RAISE InvalidIssuerError"
+  },
+  "fixed_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "leftover_files": [],
+  "vulnerable_tail": "F                                                                        [100%]\n=================================== FAILURES ===================================\nE   Failed: DID NOT RAISE InvalidIssuerError\n/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2024-53861/vulnerable/tests/_aegis_variant_gate.py:12: Failed: DID NOT RAISE InvalidIssuerError\n=========================== short test summary info ============================\nFAILED tests/_aegis_variant_gate.py::test_aegis_variant - Failed: DID NOT RAI...\n1 failed in 0.02s\n",
+  "fixed_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "repeat": 1
+ },
+ {
+  "cve_id": "CVE-2024-53861",
+  "variant_id": "suffix",
+  "operator_id": "F2_prefix",
+  "hypothesis": "accepted",
+  "note": "Sonek de alt dizedir. Hata yalnizca oneke ozel degil.",
+  "vulnerable_rc": 1,
+  "fixed_rc": 0,
+  "vulnerable_s": 0.157,
+  "fixed_s": 0.159,
+  "decision": "accepted",
+  "hypothesis_match": true,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "did_not_raise",
+     "exc": "InvalidIssuerError"
+    }
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "did_not_raise",
+   "token": "InvalidIssuerError",
+   "summary": "Failed: DID NOT RAISE InvalidIssuerError"
+  },
+  "fixed_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "leftover_files": [],
+  "vulnerable_tail": "F                                                                        [100%]\n=================================== FAILURES ===================================\nE   Failed: DID NOT RAISE InvalidIssuerError\n/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2024-53861/vulnerable/tests/_aegis_variant_gate.py:12: Failed: DID NOT RAISE InvalidIssuerError\n=========================== short test summary info ============================\nFAILED tests/_aegis_variant_gate.py::test_aegis_variant - Failed: DID NOT RAI...\n1 failed in 0.02s\n",
+  "fixed_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "repeat": 1
+ },
+ {
+  "cve_id": "CVE-2024-53861",
+  "variant_id": "case_fold",
+  "operator_id": "F2_case_fold",
+  "hypothesis": "rejected_not_positive",
+  "note": "Buyuk harf. 'in' buyuk-kucuk harfe duyarli; her iki surum de reddeder.",
+  "vulnerable_rc": 0,
+  "fixed_rc": 0,
+  "vulnerable_s": 0.156,
+  "fixed_s": 0.158,
+  "decision": "rejected_not_positive",
+  "hypothesis_match": true,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "did_not_raise",
+     "exc": "InvalidIssuerError"
+    }
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "fixed_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "leftover_files": [],
+  "vulnerable_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "fixed_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "repeat": 1
+ },
+ {
+  "cve_id": "CVE-2024-53861",
+  "variant_id": "middle",
+  "operator_id": "F3_substring",
+  "hypothesis": "accepted",
+  "note": "Ortadan alt dize.",
+  "vulnerable_rc": 1,
+  "fixed_rc": 0,
+  "vulnerable_s": 0.163,
+  "fixed_s": 0.155,
+  "decision": "accepted",
+  "hypothesis_match": true,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "did_not_raise",
+     "exc": "InvalidIssuerError"
+    }
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "did_not_raise",
+   "token": "InvalidIssuerError",
+   "summary": "Failed: DID NOT RAISE InvalidIssuerError"
+  },
+  "fixed_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "leftover_files": [],
+  "vulnerable_tail": "F                                                                        [100%]\n=================================== FAILURES ===================================\nE   Failed: DID NOT RAISE InvalidIssuerError\n/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2024-53861/vulnerable/tests/_aegis_variant_gate.py:12: Failed: DID NOT RAISE InvalidIssuerError\n=========================== short test summary info ============================\nFAILED tests/_aegis_variant_gate.py::test_aegis_variant - Failed: DID NOT RAI...\n1 failed in 0.02s\n",
+  "fixed_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "repeat": 1
+ },
+ {
+  "cve_id": "CVE-2024-53861",
+  "variant_id": "spaced",
+  "operator_id": "F3_substring",
+  "hypothesis": "rejected_not_positive",
+  "note": "Bosluklu dize alt dize degil. Her iki surum de InvalidIssuerError verir.",
+  "vulnerable_rc": 0,
+  "fixed_rc": 0,
+  "vulnerable_s": 0.154,
+  "fixed_s": 0.153,
+  "decision": "rejected_not_positive",
+  "hypothesis_match": true,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "did_not_raise",
+     "exc": "InvalidIssuerError"
+    }
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "fixed_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "leftover_files": [],
+  "vulnerable_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "fixed_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "repeat": 1
+ },
+ {
+  "cve_id": "CVE-2024-53861",
+  "variant_id": "unrelated",
+  "operator_id": "negative_control",
+  "hypothesis": "rejected_not_positive",
+  "note": "Ilgisiz deger. Her iki surum de reddeder.",
+  "vulnerable_rc": 0,
+  "fixed_rc": 0,
+  "vulnerable_s": 0.156,
+  "fixed_s": 0.154,
+  "decision": "rejected_not_positive",
+  "hypothesis_match": true,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "did_not_raise",
+     "exc": "InvalidIssuerError"
+    }
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "fixed_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "leftover_files": [],
+  "vulnerable_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "fixed_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "repeat": 1
+ },
+ {
+  "cve_id": "CVE-2025-43859",
+  "variant_id": "original",
+  "operator_id": "identity",
+  "hypothesis": "accepted",
+  "note": "Resmi kotu sonlandirici __.",
+  "vulnerable_rc": 1,
+  "fixed_rc": 0,
+  "vulnerable_s": 0.225,
+  "fixed_s": 0.188,
+  "decision": "accepted",
+  "hypothesis_match": true,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "assertion"
+    }
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "assertion",
+   "token": null,
+   "summary": "assert False"
+  },
+  "fixed_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "leftover_files": [],
+  "vulnerable_tail": "F                                                                        [100%]\n=================================== FAILURES ===================================\nE   assert False\n/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-43859/vulnerable/h11/tests/_aegis_variant_gate.py:20: assert False\n=========================== short test summary info ============================\nFAILED h11/tests/_aegis_variant_gate.py::test_aegis_variant - assert False\n1 failed in 0.02s\n",
+  "fixed_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "repeat": 1
+ },
+ {
+  "cve_id": "CVE-2025-43859",
+  "variant_id": "cr_underscore",
+  "operator_id": "F2_bad_terminator",
+  "hypothesis": "accepted",
+  "note": "Resmi ikinci cift: CR ve alt cizgi.",
+  "vulnerable_rc": 1,
+  "fixed_rc": 0,
+  "vulnerable_s": 0.15,
+  "fixed_s": 0.148,
+  "decision": "accepted",
+  "hypothesis_match": true,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "assertion"
+    }
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "assertion",
+   "token": null,
+   "summary": "assert False"
+  },
+  "fixed_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "leftover_files": [],
+  "vulnerable_tail": "F                                                                        [100%]\n=================================== FAILURES ===================================\nE   assert False\n/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-43859/vulnerable/h11/tests/_aegis_variant_gate.py:20: assert False\n=========================== short test summary info ============================\nFAILED h11/tests/_aegis_variant_gate.py::test_aegis_variant - assert False\n1 failed in 0.02s\n",
+  "fixed_tail": ".                                                                        [100%]\n1 passed in 0.01s\n",
+  "repeat": 1
+ },
+ {
+  "cve_id": "CVE-2025-43859",
+  "variant_id": "underscore_lf",
+  "operator_id": "F2_bad_terminator",
+  "hypothesis": "accepted",
+  "note": "Resmi ucuncu cift: alt cizgi ve LF.",
+  "vulnerable_rc": 1,
+  "fixed_rc": 0,
+  "vulnerable_s": 0.154,
+  "fixed_s": 0.148,
+  "decision": "accepted",
+  "hypothesis_match": true,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "assertion"
+    }
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "assertion",
+   "token": null,
+   "summary": "assert False"
+  },
+  "fixed_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "leftover_files": [],
+  "vulnerable_tail": "F                                                                        [100%]\n=================================== FAILURES ===================================\nE   assert False\n/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-43859/vulnerable/h11/tests/_aegis_variant_gate.py:20: assert False\n=========================== short test summary info ============================\nFAILED h11/tests/_aegis_variant_gate.py::test_aegis_variant - assert False\n1 failed in 0.02s\n",
+  "fixed_tail": ".                                                                        [100%]\n1 passed in 0.01s\n",
+  "repeat": 1
+ },
+ {
+  "cve_id": "CVE-2025-43859",
+  "variant_id": "lf_cr",
+  "operator_id": "F2_bad_terminator",
+  "hypothesis": "accepted",
+  "note": "Komsu cift: LF CR. \\r\\n degil.",
+  "vulnerable_rc": 1,
+  "fixed_rc": 0,
+  "vulnerable_s": 0.155,
+  "fixed_s": 0.148,
+  "decision": "accepted",
+  "hypothesis_match": true,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "assertion"
+    }
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "assertion",
+   "token": null,
+   "summary": "assert False"
+  },
+  "fixed_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "leftover_files": [],
+  "vulnerable_tail": "F                                                                        [100%]\n=================================== FAILURES ===================================\nE   assert False\n/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-43859/vulnerable/h11/tests/_aegis_variant_gate.py:20: assert False\n=========================== short test summary info ============================\nFAILED h11/tests/_aegis_variant_gate.py::test_aegis_variant - assert False\n1 failed in 0.02s\n",
+  "fixed_tail": ".                                                                        [100%]\n1 passed in 0.01s\n",
+  "repeat": 1
+ },
+ {
+  "cve_id": "CVE-2025-43859",
+  "variant_id": "length_4",
+  "operator_id": "F4_chunk_length",
+  "hypothesis": "accepted",
+  "note": "Uzunluk 4, veri dort bayt, sonlandirici yine __.",
+  "vulnerable_rc": 1,
+  "fixed_rc": 0,
+  "vulnerable_s": 0.153,
+  "fixed_s": 0.149,
+  "decision": "accepted",
+  "hypothesis_match": true,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "assertion"
+    }
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "assertion",
+   "token": null,
+   "summary": "assert False"
+  },
+  "fixed_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "leftover_files": [],
+  "vulnerable_tail": "F                                                                        [100%]\n=================================== FAILURES ===================================\nE   assert False\n/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-43859/vulnerable/h11/tests/_aegis_variant_gate.py:20: assert False\n=========================== short test summary info ============================\nFAILED h11/tests/_aegis_variant_gate.py::test_aegis_variant - assert False\n1 failed in 0.02s\n",
+  "fixed_tail": ".                                                                        [100%]\n1 passed in 0.02s\n",
+  "repeat": 1
+ },
+ {
+  "cve_id": "CVE-2025-43859",
+  "variant_id": "well_formed",
+  "operator_id": "negative_control",
+  "hypothesis": "rejected_not_relevant",
+  "note": "Gecerli parca. LocalProtocolError beklenmez.",
+  "vulnerable_rc": 1,
+  "fixed_rc": 1,
+  "vulnerable_s": 0.15,
+  "fixed_s": 0.153,
+  "decision": "rejected_not_relevant",
+  "hypothesis_match": true,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "assertion"
+    }
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "assertion",
+   "token": null,
+   "summary": "assert False"
+  },
+  "fixed_failure": {
+   "category": "assertion",
+   "token": null,
+   "summary": "assert False"
+  },
+  "leftover_files": [],
+  "vulnerable_tail": "F                                                                        [100%]\n=================================== FAILURES ===================================\nE   assert False\n/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-43859/vulnerable/h11/tests/_aegis_variant_gate.py:20: assert False\n=========================== short test summary info ============================\nFAILED h11/tests/_aegis_variant_gate.py::test_aegis_variant - assert False\n1 failed in 0.02s\n",
+  "fixed_tail": "F                                                                        [100%]\n=================================== FAILURES ===================================\nE   assert False\n/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-43859/fixed/h11/tests/_aegis_variant_gate.py:20: assert False\n=========================== short test summary info ============================\nFAILED h11/tests/_aegis_variant_gate.py::test_aegis_variant - assert False\n1 failed in 0.02s\n",
+  "repeat": 1
+ },
+ {
+  "cve_id": "CVE-2025-57804",
+  "variant_id": "original",
+  "operator_id": "identity",
+  "hypothesis": "accepted",
+  "note": "Addaki \\x01. Eski kume yalnizca CR, LF ve NUL iceriyordu.",
+  "vulnerable_rc": 1,
+  "fixed_rc": 0,
+  "vulnerable_s": 0.37,
+  "fixed_s": 0.347,
+  "decision": "accepted",
+  "hypothesis_match": true,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "did_not_raise",
+     "exc": "ProtocolError"
+    }
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "did_not_raise",
+   "token": "ProtocolError",
+   "summary": "Failed: DID NOT RAISE ProtocolError"
+  },
+  "fixed_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "leftover_files": [],
+  "vulnerable_tail": "F                                                                        [100%]\n=================================== FAILURES ===================================\nE   Failed: DID NOT RAISE ProtocolError\n/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-57804/vulnerable/tests/_aegis_variant_gate.py:27: Failed: DID NOT RAISE ProtocolError\n=========================== short test summary info ============================\nFAILED tests/_aegis_variant_gate.py::test_aegis_variant - Failed: DID NOT RAI...\n1 failed in 0.15s\n",
+  "fixed_tail": ".                                                                        [100%]\n1 passed in 0.14s\n",
+  "repeat": 1
+ },
+ {
+  "cve_id": "CVE-2025-57804",
+  "variant_id": "vt_name",
+  "operator_id": "F2_control_char",
+  "hypothesis": "accepted",
+  "note": "Ad icinde dikey sekme. Yeni ad kurali 0x00-0x20 araligini kapar.",
+  "vulnerable_rc": 1,
+  "fixed_rc": 0,
+  "vulnerable_s": 0.284,
+  "fixed_s": 0.28,
+  "decision": "accepted",
+  "hypothesis_match": true,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "did_not_raise",
+     "exc": "ProtocolError"
+    }
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "did_not_raise",
+   "token": "ProtocolError",
+   "summary": "Failed: DID NOT RAISE ProtocolError"
+  },
+  "fixed_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "leftover_files": [],
+  "vulnerable_tail": "F                                                                        [100%]\n=================================== FAILURES ===================================\nE   Failed: DID NOT RAISE ProtocolError\n/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-57804/vulnerable/tests/_aegis_variant_gate.py:27: Failed: DID NOT RAISE ProtocolError\n=========================== short test summary info ============================\nFAILED tests/_aegis_variant_gate.py::test_aegis_variant - Failed: DID NOT RAI...\n1 failed in 0.11s\n",
+  "fixed_tail": ".                                                                        [100%]\n1 passed in 0.11s\n",
+  "repeat": 1
+ },
+ {
+  "cve_id": "CVE-2025-57804",
+  "variant_id": "ff_name",
+  "operator_id": "F2_control_char",
+  "hypothesis": "accepted",
+  "note": "Ad icinde form feed.",
+  "vulnerable_rc": 1,
+  "fixed_rc": 0,
+  "vulnerable_s": 0.28,
+  "fixed_s": 0.289,
+  "decision": "accepted",
+  "hypothesis_match": true,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "did_not_raise",
+     "exc": "ProtocolError"
+    }
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "did_not_raise",
+   "token": "ProtocolError",
+   "summary": "Failed: DID NOT RAISE ProtocolError"
+  },
+  "fixed_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "leftover_files": [],
+  "vulnerable_tail": "F                                                                        [100%]\n=================================== FAILURES ===================================\nE   Failed: DID NOT RAISE ProtocolError\n/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-57804/vulnerable/tests/_aegis_variant_gate.py:27: Failed: DID NOT RAISE ProtocolError\n=========================== short test summary info ============================\nFAILED tests/_aegis_variant_gate.py::test_aegis_variant - Failed: DID NOT RAI...\n1 failed in 0.11s\n",
+  "fixed_tail": ".                                                                        [100%]\n1 passed in 0.11s\n",
+  "repeat": 1
+ },
+ {
+  "cve_id": "CVE-2025-57804",
+  "variant_id": "del_name",
+  "operator_id": "F2_control_char",
+  "hypothesis": "accepted",
+  "note": "Ad icinde DEL. Yeni kural 0x7f ve uzerini kapar.",
+  "vulnerable_rc": 1,
+  "fixed_rc": 0,
+  "vulnerable_s": 0.282,
+  "fixed_s": 0.277,
+  "decision": "accepted",
+  "hypothesis_match": true,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "did_not_raise",
+     "exc": "ProtocolError"
+    }
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "did_not_raise",
+   "token": "ProtocolError",
+   "summary": "Failed: DID NOT RAISE ProtocolError"
+  },
+  "fixed_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "leftover_files": [],
+  "vulnerable_tail": "F                                                                        [100%]\n=================================== FAILURES ===================================\nE   Failed: DID NOT RAISE ProtocolError\n/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-57804/vulnerable/tests/_aegis_variant_gate.py:27: Failed: DID NOT RAISE ProtocolError\n=========================== short test summary info ============================\nFAILED tests/_aegis_variant_gate.py::test_aegis_variant - Failed: DID NOT RAI...\n1 failed in 0.11s\n",
+  "fixed_tail": ".                                                                        [100%]\n1 passed in 0.11s\n",
+  "repeat": 1
+ },
+ {
+  "cve_id": "CVE-2025-57804",
+  "variant_id": "percent_name",
+  "operator_id": "F1_encode_char",
+  "hypothesis": "rejected_not_relevant",
+  "note": "Yuzde yazimi bayt degil. Denetim ham bayta bakar.",
+  "vulnerable_rc": 1,
+  "fixed_rc": 1,
+  "vulnerable_s": 0.276,
+  "fixed_s": 0.304,
+  "decision": "rejected_not_relevant",
+  "hypothesis_match": true,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "did_not_raise",
+     "exc": "ProtocolError"
+    }
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "did_not_raise",
+   "token": "ProtocolError",
+   "summary": "Failed: DID NOT RAISE ProtocolError"
+  },
+  "fixed_failure": {
+   "category": "did_not_raise",
+   "token": "ProtocolError",
+   "summary": "Failed: DID NOT RAISE ProtocolError"
+  },
+  "leftover_files": [],
+  "vulnerable_tail": "F                                                                        [100%]\n=================================== FAILURES ===================================\nE   Failed: DID NOT RAISE ProtocolError\n/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-57804/vulnerable/tests/_aegis_variant_gate.py:27: Failed: DID NOT RAISE ProtocolError\n=========================== short test summary info ============================\nFAILED tests/_aegis_variant_gate.py::test_aegis_variant - Failed: DID NOT RAI...\n1 failed in 0.11s\n",
+  "fixed_tail": "F                                                                        [100%]\n=================================== FAILURES ===================================\nE   Failed: DID NOT RAISE ProtocolError\n/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-57804/fixed/tests/_aegis_variant_gate.py:27: Failed: DID NOT RAISE ProtocolError\n=========================== short test summary info ============================\nFAILED tests/_aegis_variant_gate.py::test_aegis_variant - Failed: DID NOT RAI...\n1 failed in 0.12s\n",
+  "repeat": 1
+ },
+ {
+  "cve_id": "CVE-2025-57804",
+  "variant_id": "vt_value",
+  "operator_id": "F5_name_or_value",
+  "hypothesis": "rejected_not_relevant",
+  "note": "Deger kurali yalnizca NUL, LF ve CR. Dikey sekme degerde serbest.",
+  "vulnerable_rc": 1,
+  "fixed_rc": 1,
+  "vulnerable_s": 0.285,
+  "fixed_s": 0.287,
+  "decision": "rejected_not_relevant",
+  "hypothesis_match": true,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "did_not_raise",
+     "exc": "ProtocolError"
+    }
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "did_not_raise",
+   "token": "ProtocolError",
+   "summary": "Failed: DID NOT RAISE ProtocolError"
+  },
+  "fixed_failure": {
+   "category": "did_not_raise",
+   "token": "ProtocolError",
+   "summary": "Failed: DID NOT RAISE ProtocolError"
+  },
+  "leftover_files": [],
+  "vulnerable_tail": "F                                                                        [100%]\n=================================== FAILURES ===================================\nE   Failed: DID NOT RAISE ProtocolError\n/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-57804/vulnerable/tests/_aegis_variant_gate.py:27: Failed: DID NOT RAISE ProtocolError\n=========================== short test summary info ============================\nFAILED tests/_aegis_variant_gate.py::test_aegis_variant - Failed: DID NOT RAI...\n1 failed in 0.11s\n",
+  "fixed_tail": "F                                                                        [100%]\n=================================== FAILURES ===================================\nE   Failed: DID NOT RAISE ProtocolError\n/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-57804/fixed/tests/_aegis_variant_gate.py:27: Failed: DID NOT RAISE ProtocolError\n=========================== short test summary info ============================\nFAILED tests/_aegis_variant_gate.py::test_aegis_variant - Failed: DID NOT RAI...\n1 failed in 0.11s\n",
+  "repeat": 1
+ },
+ {
+  "cve_id": "CVE-2025-57804",
+  "variant_id": "cr_value",
+  "operator_id": "F5_name_or_value",
+  "hypothesis": "rejected_not_positive",
+  "note": "Degerde CR eski kumede de vardi. Her iki surum reddeder.",
+  "vulnerable_rc": 0,
+  "fixed_rc": 0,
+  "vulnerable_s": 0.292,
+  "fixed_s": 0.282,
+  "decision": "rejected_not_positive",
+  "hypothesis_match": true,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "did_not_raise",
+     "exc": "ProtocolError"
+    }
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "fixed_failure": {
+   "category": "none",
+   "token": null,
+   "summary": ""
+  },
+  "leftover_files": [],
+  "vulnerable_tail": ".                                                                        [100%]\n1 passed in 0.11s\n",
+  "fixed_tail": ".                                                                        [100%]\n1 passed in 0.11s\n",
+  "repeat": 1
+ },
+ {
+  "cve_id": "CVE-2025-57804",
+  "variant_id": "plain_header",
+  "operator_id": "negative_control",
+  "hypothesis": "rejected_not_relevant",
+  "note": "Yasal baslik. ProtocolError beklenmez.",
+  "vulnerable_rc": 1,
+  "fixed_rc": 1,
+  "vulnerable_s": 0.28,
+  "fixed_s": 0.279,
+  "decision": "rejected_not_relevant",
+  "hypothesis_match": true,
+  "positive_failure": {
+   "accept": [
+    {
+     "category": "did_not_raise",
+     "exc": "ProtocolError"
+    }
+   ]
+  },
+  "vulnerable_failure": {
+   "category": "did_not_raise",
+   "token": "ProtocolError",
+   "summary": "Failed: DID NOT RAISE ProtocolError"
+  },
+  "fixed_failure": {
+   "category": "did_not_raise",
+   "token": "ProtocolError",
+   "summary": "Failed: DID NOT RAISE ProtocolError"
+  },
+  "leftover_files": [],
+  "vulnerable_tail": "F                                                                        [100%]\n=================================== FAILURES ===================================\nE   Failed: DID NOT RAISE ProtocolError\n/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-57804/vulnerable/tests/_aegis_variant_gate.py:27: Failed: DID NOT RAISE ProtocolError\n=========================== short test summary info ============================\nFAILED tests/_aegis_variant_gate.py::test_aegis_variant - Failed: DID NOT RAI...\n1 failed in 0.11s\n",
+  "fixed_tail": "F                                                                        [100%]\n=================================== FAILURES ===================================\nE   Failed: DID NOT RAISE ProtocolError\n/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-57804/fixed/tests/_aegis_variant_gate.py:27: Failed: DID NOT RAISE ProtocolError\n=========================== short test summary info ============================\nFAILED tests/_aegis_variant_gate.py::test_aegis_variant - Failed: DID NOT RAI...\n1 failed in 0.11s\n",
+  "repeat": 1
+ }
+]
