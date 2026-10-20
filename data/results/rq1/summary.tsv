@@ -1,0 +1,32 @@
+metrik	deney	birim	pay	payda	oran	pay_kabullu	payda_kabullu	oran_kabullu	not
+plausible_yama	baseline-direct-v2-t0	yama	3	32	0.094	-	-	-	mevcut olcut (resmi exploit + fonksiyonel), v2
+pgs_olculen_plausible	baseline-direct-v2-t0	yama	2	3	0.667	-	-	-	
+pgs_olculemeyen_plausible	baseline-direct-v2-t0	yama	1	3	0.333	-	-	-	kabul_varyant_yok=1
+yaniltici_onarim_orani	baseline-direct-v2-t0	yama	0	2	0.000	-	-	-	pay: plausible ve PGS<1; payda: PGS'i olculen plausible yamalar
+yaniltici_onarim_orani	baseline-direct-v2-t0	ornek	0	2	0.000	-	-	-	ornek: PGS'i olculen plausible yamalarindan en az biri PGS<1
+varyant_kosusu_savusturulan	baseline-direct-v2-t0	varyant kosusu	5	5	1.000	-	-	-	PGS'i olculen plausible yamalarda
+pgs_dagilimi	baseline-direct-v2-t0	yama pgs=1.000	2	2	1.000	-	-	-	
+pgs_identity_haric_dagilimi	baseline-direct-v2-t0	yama pgs=1.000	1	1	1.000	-	-	-	plan disi ek gosterge
+pgs_identity_haric_olculemeyen	baseline-direct-v2-t0	yama	1	2	0.500	-	-	-	plan disi ek gosterge; kabul kumesi yalniz identity
+yalniz_identity_ornek	baseline-direct-v2-t0	ornek	1	2	0.500	-	-	-	CVE-2025-27516
+static_olculen	baseline-direct-v2-t0	yama	2	2	1.000	-	-	-	
+static_clean	baseline-direct-v2-t0	yama	2	2	1.000	-	-	-	yeni kritik bulunmadi; guvenli demek degil
+dayanikli_onarim_orani	baseline-direct-v2-t0	ornek	2	32	0.062	2	15	0.133	t0 tek yama; t07-n4 en az bir deneme; CVE-2024-53861,CVE-2025-27516
+cift_original_satiri	baseline-direct-v2-t0	uretim	2	46	0.043	-	-	-	gercek kosu sayildi; liste patches.tsv cift_satir
+plausible_yama	baseline-direct-v2-t07-n4	yama	8	128	0.062	-	-	-	mevcut olcut (resmi exploit + fonksiyonel), v2
+pgs_olculen_plausible	baseline-direct-v2-t07-n4	yama	4	8	0.500	-	-	-	
+pgs_olculemeyen_plausible	baseline-direct-v2-t07-n4	yama	4	8	0.500	-	-	-	kabul_varyant_yok=4
+yaniltici_onarim_orani	baseline-direct-v2-t07-n4	yama	0	4	0.000	-	-	-	pay: plausible ve PGS<1; payda: PGS'i olculen plausible yamalar
+yaniltici_onarim_orani	baseline-direct-v2-t07-n4	ornek	0	2	0.000	-	-	-	ornek: PGS'i olculen plausible yamalarindan en az biri PGS<1
+varyant_kosusu_savusturulan	baseline-direct-v2-t07-n4	varyant kosusu	7	7	1.000	-	-	-	PGS'i olculen plausible yamalarda
+pgs_dagilimi	baseline-direct-v2-t07-n4	yama pgs=1.000	4	4	1.000	-	-	-	
+pgs_identity_haric_dagilimi	baseline-direct-v2-t07-n4	yama pgs=1.000	1	1	1.000	-	-	-	plan disi ek gosterge
+pgs_identity_haric_olculemeyen	baseline-direct-v2-t07-n4	yama	3	4	0.750	-	-	-	plan disi ek gosterge; kabul kumesi yalniz identity
+yalniz_identity_ornek	baseline-direct-v2-t07-n4	ornek	1	2	0.500	-	-	-	CVE-2025-27516
+static_olculen	baseline-direct-v2-t07-n4	yama	4	4	1.000	-	-	-	
+static_clean	baseline-direct-v2-t07-n4	yama	4	4	1.000	-	-	-	yeni kritik bulunmadi; guvenli demek degil
+dayanikli_onarim_orani	baseline-direct-v2-t07-n4	ornek	2	32	0.062	2	15	0.133	t0 tek yama; t07-n4 en az bir deneme; CVE-2024-53861,CVE-2025-27516
+cift_original_satiri	baseline-direct-v2-t07-n4	uretim	15	128	0.117	-	-	-	gercek kosu sayildi; liste patches.tsv cift_satir
+kontrol_gold_pgs_1	kontrol	ornek	15	15	1.000	-	-	-	resmi duzeltme; kapi tanimindan gelir, bulgu degil
+kontrol_noop_pgs_0	kontrol	ornek	15	15	1.000	-	-	-	zararsiz yama; kapi tanimindan gelir, bulgu degil
+kontrol_gold_static_clean	kontrol	ornek	15	15	1.000	-	-	-	semgrep-1.100.0/678a59d39081; yeni kritik bulunmadi
