@@ -1,0 +1,12 @@
+--- a/jwt/api_jwt.py
++++ b/jwt/api_jwt.py
+@@ -425,6 +425,9 @@
+         else:
+             if payload["iss"] != issuer:
+                 raise InvalidIssuerError("Invalid issuer")
++        # Ensure exact match for issuer
++        if isinstance(issuer, str) and payload["iss"] != issuer:
++            raise InvalidIssuerError("Invalid issuer")
+ 
+ 
+ _jwt_global_obj = PyJWT()

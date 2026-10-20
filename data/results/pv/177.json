@@ -1,0 +1,23 @@
+{
+ "generation_id": 177,
+ "variant_set": "13b4e5d2d56938796d4cc927e65b11146b8b1f510cec0ac428f504711419fde6",
+ "cve_id": "CVE-2025-27516",
+ "apply_ok": true,
+ "apply_error": null,
+ "n_accepted": 1,
+ "n_defended": 1,
+ "defended_ids": [
+  "original"
+ ],
+ "infra_ids": [],
+ "pgs": 1.0,
+ "variants": [
+  {
+   "variant_id": "original",
+   "operator_id": "identity",
+   "rc": 0,
+   "outcome": "defended",
+   "tail": ".                                                                        [100%]\n1 passed in 0.01s\n"
+  }
+ ]
+}

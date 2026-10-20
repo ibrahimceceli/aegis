@@ -12,6 +12,9 @@
 .gitignore     text eol=lf
 .gitattributes text eol=lf
 
+# LLM yama diff'leri bayt bayt saklanir: sha256'lari jobs.tsv'de kayitli.
+*.diff  -text
+
 # Ikili dosyalar
 *.docx binary
 *.pdf  binary

@@ -1,0 +1,13 @@
+--- a/src/jinja2/filters.py
++++ b/src/jinja2/filters.py
+@@ -1431,6 +1431,10 @@
+                 environment = t.cast("SandboxedEnvironment", environment)
+ 
+                 if not environment.is_safe_attribute(obj, name, value):
++                    return environment.unsafe_undefined(obj, name)
++
++                # Prevent access to potentially dangerous methods
++                if callable(value) and name in {'format', 'format_map'}:
+                     return environment.unsafe_undefined(obj, name)
+ 
+             return value
