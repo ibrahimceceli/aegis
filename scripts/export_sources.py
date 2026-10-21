@@ -2,24 +2,44 @@
 
 Hafta 5 iş 1 (kod özellik grafı için kaynak ağacı). İki kipi var:
 
-1) Dışa aktarma: KONTEYNER İÇİNDE çalışır (yalnızca standart kütüphane).
+1) Dışa aktarma: KONTEYNER İÇİNDE çalışır (yalnızca standart kütüphane + git).
    Kapsam: --coverage TSV'sinin `cve_id` sütunu (ölçülebilir 32 örnek,
    data/payloads/payload_coverage.tsv). Her örnek için <root>/<vuln_id>/vulnerable/
-   altındaki bütün .py dosyaları bayt bayt <out>/<vuln_id>/<rel> yoluna kopyalanır.
+   checkout'unun git HEAD ağacındaki bütün .py blob'ları bayt bayt
+   <out>/<vuln_id>/<rel> yoluna yazılır.
 
-   DİKKAT: Yalnız <case>/vulnerable/ ve <case>/meta.json'un varlığına bakılır.
-   <case>/fixed/ dizini ve düzeltme diff'i HİÇ okunmaz, git çağrılmaz. Varyant ve
-   payload_expr okunmaz (kapsam dosyasından yalnız `cve_id` sütunu alınır).
+   Neden çalışma dizini değil, HEAD (2026-10-22): Vul4Py çalışma dizinini
+   değiştirir. vulnerable/backported_support/ içine düzeltilmiş sürümün
+   new_code_files'ını kopyalar ve düzeltme commit'inin testlerini (new_test_files)
+   vulnerable/ içindeki asıl yollarının üzerine yazar; geri alma ancak sonraki
+   koşunun başında yapılır. İlk [K] koşusu (çalışma dizininden) 43 düzeltilmiş
+   dosyayı dışa aktardı ve geçersiz sayıldı. HEAD ağacı bu değişikliklerin hiçbirini
+   içermez: izlenmeyen dizinler (backported_*, .venv) listede yoktur, üzerine
+   yazılmış dosyalar commit'teki hâliyle gelir.
 
-   Atlama kuralları (ölçümden önce yazıldı, 2026-10-21):
-     - Adı SKIP_DIRS içinde olan dizinler (tam ad, büyük/küçük harf duyarlı):
-       sürüm denetimi (.git, .hg, .svn), önbellek (__pycache__, .mypy_cache,
-       .pytest_cache, .tox, .nox, .eggs), sanal ortam ve kurulu paketler
-       (.venv, venv, site-packages, dist-packages), node_modules.
-     - İçinde `pyvenv.cfg` bulunan her dizin (adı ne olursa olsun sanal ortam).
-     - Sembolik bağlar (dosya ya da dizin) izlenmez ve kopyalanmaz; bir bağ
-       vulnerable/ dışına (örn. ../fixed) işaret edebilir.
-     - Yalnız adı `.py` ile biten normal dosyalar alınır.
+   Okuma: `git ls-tree -r -z --full-tree HEAD` ile liste (index değil HEAD; index
+   çalışma dizininden etkilenebilir), `git cat-file blob <oid>` ile içerik (HEAD:<yol>
+   ile aynı nesne; textconv ya da smudge süzgeci uygulanmaz). Her çağrıda
+   `-c safe.directory=*` (volume sahibi farklı olabilir).
+
+   DİKKAT: <case>/fixed/ dizini ve düzeltme diff'i HİÇ okunmaz. Yalnız
+   <case>/vulnerable/ deposu (HEAD ağacı) ve <case>/meta.json'dan zafiyetli sürümün
+   ref'i (`vulnerable_ref` ya da versions.vulnerable.git_ref; export_workspaces.py
+   ile aynı) okunur; HEAD bu ref'in commit'i değilse örnek eksik sayılır. Düzeltme
+   commit'i çözümlenmez. Varyant ve payload_expr okunmaz (kapsam dosyasından yalnız
+   `cve_id` sütunu alınır).
+
+   Atlama kuralları (ilk sürüm 2026-10-21, HEAD ağacına uyarlama 2026-10-22):
+     - Dizin parçalarından biri SKIP_DIRS içinde olan girdiler (tam ad, büyük/küçük
+       harf duyarlı): sürüm denetimi (.git, .hg, .svn), önbellek (__pycache__,
+       .mypy_cache, .pytest_cache, .tox, .nox, .eggs), sanal ortam ve kurulu
+       paketler (.venv, venv, site-packages, dist-packages), node_modules,
+       Vul4Py dizinleri (backported_support, backported_tests; HEAD'de olmamalı,
+       yine de açıkça dışarıda).
+     - HEAD'de `pyvenv.cfg` içeren her dizinin altı (adı ne olursa olsun sanal ortam).
+     - Sembolik bağ (mod 120000) ve alt modül (mod 160000) girdileri yazılmaz.
+     - Yalnız adı `.py` ile biten normal blob'lar (mod 100644/100755) alınır.
+     Atlanan .py girdileri ve bütün alt modüller <out>/skipped.tsv'ye yazılır.
 
    İşaret kuralları (yol ve ad sezgisi; ölçümden önce yazıldı, 2026-10-21).
    Karşılaştırma POSIX göreli yolun küçük harfe çevrilmiş parçaları üzerinde:
@@ -31,18 +51,23 @@ Hafta 5 iş 1 (kod özellik grafı için kaynak ağacı). İki kipi var:
      işte belirlenir.
 
    Çıktılar:
-     <out>/<vuln_id>/<rel>  kopyalanan dosyalar
+     <out>/<vuln_id>/<rel>  dışa aktarılan dosyalar
      <out>/manifest.tsv     vuln_id, path (POSIX), sha256 (ham bayt), n_lines,
                             is_test, is_vendor. (vuln_id, path) sırasına göre
                             dizili, UTF-8, LF satır sonu; aynı girdiyle bayt bayt aynı.
                             n_lines = b"\\n" sayısı (+1, dosya boş değilse ve
                             \\n ile bitmiyorsa).
-     <out>/missing.tsv      vuln_id, reason. Workspace'i olmayan ya da .py dosyası
+     <out>/heads.tsv        vuln_id, head (aktarılan commit).
+     <out>/skipped.tsv      vuln_id, path, reason (skip_dir, venv_dir, symlink,
+                            submodule).
+     <out>/missing.tsv      vuln_id, reason. Workspace'i olmayan, git deposu
+                            olmayan, HEAD'i zafiyetli ref değil ya da .py dosyası
                             bulunmayan örnekler. Koşu durmaz, diğer örnekler aktarılır;
                             missing.tsv her zaman yazılır (boşsa yalnız başlık) ve
                             eksik varsa çıkış kodu 2 olur. Böylece hem dosya olarak
                             kayıt kalır hem de kabuk tarafında sessizce geçilmez.
    <out>/<vuln_id> önceden varsa betik durur (eski dosyalar karışmasın; silmez).
+   Bir git komutu yukarıdaki durumlar dışında hata verirse betik durur.
 
 2) Doğrulama (--verify-export): ANA TARAFTA (Windows) çalışır. Dışa aktarılan
    ağacı iki yönden sınar:
@@ -74,8 +99,7 @@ import argparse
 import csv
 import hashlib
 import json
-import os
-import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -84,8 +108,10 @@ SKIP_DIRS = frozenset({
     "__pycache__", ".mypy_cache", ".pytest_cache", ".tox", ".nox", ".eggs",
     ".venv", "venv", "site-packages", "dist-packages",
     "node_modules",
+    "backported_support", "backported_tests",
 })
 VENV_MARKER = "pyvenv.cfg"
+BLOB_MODES = frozenset({"100644", "100755"})
 TEST_DIRS = frozenset({"test", "tests", "testing"})
 TEST_FILES = frozenset({"conftest.py", "tests.py"})
 VENDOR_DIRS = frozenset({
@@ -96,6 +122,8 @@ VENDOR_DIRS = frozenset({
 
 MANIFEST_COLS = ["vuln_id", "path", "sha256", "n_lines", "is_test", "is_vendor"]
 MISSING_COLS = ["vuln_id", "reason"]
+HEADS_COLS = ["vuln_id", "head"]
+SKIPPED_COLS = ["vuln_id", "path", "reason"]
 
 
 def read_scope(coverage: Path) -> list[str]:
@@ -130,35 +158,62 @@ def count_lines(data: bytes) -> int:
     return n
 
 
-def iter_py_files(root: Path) -> tuple[list[str], int]:
-    """root altındaki .py dosyalarının POSIX göreli yolları (sıralı) ve atlanan
-    dizin sayısı. Atlama kuralları modül docstring'inde."""
-    rels: list[str] = []
-    skipped = 0
-    def _raise(err: OSError) -> None:  # okunamayan dizin sessizce atlanmasın
-        raise err
+class GitError(RuntimeError):
+    pass
 
-    for dirpath, dirnames, filenames in os.walk(root, onerror=_raise,
-                                                followlinks=False):
-        d = Path(dirpath)
-        keep = []
-        for name in dirnames:
-            sub = d / name
-            if (name in SKIP_DIRS or sub.is_symlink()
-                    or (sub / VENV_MARKER).is_file()):
-                skipped += 1
-                continue
-            keep.append(name)
-        dirnames[:] = sorted(keep)
-        for name in filenames:
-            p = d / name
-            if not name.endswith(".py") or p.is_symlink() or not p.is_file():
-                continue
-            rel = p.relative_to(root).as_posix()
-            if any(c in rel for c in "\t\r\n"):
-                raise SystemExit(f"{root}: TSV'ye yazılamayan yol: {rel!r}")
-            rels.append(rel)
-    return sorted(rels), skipped
+
+def git(repo: Path, *args: str) -> bytes:
+    cp = subprocess.run(["git", "-c", "safe.directory=*", "-C", str(repo), *args],
+                        capture_output=True)
+    if cp.returncode != 0:
+        raise GitError(f"git {' '.join(args)} ({repo}): "
+                       + cp.stderr.decode("utf-8", "replace").strip())
+    return cp.stdout
+
+
+def read_vulnerable_ref(meta_path: Path) -> str:
+    # export_workspaces.py ile aynı alan; düzeltme ref'ine bakılmaz
+    meta = json.loads(meta_path.read_text(encoding="utf-8"))
+    return meta.get("vulnerable_ref") or meta["versions"]["vulnerable"]["git_ref"]
+
+
+def list_head_py(repo: Path) -> tuple[list[tuple[str, str]], list[list[str]]]:
+    """HEAD ağacında alınacak .py blob'ları [(rel, oid)] (sıralı) ve atlananlar
+    [[rel, reason]] (sıralı). Kurallar modül docstring'inde."""
+    raw = git(repo, "ls-tree", "-r", "-z", "--full-tree", "HEAD")
+    entries = []
+    for rec in raw.split(b"\0"):
+        if not rec:
+            continue
+        info, _, path = rec.partition(b"\t")
+        mode, _typ, oid = info.decode("ascii").split(" ")
+        entries.append((mode, oid, path.decode("utf-8", "surrogateescape")))
+    venv_dirs = {rel.rsplit("/", 1)[0] for _, _, rel in entries
+                 if "/" in rel and rel.rsplit("/", 1)[1] == VENV_MARKER}
+    keep: list[tuple[str, str]] = []
+    skipped: list[list[str]] = []
+    for mode, oid, rel in entries:
+        if mode == "160000":
+            skipped.append([rel, "submodule"])
+            continue
+        if not rel.endswith(".py"):
+            continue
+        try:
+            rel.encode("utf-8")
+        except UnicodeEncodeError:
+            raise SystemExit(f"{repo}: UTF-8 olmayan yol: {rel!r}") from None
+        if any(c in rel for c in "\t\r\n"):
+            raise SystemExit(f"{repo}: TSV'ye yazılamayan yol: {rel!r}")
+        parts = rel.split("/")
+        if any(p in SKIP_DIRS for p in parts[:-1]):
+            skipped.append([rel, "skip_dir"])
+        elif any("/".join(parts[:i]) in venv_dirs for i in range(1, len(parts))):
+            skipped.append([rel, "venv_dir"])
+        elif mode == "120000":
+            skipped.append([rel, "symlink"])
+        elif mode in BLOB_MODES:
+            keep.append((rel, oid))
+    return sorted(keep), sorted(skipped)
 
 
 def _write_tsv(path: Path, cols: list[str], rows: list[list[str]]) -> None:
@@ -168,45 +223,72 @@ def _write_tsv(path: Path, cols: list[str], rows: list[list[str]]) -> None:
             f.write("\t".join(row) + "\n")
 
 
+def _case_status(case: Path) -> tuple[str | None, str]:
+    """(eksiklik nedeni ya da None, HEAD commit'i)."""
+    vuln = case / "vulnerable"
+    if not case.is_dir():
+        return "no_case_dir", ""
+    if not (case / "meta.json").is_file():
+        return "no_meta_json", ""
+    if not vuln.is_dir() or vuln.is_symlink():
+        return "no_vulnerable_dir", ""
+    try:
+        top = git(vuln, "rev-parse", "--show-toplevel").decode().strip()
+    except GitError:
+        return "not_git_repo", ""
+    if Path(top).resolve() != vuln.resolve():
+        return "not_git_repo", ""  # vulnerable/ kendi deposu değil
+    try:
+        head = git(vuln, "rev-parse", "--verify", "HEAD^{commit}").decode().strip()
+        ref = read_vulnerable_ref(case / "meta.json")
+        want = git(vuln, "rev-parse", "--verify", f"{ref}^{{commit}}").decode().strip()
+    except GitError:
+        return "ref_unresolved", ""
+    if head != want:
+        return "head_not_vulnerable_ref", head
+    return None, head
+
+
 def export(workspace_root: Path, ids: list[str], out: Path) -> tuple[int, int]:
     """Dışa aktarır; (aktarılan örnek, eksik örnek) döndürür."""
     out.mkdir(parents=True, exist_ok=True)
     manifest: list[list[str]] = []
     missing: list[list[str]] = []
+    heads: list[list[str]] = []
+    skipped_all: list[list[str]] = []
     for vid in ids:
         case = workspace_root / vid
         vuln = case / "vulnerable"
-        if not case.is_dir():
-            missing.append([vid, "no_case_dir"])
+        why, head = _case_status(case)
+        if why is not None:
+            missing.append([vid, why])
             continue
-        if not (case / "meta.json").is_file():
-            missing.append([vid, "no_meta_json"])
-            continue
-        if not vuln.is_dir() or vuln.is_symlink():
-            missing.append([vid, "no_vulnerable_dir"])
-            continue
-        rels, skipped = iter_py_files(vuln)
-        if not rels:
+        files, skipped = list_head_py(vuln)
+        skipped_all += [[vid, rel, r] for rel, r in skipped]
+        if not files:
             missing.append([vid, "no_py_files"])
             continue
         dest_case = out / vid
         if dest_case.exists():
             raise SystemExit(f"{dest_case} zaten var; boş bir --out kullanın")
-        for rel in rels:
-            src = vuln / rel
+        for rel, oid in files:
+            data = git(vuln, "cat-file", "blob", oid)
             dest = dest_case / rel
             dest.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(src, dest)
-            data = dest.read_bytes()
-            if data != src.read_bytes():
-                raise SystemExit(f"kopya farklı: {vid}/{rel}")
+            dest.write_bytes(data)
+            if dest.read_bytes() != data:
+                raise SystemExit(f"yazılan dosya farklı: {vid}/{rel}")
             manifest.append([
                 vid, rel, hashlib.sha256(data).hexdigest(), str(count_lines(data)),
                 str(int(is_test(rel))), str(int(is_vendor(rel))),
             ])
-        print(f"{vid}: {len(rels)} dosya, {skipped} dizin atlandı", file=sys.stderr)
+        heads.append([vid, head])
+        print(f"{vid}: {len(files)} dosya, {len(skipped)} girdi atlandı,"
+              f" HEAD {head[:12]}", file=sys.stderr)
     manifest.sort(key=lambda r: (r[0], r[1]))
     _write_tsv(out / "manifest.tsv", MANIFEST_COLS, manifest)
+    _write_tsv(out / "heads.tsv", HEADS_COLS, heads)
+    _write_tsv(out / "skipped.tsv", SKIPPED_COLS, sorted(skipped_all))
     _write_tsv(out / "missing.tsv", MISSING_COLS, missing)
     n_ok = len(ids) - len(missing)
     return n_ok, len(missing)

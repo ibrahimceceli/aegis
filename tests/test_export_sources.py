@@ -1,4 +1,5 @@
-"""Hafta 5 iş 1: export_sources.py (tmp_path'te sahte workspace, gerçek veri yok)."""
+"""Hafta 5 iş 1: export_sources.py (tmp_path'te sahte workspace ve git deposu,
+gerçek veri yok)."""
 from __future__ import annotations
 
 import builtins
@@ -6,6 +7,7 @@ import importlib.util
 import json
 import os
 import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -18,8 +20,22 @@ _spec = importlib.util.spec_from_file_location(
 es = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(es)
 
+pytestmark = pytest.mark.skipif(shutil.which("git") is None, reason="git yok")
+
 # geçersiz UTF-8 bayt (0xff) ve CRLF içeren dosya: errors="replace" örneği
 BAD_UTF8 = b"x = 1\r\ns = '\xff'\r\n"
+CORE_VULN = b"def f():\n    return 1\n"
+CORE_FIXED = b"def f():\n    return 2\n"
+TEST_VULN = b"def test(): pass\n"
+TEST_FIXED = b"def test_exploit(): assert False\n"
+
+
+def _git(repo: Path, *args: str) -> str:
+    cp = subprocess.run(
+        ["git", "-c", "user.name=t", "-c", "user.email=t@example.com",
+         "-c", "commit.gpgsign=false", "-C", str(repo), *args],
+        capture_output=True, check=True)
+    return cp.stdout.decode().strip()
 
 
 def _write(p: Path, data: bytes) -> None:
@@ -27,45 +43,46 @@ def _write(p: Path, data: bytes) -> None:
     p.write_bytes(data)
 
 
-def _make_ws(root: Path) -> Path:
-    ws = root / "workspaces"
-    case = ws / "CVE-A"
-    (case / "meta.json").parent.mkdir(parents=True)
-    (case / "meta.json").write_text("{}", encoding="utf-8")
-    v = case / "vulnerable"
-    _write(v / "pkg" / "__init__.py", b"")
-    _write(v / "pkg" / "core.py", b"def f():\n    return 1\n")
-    _write(v / "pkg" / "bad.py", BAD_UTF8)
-    _write(v / "pkg" / "noeol.py", b"a = 1\nb = 2")
-    _write(v / "setup.py", b"print('s')\n")
-    _write(v / "README.md", b"# not python\n")
-    _write(v / "tests" / "test_core.py", b"def test(): pass\n")
-    _write(v / "tests" / "helpers.py", b"H = 1\n")
-    _write(v / "pkg" / "core_test.py", b"T = 1\n")
-    _write(v / "conftest.py", b"C = 1\n")
-    _write(v / "pkg" / "_vendor" / "six.py", b"V = 1\n")
-    _write(v / "third_party" / "lib" / "x.py", b"V = 2\n")
-    _write(v / "pkg" / "contest.py", b"N = 1\n")       # test değil
-    _write(v / "pkg" / "latest.py", b"N = 2\n")        # test değil
-    # atlanması gerekenler
-    _write(v / ".git" / "hooks" / "h.py", b"G = 1\n")
-    _write(v / "pkg" / "__pycache__" / "core.py", b"P = 1\n")
-    _write(v / ".venv" / "lib" / "m.py", b"E = 1\n")
-    _write(v / "venv" / "m.py", b"E = 2\n")
-    _write(v / "lib" / "site-packages" / "dep" / "m.py", b"E = 3\n")
-    _write(v / "myenv" / "pyvenv.cfg", b"home = /usr\n")
-    _write(v / "myenv" / "lib" / "m.py", b"E = 4\n")
-    # fixed/ asla okunmamalı
-    _write(case / "fixed" / "pkg" / "core.py", b"def f():\n    return 2\n")
-    _write(case / "fixed" / "pkg" / "only_fixed.py", b"F = 1\n")
-    # ikinci örnek: meta.json yok
-    _write(ws / "CVE-B" / "vulnerable" / "m.py", b"B = 1\n")
-    # üçüncü örnek: .py yok
-    (ws / "CVE-C").mkdir()
-    (ws / "CVE-C" / "meta.json").write_text("{}", encoding="utf-8")
-    _write(ws / "CVE-C" / "vulnerable" / "README", b"x\n")
-    return ws
+def _repo(v: Path, files: dict[str, bytes]) -> str:
+    v.mkdir(parents=True, exist_ok=True)
+    _git(v, "init", "-q")
+    _git(v, "config", "core.autocrlf", "false")
+    for rel, data in files.items():
+        _write(v / rel, data)
+    _git(v, "add", "-A")
+    _git(v, "commit", "-q", "-m", "c1")
+    return _git(v, "rev-parse", "HEAD")
 
+
+def _meta(case: Path, ref: str) -> None:
+    (case / "meta.json").write_text(json.dumps({
+        "vulnerable_ref": ref, "fixed_ref": "deadbeef"}), encoding="utf-8")
+
+
+TRACKED = {
+    "pkg/__init__.py": b"",
+    "pkg/core.py": CORE_VULN,
+    "pkg/bad.py": BAD_UTF8,
+    "pkg/noeol.py": b"a = 1\nb = 2",
+    "setup.py": b"print('s')\n",
+    "README.md": b"# not python\n",
+    "tests/test_core.py": TEST_VULN,
+    "tests/helpers.py": b"H = 1\n",
+    "pkg/core_test.py": b"T = 1\n",
+    "conftest.py": b"C = 1\n",
+    "pkg/_vendor/six.py": b"V = 1\n",
+    "third_party/lib/x.py": b"V = 2\n",
+    "pkg/contest.py": b"N = 1\n",        # test değil
+    "pkg/latest.py": b"N = 2\n",         # test değil
+    "pkg/çalış dosya.py": b"#!/usr/bin/env python\n",  # 100755, boşluk, Türkçe
+    # izlenen ama atlanması gerekenler
+    "pkg/__pycache__/core.py": b"P = 1\n",
+    "venv/m.py": b"E = 2\n",
+    "lib/site-packages/dep/m.py": b"E = 3\n",
+    "myenv/pyvenv.cfg": b"home = /usr\n",
+    "myenv/lib/m.py": b"E = 4\n",
+    "backported_tests/t.py": b"B = 1\n",
+}
 
 EXPECTED = {
     "conftest.py": (1, 0),
@@ -77,11 +94,83 @@ EXPECTED = {
     "pkg/core_test.py": (1, 0),
     "pkg/latest.py": (0, 0),
     "pkg/noeol.py": (0, 0),
+    "pkg/çalış dosya.py": (0, 0),
     "setup.py": (0, 0),
     "tests/helpers.py": (1, 0),
     "tests/test_core.py": (1, 0),
     "third_party/lib/x.py": (0, 1),
 }
+
+SKIPPED = [
+    ["CVE-A", "backported_tests/t.py", "skip_dir"],
+    ["CVE-A", "lib/site-packages/dep/m.py", "skip_dir"],
+    ["CVE-A", "link.py", "symlink"],
+    ["CVE-A", "myenv/lib/m.py", "venv_dir"],
+    ["CVE-A", "pkg/__pycache__/core.py", "skip_dir"],
+    ["CVE-A", "sub", "submodule"],
+    ["CVE-A", "venv/m.py", "skip_dir"],
+]
+
+
+_TEMPLATE: list[Path] = []
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _ws_template(tmp_path_factory):
+    # git depolarını bir kez kur; her test kendi kopyasını alır
+    _TEMPLATE[:] = [_build_ws(tmp_path_factory.mktemp("tpl"))]
+    yield
+    _TEMPLATE.clear()
+
+
+def _make_ws(root: Path) -> Path:
+    ws = root / "workspaces"
+    shutil.copytree(_TEMPLATE[0], ws, symlinks=True)
+    return ws
+
+
+def _build_ws(root: Path) -> Path:
+    ws = root / "workspaces"
+    case = ws / "CVE-A"
+    v = case / "vulnerable"
+    first = _repo(v, TRACKED)
+    # sembolik bağ ve alt modül girdileri (dosya sisteminde bağ oluşturmadan)
+    blob = subprocess.run(["git", "-C", str(v), "hash-object", "-w", "--stdin"],
+                          input=b"../fixed/pkg/core.py", capture_output=True,
+                          check=True).stdout.decode().strip()
+    _git(v, "update-index", "--add", "--cacheinfo", f"120000,{blob},link.py")
+    _git(v, "update-index", "--add", "--cacheinfo", f"160000,{first},sub")
+    _git(v, "update-index", "--chmod=+x", "pkg/çalış dosya.py")
+    _git(v, "commit", "-q", "-m", "c2")
+    assert _git(v, "ls-tree", "HEAD", "pkg/çalış dosya.py").startswith("100755")
+    _meta(case, _git(v, "rev-parse", "HEAD"))
+    # Vul4Py'nin çalışma dizinine yaptıkları: hiçbiri dışa aktarılmamalı
+    _write(v / "tests" / "test_core.py", TEST_FIXED)                # test overlay
+    _write(v / "tests" / "test_new_exploit.py", TEST_FIXED)         # yeni test
+    _write(v / "backported_support" / "pkg" / "core.py", CORE_FIXED)
+    _write(v / ".venv" / "lib" / "m.py", b"E = 1\n")
+    _write(v / "pkg" / "core.py", CORE_FIXED)                       # kirli dosya
+    _git(v, "add", "pkg/core.py", "tests/test_new_exploit.py")      # index de kirli
+    # fixed/ asla okunmamalı
+    _write(case / "fixed" / "pkg" / "core.py", CORE_FIXED)
+    _write(case / "fixed" / "pkg" / "only_fixed.py", b"F = 1\n")
+    # CVE-B: meta.json yok
+    _repo(ws / "CVE-B" / "vulnerable", {"m.py": b"B = 1\n"})
+    # CVE-C: .py yok
+    _meta(ws / "CVE-C", _repo(ws / "CVE-C" / "vulnerable", {"README": b"x\n"}))
+    # CVE-D: git deposu değil
+    _write(ws / "CVE-D" / "vulnerable" / "m.py", b"D = 1\n")
+    _meta(ws / "CVE-D", "HEAD")
+    # CVE-E: HEAD zafiyetli ref değil
+    e = ws / "CVE-E" / "vulnerable"
+    e_first = _repo(e, {"m.py": b"E = 1\n"})
+    _write(e / "m.py", b"E = 2\n")
+    _git(e, "commit", "-q", "-am", "c2")
+    _meta(ws / "CVE-E", e_first)
+    # CVE-F: ref çözülemiyor
+    _repo(ws / "CVE-F" / "vulnerable", {"m.py": b"F = 1\n"})
+    _meta(ws / "CVE-F", "0" * 40)
+    return ws
 
 
 def _coverage(root: Path, ids) -> Path:
@@ -101,16 +190,21 @@ def _run(tmp_path: Path, out_name: str = "src", ids=("CVE-A",)) -> tuple[int, Pa
     return rc, out
 
 
-def test_copies_bytes_and_manifest(tmp_path):
+def _tsv_rows(p: Path) -> list[list[str]]:
+    lines = p.read_bytes().decode("utf-8").split("\n")
+    assert lines[-1] == ""
+    return [ln.split("\t") for ln in lines[1:-1]]
+
+
+def test_exports_head_bytes_and_manifest(tmp_path):
     rc, out = _run(tmp_path)
     assert rc == 0
     rows = es.read_manifest(out / "manifest.tsv")
     assert [r["path"] for r in rows] == sorted(EXPECTED)
-    v = tmp_path / "workspaces" / "CVE-A" / "vulnerable"
     for r in rows:
         assert r["vuln_id"] == "CVE-A"
         data = (out / "CVE-A" / r["path"]).read_bytes()
-        assert data == (v / r["path"]).read_bytes()
+        assert data == TRACKED[r["path"]]
         assert r["sha256"] == es.hashlib.sha256(data).hexdigest()
         assert (int(r["is_test"]), int(r["is_vendor"])) == EXPECTED[r["path"]]
     by = {r["path"]: r for r in rows}
@@ -122,56 +216,63 @@ def test_copies_bytes_and_manifest(tmp_path):
     assert (out / "CVE-A" / "pkg" / "bad.py").read_bytes() == BAD_UTF8
 
 
-def test_skipped_dirs_not_exported(tmp_path):
+def test_working_tree_changes_not_exported(tmp_path):
+    """Vul4Py'nin çalışma dizinine koyduğu düzeltme kodu ve testleri sızmaz."""
     _, out = _run(tmp_path)
     got = {p.relative_to(out / "CVE-A").as_posix()
            for p in (out / "CVE-A").rglob("*") if p.is_file()}
     assert got == set(EXPECTED)
-    for bad in (".git", "__pycache__", ".venv", "venv", "site-packages", "myenv"):
-        assert not any(bad in g.split("/") for g in got)
+    assert (out / "CVE-A" / "pkg" / "core.py").read_bytes() == CORE_VULN
+    assert (out / "CVE-A" / "tests" / "test_core.py").read_bytes() == TEST_VULN
+    assert not (out / "CVE-A" / "backported_support").exists()
+    assert not (out / "CVE-A" / "tests" / "test_new_exploit.py").exists()
+    for f in got:
+        assert (out / "CVE-A" / f).read_bytes() not in (CORE_FIXED, TEST_FIXED)
+
+
+def test_skipped_and_heads_recorded(tmp_path):
+    _, out = _run(tmp_path)
+    assert _tsv_rows(out / "skipped.tsv") == SKIPPED
+    head = _git(tmp_path / "workspaces" / "CVE-A" / "vulnerable", "rev-parse", "HEAD")
+    assert _tsv_rows(out / "heads.tsv") == [["CVE-A", head]]
 
 
 def test_fixed_dir_never_touched(tmp_path, monkeypatch):
     _make_ws(tmp_path)
     touched: list[str] = []
 
+    def record(x):
+        if isinstance(x, (str, Path)):
+            touched.append(str(x))
+        elif isinstance(x, (list, tuple)):
+            for y in x:
+                record(y)
+
     def spy(fn):
         def wrapper(*a, **k):
-            touched.extend(str(x) for x in a if isinstance(x, (str, Path)))
+            for x in list(a) + list(k.values()):
+                record(x)
             return fn(*a, **k)
         return wrapper
 
     monkeypatch.setattr(builtins, "open", spy(builtins.open))
+    monkeypatch.setattr(subprocess, "run", spy(subprocess.run))
     monkeypatch.setattr(os, "walk", spy(os.walk))
     monkeypatch.setattr(os, "scandir", spy(os.scandir))
     monkeypatch.setattr(os, "stat", spy(os.stat))
     monkeypatch.setattr(os, "lstat", spy(os.lstat))
-    monkeypatch.setattr(shutil, "copyfile", spy(shutil.copyfile))
     for name in ("read_bytes", "read_text", "is_file", "is_dir", "exists",
-                 "is_symlink", "stat", "lstat", "iterdir", "glob", "rglob"):
+                 "is_symlink", "stat", "lstat", "iterdir", "glob", "rglob",
+                 "resolve"):
         monkeypatch.setattr(Path, name, spy(getattr(Path, name)))
     rc, out = _run(tmp_path)
     assert rc == 0
-    assert touched, "casus hiçbir çağrı yakalamadı"
-    fixed = str(tmp_path / "workspaces" / "CVE-A" / "fixed")
     vuln = str(tmp_path / "workspaces" / "CVE-A" / "vulnerable")
     assert any(t.startswith(vuln) for t in touched)
+    fixed = str(tmp_path / "workspaces" / "CVE-A" / "fixed")
     assert not [t for t in touched if t.startswith(fixed)]
+    assert not [t for t in touched if "deadbeef" in t]  # fixed_ref kullanılmaz
     assert not (out / "CVE-A" / "pkg" / "only_fixed.py").exists()
-    assert (out / "CVE-A" / "pkg" / "core.py").read_bytes() == b"def f():\n    return 1\n"
-
-
-def test_symlinks_not_followed(tmp_path):
-    ws = _make_ws(tmp_path)
-    v = ws / "CVE-A" / "vulnerable"
-    try:
-        os.symlink(ws / "CVE-A" / "fixed", v / "linkdir", target_is_directory=True)
-        os.symlink(ws / "CVE-A" / "fixed" / "pkg" / "core.py", v / "link.py")
-    except (OSError, NotImplementedError):
-        pytest.skip("bu ortamda sembolik bağ oluşturulamıyor")
-    _, out = _run(tmp_path)
-    paths = [r["path"] for r in es.read_manifest(out / "manifest.tsv")]
-    assert paths == sorted(EXPECTED)
 
 
 @pytest.mark.parametrize("rel,t,v", [
@@ -186,26 +287,33 @@ def test_flag_rules(rel, t, v):
     assert (int(es.is_test(rel)), int(es.is_vendor(rel))) == (t, v)
 
 
-def test_two_runs_identical_manifest(tmp_path):
+def test_two_runs_identical_outputs(tmp_path):
     _, o1 = _run(tmp_path, "src1")
     _, o2 = _run(tmp_path, "src2")
+    for name in ("manifest.tsv", "skipped.tsv", "heads.tsv", "missing.tsv"):
+        assert (o1 / name).read_bytes() == (o2 / name).read_bytes()
     m1 = (o1 / "manifest.tsv").read_bytes()
-    assert m1 == (o2 / "manifest.tsv").read_bytes()
     assert b"\r" not in m1
     assert m1.startswith(b"vuln_id\tpath\tsha256\tn_lines\tis_test\tis_vendor\n")
 
 
 def test_missing_workspace_reported(tmp_path, capsys):
-    rc, out = _run(tmp_path, ids=("CVE-A", "CVE-B", "CVE-C", "CVE-Z"))
+    rc, out = _run(tmp_path, ids=("CVE-A", "CVE-B", "CVE-C", "CVE-D", "CVE-E",
+                                  "CVE-F", "CVE-Z"))
     assert rc == 2
-    miss = (out / "missing.tsv").read_bytes().decode("utf-8")
-    assert miss == ("vuln_id\treason\n"
-                    "CVE-B\tno_meta_json\n"
-                    "CVE-C\tno_py_files\n"
-                    "CVE-Z\tno_case_dir\n")
+    assert _tsv_rows(out / "missing.tsv") == [
+        ["CVE-B", "no_meta_json"],
+        ["CVE-C", "no_py_files"],
+        ["CVE-D", "not_git_repo"],
+        ["CVE-E", "head_not_vulnerable_ref"],
+        ["CVE-F", "ref_unresolved"],
+        ["CVE-Z", "no_case_dir"],
+    ]
     rows = es.read_manifest(out / "manifest.tsv")
     assert {r["vuln_id"] for r in rows} == {"CVE-A"}
-    assert "1/4 ornek" in capsys.readouterr().out
+    assert [r[0] for r in _tsv_rows(out / "heads.tsv")] == ["CVE-A"]
+    assert not (out / "CVE-E").exists()
+    assert "1/7 ornek" in capsys.readouterr().out
 
 
 def test_missing_file_empty_when_complete(tmp_path):
@@ -217,6 +325,20 @@ def test_missing_file_empty_when_complete(tmp_path):
 def test_refuses_existing_case_dir(tmp_path):
     _run(tmp_path)
     with pytest.raises(SystemExit):
+        _run(tmp_path)
+
+
+def test_git_failure_raises(tmp_path, monkeypatch):
+    _make_ws(tmp_path)
+    real = es.git
+
+    def broken(repo, *args):
+        if args[:1] == ("cat-file",):
+            raise es.GitError("bozuk nesne")
+        return real(repo, *args)
+
+    monkeypatch.setattr(es, "git", broken)
+    with pytest.raises(es.GitError):
         _run(tmp_path)
 
 
@@ -239,19 +361,20 @@ def _export_jsonl(tmp_path: Path, rows) -> Path:
     return p
 
 
-def _decoded(p: Path) -> str:
-    # export_workspaces.py ile aynı okuma
+def _decoded(data: bytes, tmp_path: Path) -> str:
+    # export_workspaces.py ile aynı okuma (universal newline dahil)
+    p = tmp_path / "_dec.py"
+    p.write_bytes(data)
     return p.read_text(encoding="utf-8", errors="replace")
 
 
 def test_verify_matches_with_errors_replace(tmp_path, capsys):
     _, out = _run(tmp_path)
-    v = tmp_path / "workspaces" / "CVE-A" / "vulnerable"
-    bad_text = _decoded(v / "pkg" / "bad.py")
+    bad_text = _decoded(BAD_UTF8, tmp_path)
     assert "�" in bad_text and "\r" not in bad_text
     jl = _export_jsonl(tmp_path, [
         {"vuln_id": "CVE-A", "python_version": "3.9", "files": [
-            {"path": "pkg/core.py", "content": _decoded(v / "pkg" / "core.py"),
+            {"path": "pkg/core.py", "content": _decoded(CORE_VULN, tmp_path),
              "changed_ranges": [[2, 2]]},
             {"path": "pkg/bad.py", "content": bad_text, "changed_ranges": []},
         ]},
@@ -271,17 +394,16 @@ def test_verify_matches_with_errors_replace(tmp_path, capsys):
 
 def test_verify_catches_mismatches(tmp_path, capsys):
     _, out = _run(tmp_path)
-    v = tmp_path / "workspaces" / "CVE-A" / "vulnerable"
     jl = _export_jsonl(tmp_path, [
         {"vuln_id": "CVE-A", "python_version": "3.9", "files": [
             # fixed sürümün içeriği: eşleşmemeli
-            {"path": "pkg/core.py", "content": "def f():\n    return 2\n",
+            {"path": "pkg/core.py", "content": CORE_FIXED.decode(),
              "changed_ranges": []},
             # ham baytın latin-1 çözümü: errors=replace ile aynı değil
             {"path": "pkg/bad.py", "content": BAD_UTF8.decode("latin-1"),
              "changed_ranges": []},
             {"path": "pkg/gone.py", "content": "", "changed_ranges": []},
-            {"path": "setup.py", "content": _decoded(v / "setup.py"),
+            {"path": "setup.py", "content": "print('s')\n",
              "changed_ranges": []},
         ]},
     ])
@@ -304,9 +426,8 @@ def test_verify_catches_mismatches(tmp_path, capsys):
 
 def test_verify_checks_coverage(tmp_path, capsys):
     _, out = _run(tmp_path)
-    v = tmp_path / "workspaces" / "CVE-A" / "vulnerable"
     jl = _export_jsonl(tmp_path, [{"vuln_id": "CVE-A", "files": [
-        {"path": "setup.py", "content": _decoded(v / "setup.py")}]}])
+        {"path": "setup.py", "content": "print('s')\n"}]}])
     full = _coverage(tmp_path, ("CVE-A",))
     assert es.main(["--verify-export", str(jl), "--out", str(out),
                     "--coverage", str(full)]) == 0
@@ -315,19 +436,6 @@ def test_verify_checks_coverage(tmp_path, capsys):
     assert es.main(["--verify-export", str(jl), "--out", str(out),
                     "--coverage", str(wide)]) == 1
     assert "CVE-Z" in capsys.readouterr().out
-
-
-def test_unreadable_dir_raises(tmp_path, monkeypatch):
-    _make_ws(tmp_path)
-    real_walk = os.walk
-
-    def walk(top, onerror=None, followlinks=False):
-        onerror(PermissionError("okunamadi"))
-        yield from real_walk(top, followlinks=followlinks)
-
-    monkeypatch.setattr(os, "walk", walk)
-    with pytest.raises(PermissionError):
-        _run(tmp_path)
 
 
 def test_verify_reports_missing_export_row(tmp_path):
