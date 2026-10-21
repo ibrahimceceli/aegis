@@ -33,12 +33,16 @@ docs/*.pdf
 !/data/results/
 !/data/payloads/
 !/data/variants/
+!/data/src/
 # data/scan icinde yalnizca kucuk TSV ve kimlik listeleri
 /data/scan/*
 !/data/scan/*.tsv
 !/data/scan/usable32.txt
 !/data/scan/*_ids.txt
 !/data/scan/*_ids_space.txt
+# data/src: kaynak agaclari git disi; yalnizca manifest izlenir
+/data/src/*
+!/data/src/manifest.tsv
 
 # data/vul4py: ic ice upstream deposu (tabudz/vul4py, lisanssiz).
 # Kopyalanmaz; bizim farkimiz patches/vul4py_oracle_v2.patch icinde.
