@@ -234,7 +234,52 @@ def test_skipped_and_heads_recorded(tmp_path):
     _, out = _run(tmp_path)
     assert _tsv_rows(out / "skipped.tsv") == SKIPPED
     head = _git(tmp_path / "workspaces" / "CVE-A" / "vulnerable", "rev-parse", "HEAD")
-    assert _tsv_rows(out / "heads.tsv") == [["CVE-A", head]]
+    assert _tsv_rows(out / "heads.tsv") == [["CVE-A", head, "vulnerable_ref"]]
+
+
+def test_head_exceptions_constant():
+    # tek istisna, tam commit kimlikleriyle (bkz. betik docstring'i)
+    assert es.HEAD_EXCEPTIONS == {
+        "CVE-2024-53861": ("783f324e5d2155462515ced45718fc164dd04db2",
+                           "1570e708798aeec1c2af11fe264f3c84d6f8a93c"),
+    }
+
+
+def _export_f(tmp_path: Path, exceptions) -> tuple[int, int, Path]:
+    ws = _make_ws(tmp_path)
+    out = tmp_path / "src"
+    ok, miss = es.export(ws, ["CVE-F"], out, exceptions)
+    return ok, miss, out
+
+
+def test_head_exception_accepts_recorded_head(tmp_path):
+    # CVE-F: meta ref'i depoda yok (CVE-2024-53861 gibi)
+    head_f = _git(_TEMPLATE[0] / "CVE-F" / "vulnerable", "rev-parse", "HEAD")
+    ok, miss, out = _export_f(tmp_path, {"CVE-F": (head_f, "0" * 40)})
+    assert (ok, miss) == (1, 0)
+    assert _tsv_rows(out / "heads.tsv") == [["CVE-F", head_f, "head_exception"]]
+    assert (out / "CVE-F" / "m.py").read_bytes() == b"F = 1\n"
+
+
+@pytest.mark.parametrize("which", ["head", "ref"])
+def test_head_exception_rejects_mismatch(tmp_path, which):
+    head_f = _git(_TEMPLATE[0] / "CVE-F" / "vulnerable", "rev-parse", "HEAD")
+    exc = ("1" * 40, "0" * 40) if which == "head" else (head_f, "2" * 40)
+    ok, miss, out = _export_f(tmp_path, {"CVE-F": exc})
+    assert (ok, miss) == (0, 1)
+    assert _tsv_rows(out / "missing.tsv") == [["CVE-F", "head_exception_mismatch"]]
+    assert _tsv_rows(out / "heads.tsv") == []
+    assert not (out / "CVE-F").exists()
+
+
+def test_head_exception_only_for_listed_id(tmp_path):
+    head_f = _git(_TEMPLATE[0] / "CVE-F" / "vulnerable", "rev-parse", "HEAD")
+    ws = _make_ws(tmp_path)
+    out = tmp_path / "src"
+    ok, miss = es.export(ws, ["CVE-E", "CVE-F"], out, {"CVE-X": (head_f, "0" * 40)})
+    assert (ok, miss) == (0, 2)
+    assert _tsv_rows(out / "missing.tsv") == [
+        ["CVE-E", "head_not_vulnerable_ref"], ["CVE-F", "ref_unresolved"]]
 
 
 def test_fixed_dir_never_touched(tmp_path, monkeypatch):

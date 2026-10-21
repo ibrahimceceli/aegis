@@ -29,6 +29,23 @@ Hafta 5 iş 1 (kod özellik grafı için kaynak ağacı). İki kipi var:
    commit'i çözümlenmez. Varyant ve payload_expr okunmaz (kapsam dosyasından yalnız
    `cve_id` sütunu alınır).
 
+   HEAD istisnaları (HEAD_EXCEPTIONS, 2026-10-22, İbrahim onayı): ref kontrolü
+   yerine HEAD'in kayıtlı bir commit olması istenir. İstisna yalnız meta.json'daki
+   ref kayıtlı değere eşitse ve HEAD kayıtlı commit'se geçer; biri tutmazsa örnek
+   `head_exception_mismatch` ile eksik sayılır. Tek istisna:
+     - CVE-2024-53861. Doğrulanan: Vul4Py'nin
+       dataset/meta_overrides/CVE-2024-53861.json'u meta.json'daki ref'i
+       868cf4a'dan 1570e70'e çevirdi; apply_overrides.py yalnız meta.json'u
+       değiştirir, vulnerable/ checkout'una dokunmaz. Konteynerde (2026-10-22)
+       HEAD 783f324 (tag 2.10.0), 1570e70 depoda çözülemiyor, depo sığ değil.
+       Hafta 1'de extract_exploit_candidates.py vulnerable/ HEAD'ini okudu ve
+       exploit_candidates.json'a vulnerable_head=783f324e5d21 ≠
+       vulnerable_ref=1570e708798a yazdı (32 örnekten tek). Varsayım (bu betikle
+       kanıtlanmaz): istem (export.jsonl) ve oracle bu örnekte de 783f324
+       ağacıyla koştu; --verify-export bu örneğin değişen dosyalarında istem
+       içeriğinin bu ağaçla aynı olduğunu sınar. Override'ın niyeti (1570e70)
+       ile gerçek ağacın (2.10.0) farkı bir yöntem notudur.
+
    Atlama kuralları (ilk sürüm 2026-10-21, HEAD ağacına uyarlama 2026-10-22):
      - Dizin parçalarından biri SKIP_DIRS içinde olan girdiler (tam ad, büyük/küçük
        harf duyarlı): sürüm denetimi (.git, .hg, .svn), önbellek (__pycache__,
@@ -57,7 +74,8 @@ Hafta 5 iş 1 (kod özellik grafı için kaynak ağacı). İki kipi var:
                             dizili, UTF-8, LF satır sonu; aynı girdiyle bayt bayt aynı.
                             n_lines = b"\\n" sayısı (+1, dosya boş değilse ve
                             \\n ile bitmiyorsa).
-     <out>/heads.tsv        vuln_id, head (aktarılan commit).
+     <out>/heads.tsv        vuln_id, head (aktarılan commit), basis
+                            (vulnerable_ref ya da head_exception).
      <out>/skipped.tsv      vuln_id, path, reason (skip_dir, venv_dir, symlink,
                             submodule).
      <out>/missing.tsv      vuln_id, reason. Workspace'i olmayan, git deposu
@@ -112,6 +130,11 @@ SKIP_DIRS = frozenset({
 })
 VENV_MARKER = "pyvenv.cfg"
 BLOB_MODES = frozenset({"100644", "100755"})
+# vuln_id -> (beklenen HEAD, meta.json'daki beklenen ref); gerekçe docstring'de
+HEAD_EXCEPTIONS = {
+    "CVE-2024-53861": ("783f324e5d2155462515ced45718fc164dd04db2",
+                       "1570e708798aeec1c2af11fe264f3c84d6f8a93c"),
+}
 TEST_DIRS = frozenset({"test", "tests", "testing"})
 TEST_FILES = frozenset({"conftest.py", "tests.py"})
 VENDOR_DIRS = frozenset({
@@ -122,7 +145,7 @@ VENDOR_DIRS = frozenset({
 
 MANIFEST_COLS = ["vuln_id", "path", "sha256", "n_lines", "is_test", "is_vendor"]
 MISSING_COLS = ["vuln_id", "reason"]
-HEADS_COLS = ["vuln_id", "head"]
+HEADS_COLS = ["vuln_id", "head", "basis"]
 SKIPPED_COLS = ["vuln_id", "path", "reason"]
 
 
@@ -223,34 +246,48 @@ def _write_tsv(path: Path, cols: list[str], rows: list[list[str]]) -> None:
             f.write("\t".join(row) + "\n")
 
 
-def _case_status(case: Path) -> tuple[str | None, str]:
-    """(eksiklik nedeni ya da None, HEAD commit'i)."""
+def _case_status(case: Path, exceptions: dict[str, tuple[str, str]]
+                 ) -> tuple[str | None, str, str]:
+    """(eksiklik nedeni ya da None, HEAD commit'i, dayanak)."""
     vuln = case / "vulnerable"
     if not case.is_dir():
-        return "no_case_dir", ""
+        return "no_case_dir", "", ""
     if not (case / "meta.json").is_file():
-        return "no_meta_json", ""
+        return "no_meta_json", "", ""
     if not vuln.is_dir() or vuln.is_symlink():
-        return "no_vulnerable_dir", ""
+        return "no_vulnerable_dir", "", ""
     try:
         top = git(vuln, "rev-parse", "--show-toplevel").decode().strip()
     except GitError:
-        return "not_git_repo", ""
+        return "not_git_repo", "", ""
     if Path(top).resolve() != vuln.resolve():
-        return "not_git_repo", ""  # vulnerable/ kendi deposu değil
+        return "not_git_repo", "", ""  # vulnerable/ kendi deposu değil
     try:
         head = git(vuln, "rev-parse", "--verify", "HEAD^{commit}").decode().strip()
-        ref = read_vulnerable_ref(case / "meta.json")
+    except GitError:
+        return "ref_unresolved", "", ""
+    ref = read_vulnerable_ref(case / "meta.json")
+    exc = exceptions.get(case.name)
+    if exc is not None:
+        # İstisna yalnız kayıtlı meta ref'i ve kayıtlı HEAD birlikte görülürse geçer
+        want_head, want_ref = exc
+        if ref != want_ref or head != want_head:
+            return "head_exception_mismatch", head, ""
+        return None, head, "head_exception"
+    try:
         want = git(vuln, "rev-parse", "--verify", f"{ref}^{{commit}}").decode().strip()
     except GitError:
-        return "ref_unresolved", ""
+        return "ref_unresolved", "", ""
     if head != want:
-        return "head_not_vulnerable_ref", head
-    return None, head
+        return "head_not_vulnerable_ref", head, ""
+    return None, head, "vulnerable_ref"
 
 
-def export(workspace_root: Path, ids: list[str], out: Path) -> tuple[int, int]:
+def export(workspace_root: Path, ids: list[str], out: Path,
+           exceptions: dict[str, tuple[str, str]] | None = None) -> tuple[int, int]:
     """Dışa aktarır; (aktarılan örnek, eksik örnek) döndürür."""
+    if exceptions is None:
+        exceptions = HEAD_EXCEPTIONS
     out.mkdir(parents=True, exist_ok=True)
     manifest: list[list[str]] = []
     missing: list[list[str]] = []
@@ -259,7 +296,7 @@ def export(workspace_root: Path, ids: list[str], out: Path) -> tuple[int, int]:
     for vid in ids:
         case = workspace_root / vid
         vuln = case / "vulnerable"
-        why, head = _case_status(case)
+        why, head, basis = _case_status(case, exceptions)
         if why is not None:
             missing.append([vid, why])
             continue
@@ -282,9 +319,9 @@ def export(workspace_root: Path, ids: list[str], out: Path) -> tuple[int, int]:
                 vid, rel, hashlib.sha256(data).hexdigest(), str(count_lines(data)),
                 str(int(is_test(rel))), str(int(is_vendor(rel))),
             ])
-        heads.append([vid, head])
+        heads.append([vid, head, basis])
         print(f"{vid}: {len(files)} dosya, {len(skipped)} girdi atlandı,"
-              f" HEAD {head[:12]}", file=sys.stderr)
+              f" HEAD {head[:12]} ({basis})", file=sys.stderr)
     manifest.sort(key=lambda r: (r[0], r[1]))
     _write_tsv(out / "manifest.tsv", MANIFEST_COLS, manifest)
     _write_tsv(out / "heads.tsv", HEADS_COLS, heads)
