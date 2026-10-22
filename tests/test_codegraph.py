@@ -363,6 +363,45 @@ def test_module_names():
     }
 
 
+def test_module_names_namespace_inside_package():
+    # paket içindeki __init__.py'siz ara dizinler adın parçasıdır (Hafta 6 iş 1)
+    paths = [
+        "src/fastmcp/__init__.py", "src/fastmcp/server.py",
+        "src/fastmcp/contrib/mcp_mixin/x.py", "src/fastmcp/contrib/mcp_mixin/__init__.py",
+        "src/fastmcp/contrib/bulk/y.py",
+        "a/__init__.py", "a/b/c/__init__.py", "a/b/c/d.py",
+        "ns/q/r.py", "tools/gen.py",
+    ]
+    assert G.module_names(paths) == {
+        "src/fastmcp/__init__.py": "fastmcp",
+        "src/fastmcp/server.py": "fastmcp.server",
+        "src/fastmcp/contrib/mcp_mixin/x.py": "fastmcp.contrib.mcp_mixin.x",
+        "src/fastmcp/contrib/mcp_mixin/__init__.py": "fastmcp.contrib.mcp_mixin",
+        "src/fastmcp/contrib/bulk/y.py": "fastmcp.contrib.bulk.y",
+        "a/__init__.py": "a",
+        "a/b/c/__init__.py": "a.b.c",  # eski kural: "c"
+        "a/b/c/d.py": "a.b.c.d",  # eski kural: "c.d"
+        "ns/q/r.py": "r",  # __init__.py'li ata yok: yalnız yaprak
+        "tools/gen.py": "gen",
+    }
+
+
+def test_module_names_namespace_collision_kept():
+    # __init__.py'li atası olmayan aynı yapraklar yine çakışır
+    g = _graph({"a/x.py": "", "b/x.py": "", "pkg/__init__.py": "", "pkg/ns/x.py": ""})
+    assert g.modules["pkg/ns/x.py"] == "pkg.ns.x"
+    assert g.module_collisions == {"x": ["a/x.py", "b/x.py"]}
+
+
+def test_relative_import_in_namespace_subpackage():
+    g = _graph({
+        "pkg/__init__.py": "",
+        "pkg/util.py": "def h():\n    pass\n",
+        "pkg/ns/m.py": "from ..util import h\ndef run():\n    h()\n",
+    })
+    assert ("pkg/ns/m.py", "pkg/util.py", "import_from") in _imps(g)
+
+
 def test_src_layout_import_and_calls():
     g = _graph({
         "src/pkg/__init__.py": "",

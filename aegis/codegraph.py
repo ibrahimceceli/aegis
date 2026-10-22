@@ -76,18 +76,24 @@ gömme yok (Hafta 7).
 Kurallar ad tabanlıdır, tip çıkarımı yapılmaz; analiz bilerek yaklaşık ve
 eksiktir. Çözülemeyen her şey nedeniyle sayılır.
 
-MODÜL ADI (module_names). Dosyanın modül adı, dosyanın üstündeki dizinlerden
-içinde __init__.py bulunmayan ilk dizinin altından başlayan noktalı yoldur;
-"x/__init__.py" paketin kendisidir. Örnekler: "src/pkg/m.py" (src'de
-__init__.py yok, pkg'de var) -> "pkg.m"; "pkg/__init__.py" -> "pkg"; kök düzey
-betik "setup.py" -> "setup"; "docs/conf.py" (docs'ta __init__.py yok) ->
-"conf". Depo kökü sınırdır: kökte __init__.py olsa da ad kökten başlar;
-kökteki "__init__.py"nin adı yoktur (None) ve içe aktarılamaz. __init__.py
-varlığı build_graph'a verilen yollara bakılarak belirlenir (ayrıştırılamayan
-__init__.py da sayılır; test dosyaları verilmediği için yoktur). Namespace
-paketi (__init__.py'siz dizin) ad köküdür: "ns/pkg/m.py" -> "pkg.m"; bu
-yüzden "import ns.pkg.m" çözülmez ve "ns" depodaki hiçbir modül adının en üst
-bileşeni değilse external sayılır. Aynı ad birden çok dosyaya çıkarsa
+MODÜL ADI (module_names). Dosyanın modül adı, dosyanın atası olan dizinlerden
+içinde __init__.py bulunan EN ÜSTTEKİNDEN başlayan noktalı yoldur; aradaki
+__init__.py'siz dizinler (paket içindeki namespace alt paketi) adın parçasıdır.
+Böyle bir ata yoksa ad yalnız yapraktır. "x/__init__.py" paketin kendisidir.
+Örnekler: "src/pkg/m.py" (src'de __init__.py yok, pkg'de var) -> "pkg.m";
+"pkg/__init__.py" -> "pkg"; kök düzey betik "setup.py" -> "setup";
+"docs/conf.py" (docs'ta __init__.py yok) -> "conf"; "src/pkg/__init__.py"
+varken "src/pkg/contrib/mix/x.py" (contrib ve mix'te __init__.py yok) ->
+"pkg.contrib.mix.x". Depo kökü sınırdır: kökte __init__.py olsa da ad kökten
+başlar; kökteki "__init__.py"nin adı yoktur (None) ve içe aktarılamaz.
+__init__.py varlığı build_graph'a verilen yollara bakılarak belirlenir
+(ayrıştırılamayan __init__.py da sayılır; test dosyaları verilmediği için
+yoktur). __init__.py'li atası olmayan namespace dizini ad köküdür:
+"ns/pkg/m.py" -> "pkg.m"; bu yüzden "import ns.pkg.m" çözülmez ve "ns"
+depodaki hiçbir modül adının en üst bileşeni değilse external sayılır. Kural
+değişikliği (Hafta 6 iş 1, 2026-10-22): önceki kural ad kökünü yapraktan
+yukarı ilk __init__.py'siz dizinde kesiyordu; paket içindeki namespace alt
+paketlerinde adı kısaltıyordu. Aynı ad birden çok dosyaya çıkarsa
 (module_collisions) o ad çözümsüzdür: ona giden içe aktarma ve çağrı
 ambiguous sayılır.
 
@@ -562,10 +568,9 @@ def module_names(paths: Iterable[str]) -> dict[str, str | None]:
         parts = p[:-3].split("/")
         dirs, leaf = parts[:-1], parts[-1]
         comps = [] if leaf == "__init__" else [leaf]
-        i = len(dirs)
-        while i > 0 and has_init(dirs[:i]):
-            comps.insert(0, dirs[i - 1])
-            i -= 1
+        top = next((i for i in range(1, len(dirs) + 1) if has_init(dirs[:i])), None)
+        if top is not None:
+            comps = dirs[top - 1:] + comps
         out[p] = ".".join(comps) or None
     return out
 
