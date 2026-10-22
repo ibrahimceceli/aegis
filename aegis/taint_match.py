@@ -209,6 +209,8 @@ def _innermost(nodes: Sequence[Mapping[str, Any]], line: int) -> Mapping[str, An
 
 
 def _node_name(node_id: str) -> str:
+    if "::" not in node_id:  # modül: adı yok; hedef denetimi aşağıda
+        return ""
     return node_id.split("::", 1)[1].split("#", 1)[0].rsplit(".", 1)[-1]
 
 
@@ -269,18 +271,29 @@ def sample_sites(graph: Mapping[str, Any], files: Iterable[tuple[str, bytes]]
     files: test dışı (yol, bayt) çiftleri. Grafta modül düğümü olmayan dosya
     (ayrıştırılamamış) atlanır. Graf ile kaynak tutmazsa GraphMismatch.
     """
+    missing = [k for k in ("nodes", "unresolved_calls", "ref_edges") if k not in graph]
+    if missing:
+        raise GraphMismatch(f"grafta alan yok: {missing}")
     nodes_by_path: dict[str, list] = {}
     path_of: dict[str, str] = {}
     for nd in graph["nodes"]:
         nodes_by_path.setdefault(nd["path"], []).append(nd)
         path_of[nd["id"]] = nd["path"]
+
+    def node_path(rec: Mapping[str, Any], key: str, where: str) -> str:
+        nid = rec.get(key)
+        if nid not in path_of:
+            raise GraphMismatch(f"{where} kaydının {key}'i düğüm değil: {dict(rec)}")
+        return path_of[nid]
+
     unres_by: dict[str, list] = {}
     for u in graph["unresolved_calls"]:
-        unres_by.setdefault(path_of[u["src"]], []).append(u)
+        unres_by.setdefault(node_path(u, "src", "unresolved_calls"), []).append(u)
     res_by: dict[str, list] = {}
     for e in graph["ref_edges"]:
-        if e["kind"] == "calls":
-            res_by.setdefault(path_of[e["src"]], []).append(e)
+        if e.get("kind") == "calls":
+            node_path(e, "dst", "ref_edges calls")
+            res_by.setdefault(node_path(e, "src", "ref_edges calls"), []).append(e)
 
     files = sorted(files)
     given = {p for p, _ in files}

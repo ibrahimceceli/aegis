@@ -191,7 +191,10 @@ def main(argv: Optional[Sequence[str]] = None,
     srows: list[tuple] = []
     try:
         for vid in summary:
-            sites, counts = TM.sample_sites(graphs[vid], files[vid])
+            try:
+                sites, counts = TM.sample_sites(graphs[vid], files[vid])
+            except TM.GraphMismatch as e:
+                raise TM.GraphMismatch(f"{vid}: {e}") from e
             recs = TM.match_sites(vid, cwe_of[vid], catalog, sites)
             records.extend(recs)
             srows.extend(TM.summary_rows(vid, cwe_of[vid], catalog, counts, recs))

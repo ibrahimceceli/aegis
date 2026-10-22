@@ -325,16 +325,94 @@ def test_stops_on_source_sha_mismatch(tmp_path):
     assert run(w) == 2 and _no_output(w)
 
 
-def test_graph_source_mismatch_raises():
-    files = [("m.py", b"def f():\n    return g(1)\n")]
-    g = G.build_graph(files, len).to_dict()
+MM_FILES = [("m.py", b"def k():\n    return 1\n\n\ndef f():\n    return g(1) + k()\n")]
+
+
+def _mm_graph():
+    g = G.build_graph(MM_FILES, len).to_dict()
+    assert len(g["unresolved_calls"]) == 1
+    assert [e["dst"] for e in g["ref_edges"] if e["kind"] == "calls"] == ["m.py::k"]
+    return g
+
+
+def _calls_edge(g):
+    return next(e for e in g["ref_edges"] if e["kind"] == "calls")
+
+
+def test_mismatch_baseline_ok():
+    sites, counts = TM.sample_sites(_mm_graph(), MM_FILES)
+    assert counts["call"] == 2 and counts["call_resolved"] == 1
+
+
+def test_mismatch_call_count():
+    g = _mm_graph()
     g["unresolved_calls"] = []
-    with pytest.raises(TM.GraphMismatch):
-        TM.sample_sites(g, files)
-    g = G.build_graph(files, len).to_dict()
+    with pytest.raises(TM.GraphMismatch, match="2 çağrı, graf 0 çözümsüz"):
+        TM.sample_sites(g, MM_FILES)
+
+
+def test_mismatch_callee_not_in_source():
+    g = _mm_graph()
     g["unresolved_calls"][0]["callee"] = "h"
-    with pytest.raises(TM.GraphMismatch):
-        TM.sample_sites(g, files)
+    with pytest.raises(TM.GraphMismatch, match="'h' kaynakta yok"):
+        TM.sample_sites(g, MM_FILES)
+
+
+def test_mismatch_module_target_call():
+    g = _mm_graph()
+    _calls_edge(g)["dst"] = "m.py"
+    with pytest.raises(TM.GraphMismatch, match="çağrı hedefi modül"):
+        TM.sample_sites(g, MM_FILES)
+
+
+def test_mismatch_graph_file_not_given():
+    with pytest.raises(TM.GraphMismatch, match="verilmeyen dosya"):
+        TM.sample_sites(_mm_graph(), [])
+
+
+def test_mismatch_graph_file_does_not_parse():
+    with pytest.raises(TM.GraphMismatch, match="ayrışmıyor"):
+        TM.sample_sites(_mm_graph(), [("m.py", b"def broken(:\n")])
+
+
+def test_mismatch_line_outside_node_span():
+    g = _mm_graph()
+    for n in g["nodes"]:
+        if n["id"] == "m.py::f":
+            n["end"] = n["start"]  # satır 6'daki çağrılar f'in aralığı dışında kalır
+    with pytest.raises(TM.GraphMismatch, match="düğüm aralığı dışında"):
+        TM.sample_sites(g, MM_FILES)
+
+
+@pytest.mark.parametrize("where,key", [("unres", "src"), ("edge", "src"), ("edge", "dst")])
+def test_mismatch_unknown_node_id(where, key):
+    g = _mm_graph()
+    rec = g["unresolved_calls"][0] if where == "unres" else _calls_edge(g)
+    rec[key] = "m.py::yok"
+    with pytest.raises(TM.GraphMismatch, match=f"{key}'i düğüm değil"):
+        TM.sample_sites(g, MM_FILES)
+
+
+def test_mismatch_missing_graph_field():
+    g = _mm_graph()
+    del g["ref_edges"]
+    with pytest.raises(TM.GraphMismatch, match="alan yok"):
+        TM.sample_sites(g, MM_FILES)
+
+
+def test_script_reports_sample_on_mismatch(tmp_path, capsys):
+    w = write_world(tmp_path)
+    gp = w["graphs"] / "CVE-A.json"
+    d = json.loads(gp.read_bytes())
+    d["unresolved_calls"][0]["src"] = "pkg/app.py::yok"
+    blob = json.dumps(d, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode() + b"\n"
+    gp.write_bytes(blob)
+    s = (w["graphs"] / "summary.tsv").read_text(encoding="utf-8")
+    old = next(r["json_sha256"] for r in read_tsv(w["graphs"] / "summary.tsv") if r["vuln_id"] == "CVE-A")
+    (w["graphs"] / "summary.tsv").write_text(
+        s.replace(old, hashlib.sha256(blob).hexdigest()), encoding="utf-8", newline="\n")
+    assert run(w) == 2 and _no_output(w)
+    assert "CVE-A: unresolved_calls kaydının src'i düğüm değil" in capsys.readouterr().err
 
 
 def test_innermost_node_for_access_and_decorator():
