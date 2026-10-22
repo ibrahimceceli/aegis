@@ -3,3 +3,8 @@ openai>=1.40
 python-dotenv>=1.0
 tokenizers>=0.20   # Qwen tokenizer ile gerçek token sayımı (istem bütçesi)
 pytest>=8.0
+# Hafta 7 iş 2: düğüm embedding'leri (yerel CPU, microsoft/unixcoder-base); torch CPU indeksinden:
+#   pip install --index-url https://download.pytorch.org/whl/cpu torch==2.14.1
+torch==2.14.1
+transformers==5.20.2
+numpy==2.5.4
