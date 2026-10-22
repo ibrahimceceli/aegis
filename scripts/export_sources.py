@@ -62,6 +62,15 @@ Hafta 5 iş 1 (kod özellik grafı için kaynak ağacı). İki kipi var:
    Karşılaştırma POSIX göreli yolun küçük harfe çevrilmiş parçaları üzerinde:
      - is_test = 1: dizin parçalarından biri TEST_DIRS içinde (test, tests,
        testing) ya da dosya adı `test_*.py`, `*_test.py`, `conftest.py`, `tests.py`.
+       Genişletme (Hafta 6 iş 1, 2026-10-22, İbrahim onayı): `tests_` ile başlayan
+       dizin parçası (ör. tests_website/) ve `tests-` ile başlayan dosya adı
+       (ör. tests-cookbook.py) da test sayılır. `examples/basic/test.py` gibi
+       yalnız `test.py` adı test sayılmaz.
+       Genel kuraldan sonra IS_TEST_OVERRIDES uygulanır: depo yolu (örnek kimliği
+       yok, tam eşleşme, büyük/küçük harf duyarlı) -> (değer, gerekçe). Kütüphane
+       kodu olup adı test gibi görünen dosyalar 0, genel kuralın kaçırdığı test
+       koşucuları 1 yapılır. Her tablo yolunun manifestte en az bir satırı olmalı
+       (--relabel bunu sınar).
      - is_vendor = 1: dizin parçalarından biri VENDOR_DIRS içinde (vendor,
        _vendor, vendored, third_party, third-party, thirdparty, extern, externals).
      İşaretli dosyalar yine dışa aktarılır; grafa alınıp alınmayacakları sonraki
@@ -87,6 +96,14 @@ Hafta 5 iş 1 (kod özellik grafı için kaynak ağacı). İki kipi var:
    <out>/<vuln_id> önceden varsa betik durur (eski dosyalar karışmasın; silmez).
    Bir git komutu yukarıdaki durumlar dışında hata verirse betik durur.
 
+3) Yeniden etiketleme (--relabel, Hafta 6 iş 1): ANA TARAFTA çalışır, konteyner
+   ve kaynak ağacı gerekmez. <out>/manifest.tsv okunur, yalnız is_test sütunu
+   is_test(path) ile yeniden hesaplanır; başka sütun, satır ve sıra değişmez,
+   dosya aynı biçimde (UTF-8, LF) yerine yazılır. Değişen satırlar stdout'a TSV
+   olarak (vuln_id, path, old, new) basılır. Sütunlar MANIFEST_COLS değilse,
+   is_test değeri 0/1 değilse ya da IS_TEST_OVERRIDES'taki bir yolun manifestte
+   hiç satırı yoksa betik durur ve dosyaya yazmaz.
+
 2) Doğrulama (--verify-export): ANA TARAFTA (Windows) çalışır. Dışa aktarılan
    ağacı iki yönden sınar:
      a) data/export/export.jsonl'deki (export_workspaces.py çıktısı) her değişen
@@ -110,6 +127,7 @@ Kullanım:
   .venv/Scripts/python.exe scripts/export_sources.py --verify-export \\
       data/export/export.jsonl --out data/src \\
       --coverage data/payloads/payload_coverage.tsv
+  .venv/Scripts/python.exe scripts/export_sources.py --relabel --out data/src
 """
 from __future__ import annotations
 
@@ -137,6 +155,15 @@ HEAD_EXCEPTIONS = {
 }
 TEST_DIRS = frozenset({"test", "tests", "testing"})
 TEST_FILES = frozenset({"conftest.py", "tests.py"})
+TEST_DIR_PREFIX = "tests_"
+TEST_FILE_PREFIX = "tests-"
+# depo yolu -> (is_test, gerekçe); genel kuraldan sonra uygulanır (2026-10-22, İbrahim onayı)
+IS_TEST_OVERRIDES: dict[str, tuple[bool, str]] = {
+    "src/jinja2/tests.py": (False, "Jinja'nın yerleşik test fonksiyonları; kütüphane"),
+    "aiohttp/test_utils.py": (False, "aiohttp'nin test yardımcıları; kütüphane API'si"),
+    "src/fastmcp/utilities/tests.py": (False, "fastmcp yardımcı modülü; kütüphane"),
+    "docs/doctests.py": (True, "doctest koşucusu"),
+}
 VENDOR_DIRS = frozenset({
     "vendor", "_vendor", "vendored",
     "third_party", "third-party", "thirdparty",
@@ -162,11 +189,13 @@ def read_scope(coverage: Path) -> list[str]:
 
 
 def is_test(rel: str) -> bool:
+    if rel in IS_TEST_OVERRIDES:
+        return IS_TEST_OVERRIDES[rel][0]
     parts = rel.lower().split("/")
     name = parts[-1]
-    if any(p in TEST_DIRS for p in parts[:-1]):
+    if any(p in TEST_DIRS or p.startswith(TEST_DIR_PREFIX) for p in parts[:-1]):
         return True
-    return (name in TEST_FILES or name.startswith("test_")
+    return (name in TEST_FILES or name.startswith(("test_", TEST_FILE_PREFIX))
             or name.endswith("_test.py"))
 
 
@@ -336,6 +365,36 @@ def read_manifest(path: Path) -> list[dict[str, str]]:
         return list(csv.DictReader(f, delimiter="\t"))
 
 
+def relabel(manifest_path: Path) -> list[list[str]]:
+    """manifest.tsv'de yalnız is_test'i yeniden hesaplar ve dosyayı yerine yazar
+    (bkz. modül docstring'i, kip 3). Değişen satırlar [[vuln_id, path, eski, yeni]]."""
+    with open(manifest_path, encoding="utf-8", newline="") as f:
+        lines = f.read().split("\n")
+    if lines[-1] != "":
+        raise SystemExit(f"{manifest_path}: son satır LF ile bitmiyor")
+    header, body = lines[0], lines[1:-1]
+    if header.split("\t") != MANIFEST_COLS:
+        raise SystemExit(f"{manifest_path}: sütunlar {MANIFEST_COLS} değil: {header!r}")
+    col = MANIFEST_COLS.index("is_test")
+    rows = [line.split("\t") for line in body]
+    for row in rows:
+        if len(row) != len(MANIFEST_COLS) or row[col] not in ("0", "1"):
+            raise SystemExit(f"{manifest_path}: geçersiz satır: {row!r}")
+    paths = {row[1] for row in rows}
+    absent = sorted(p for p in IS_TEST_OVERRIDES if p not in paths)
+    if absent:
+        raise SystemExit(f"{manifest_path}: IS_TEST_OVERRIDES yolu manifestte yok: "
+                         + ", ".join(absent))
+    changes: list[list[str]] = []
+    for row in rows:
+        new = str(int(is_test(row[1])))
+        if new != row[col]:
+            changes.append([row[0], row[1], row[col], new])
+            row[col] = new
+    _write_tsv(manifest_path, MANIFEST_COLS, rows)
+    return changes
+
+
 def verify(export_jsonl: Path, src: Path, coverage: Path | None = None) -> dict:
     """Ana taraf doğrulaması (bkz. modül docstring'i, kip 2). coverage verilirse
     kapsamdaki her kimliğin manifestte olduğu da sınanır."""
@@ -425,7 +484,20 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--out", type=Path, default=Path("data/src"))
     ap.add_argument("--verify-export", type=Path, default=None,
                     help="ana taraf: export.jsonl ile --out ağacını karşılaştır")
+    ap.add_argument("--relabel", action="store_true",
+                    help="ana taraf: --out/manifest.tsv'de yalnız is_test'i yeniden hesapla")
     args = ap.parse_args(argv)
+
+    if args.relabel:
+        if args.verify_export is not None:
+            ap.error("--relabel ile --verify-export birlikte kullanılmaz")
+        changes = relabel(args.out / "manifest.tsv")
+        print("\t".join(["vuln_id", "path", "old", "new"]))
+        for row in changes:
+            print("\t".join(row))
+        print(f"{len(changes)} satir degisti -> {args.out / 'manifest.tsv'}",
+              file=sys.stderr)
+        return 0
 
     if args.verify_export is not None:
         res = verify(args.verify_export, args.out, args.coverage)

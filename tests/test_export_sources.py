@@ -489,3 +489,152 @@ def test_verify_reports_missing_export_row(tmp_path):
     res = es.verify(jl, out)
     assert res["no_export_row"] == ["CVE-A"]
     assert es.main(["--verify-export", str(jl), "--out", str(out)]) == 1
+
+
+# ---- Hafta 6 iş 1: genişletilmiş is_test kuralı, IS_TEST_OVERRIDES, --relabel ----
+
+@pytest.mark.parametrize("rel,t", [
+    # genişletilmiş genel kural
+    ("jwcrypto/tests-cookbook.py", 1), ("tests_website/server.py", 1),
+    ("tests_website/data_to_json.py", 1), ("tests_website/open_test_page.py", 1),
+    ("pkg/Tests_x/a.py", 1), ("pkg/tests-x.py", 1),
+    ("examples/basic/test.py", 0),  # yalnız test.py adı test değil
+    ("pkg/mytests-x.py", 0), ("pkg/x_tests_y/a.py", 0), ("tests_x.py", 0),
+    ("pkg/tests_website.py", 0),  # tests_ yalnız dizin parçasında
+])
+def test_is_test_extended_rule(rel, t):
+    assert int(es.is_test(rel)) == t
+
+
+@pytest.mark.parametrize("rel", [
+    "tests/test_exploit.py", "tests/unit/test_x.py", "tests/helpers.py",
+    "test/test_x.py", "test/regress/a.py", "jwcrypto/tests.py",
+    "src/pkg/tests/test_cve.py", "tests/conftest.py",
+])
+def test_exploit_test_paths_stay_test(rel):
+    # exploit testleri graf dışında kalmalı
+    assert es.is_test(rel) is True
+
+
+def test_is_test_overrides_table(monkeypatch):
+    table = dict(es.IS_TEST_OVERRIDES)
+    assert {p: v for p, (v, _) in table.items()} == {
+        "src/jinja2/tests.py": False,
+        "aiohttp/test_utils.py": False,
+        "src/fastmcp/utilities/tests.py": False,
+        "docs/doctests.py": True,
+    }
+    for path, (val, why) in table.items():
+        assert isinstance(val, bool) and why.strip() and "\n" not in why
+        assert es.is_test(path) is val
+    # tablo gereklidir: genel kural tek başına her satırda ters değeri verir
+    monkeypatch.setattr(es, "IS_TEST_OVERRIDES", {})
+    for path, (val, _) in table.items():
+        assert es.is_test(path) is (not val)
+
+
+def test_overrides_exact_path_only():
+    # tablo depo yolu düzeyinde tam eşleşir; başka konumdaki aynı ad genel kurala gider
+    assert es.is_test("other/jinja2/tests.py") is True
+    assert es.is_test("src/Jinja2/tests.py") is True
+    assert es.is_test("pkg/docs/doctests.py") is False
+
+
+# manifest: (vuln_id, path, eski is_test); sha256/n_lines/is_vendor sabit
+RELABEL_ROWS = [
+    ("CVE-2018-7753", "bleach/__init__.py", "0"),
+    ("CVE-2018-7753", "tests_website/data_to_json.py", "0"),
+    ("CVE-2018-7753", "tests_website/open_test_page.py", "0"),
+    ("CVE-2018-7753", "tests_website/server.py", "0"),
+    ("CVE-2022-3102", "jwcrypto/tests-cookbook.py", "0"),
+    ("CVE-2022-3102", "jwcrypto/tests.py", "1"),
+    ("CVE-2024-42353", "docs/doctests.py", "0"),
+    ("CVE-2024-52303", "aiohttp/test_utils.py", "1"),
+    ("CVE-2024-56201", "src/jinja2/tests.py", "1"),
+    ("CVE-2024-56201", "tests/test_security.py", "1"),
+    ("CVE-2025-62800", "examples/basic/test.py", "0"),
+    ("CVE-2025-62800", "src/fastmcp/utilities/tests.py", "1"),
+    ("CVE-2025-62800", "src/fastmcp/server.py", "0"),
+]
+
+
+def _manifest_text(rows) -> str:
+    lines = ["\t".join(es.MANIFEST_COLS)]
+    for i, (vid, path, t) in enumerate(rows):
+        lines.append("\t".join([vid, path, f"{i:064x}", str(10 + i), t, str(i % 2)]))
+    return "\n".join(lines) + "\n"
+
+
+def _write_manifest(out: Path, rows) -> Path:
+    out.mkdir(parents=True, exist_ok=True)
+    m = out / "manifest.tsv"
+    m.write_bytes(_manifest_text(rows).encode("utf-8"))
+    return m
+
+
+def test_relabel_changes_only_is_test(tmp_path, capsys):
+    out = tmp_path / "src"
+    m = _write_manifest(out, RELABEL_ROWS)
+    before = m.read_bytes().decode("utf-8").split("\n")
+    assert es.main(["--relabel", "--out", str(out)]) == 0
+    after = m.read_bytes().decode("utf-8").split("\n")
+    assert b"\r" not in m.read_bytes()
+    assert len(before) == len(after) and before[0] == after[0]
+    col = es.MANIFEST_COLS.index("is_test")
+    changed = []
+    for b, a in zip(before[1:-1], after[1:-1]):
+        bs, as_ = b.split("\t"), a.split("\t")
+        # vuln_id, path, sha256, n_lines, is_vendor ve sıra aynı
+        assert bs[:col] + bs[col + 1:] == as_[:col] + as_[col + 1:]
+        if bs[col] != as_[col]:
+            changed.append((bs[0], bs[1], bs[col], as_[col]))
+    expected = [
+        ("CVE-2018-7753", "tests_website/data_to_json.py", "0", "1"),
+        ("CVE-2018-7753", "tests_website/open_test_page.py", "0", "1"),
+        ("CVE-2018-7753", "tests_website/server.py", "0", "1"),
+        ("CVE-2022-3102", "jwcrypto/tests-cookbook.py", "0", "1"),
+        ("CVE-2024-42353", "docs/doctests.py", "0", "1"),
+        ("CVE-2024-52303", "aiohttp/test_utils.py", "1", "0"),
+        ("CVE-2024-56201", "src/jinja2/tests.py", "1", "0"),
+        ("CVE-2025-62800", "src/fastmcp/utilities/tests.py", "1", "0"),
+    ]
+    assert changed == expected
+    stdout = capsys.readouterr().out.splitlines()
+    assert stdout[0] == "vuln_id\tpath\told\tnew"
+    assert [tuple(x.split("\t")) for x in stdout[1:]] == expected
+    # ikinci koşu değişiklik bulmaz, dosya bayt bayt aynı kalır
+    snap = m.read_bytes()
+    assert es.main(["--relabel", "--out", str(out)]) == 0
+    assert m.read_bytes() == snap
+    assert capsys.readouterr().out.splitlines() == ["vuln_id\tpath\told\tnew"]
+
+
+def test_relabel_keeps_row_order(tmp_path):
+    # manifest sırası (vuln_id, path) dizisi olmasa da korunur
+    rows = list(reversed(RELABEL_ROWS))
+    m = _write_manifest(tmp_path, rows)
+    es.relabel(m)
+    got = [tuple(line.split("\t")[:2]) for line in m.read_text(encoding="utf-8").splitlines()[1:]]
+    assert got == [(v, p) for v, p, _ in rows]
+
+
+def test_relabel_missing_override_path_fails(tmp_path):
+    rows = [r for r in RELABEL_ROWS if r[1] != "docs/doctests.py"]
+    m = _write_manifest(tmp_path, rows)
+    snap = m.read_bytes()
+    with pytest.raises(SystemExit, match="docs/doctests.py"):
+        es.relabel(m)
+    assert m.read_bytes() == snap  # hata durumunda dosyaya yazılmaz
+
+
+@pytest.mark.parametrize("text", [
+    "vuln_id\tpath\tsha256\tis_test\tn_lines\tis_vendor\n",  # sütun sırası farklı
+    _manifest_text(RELABEL_ROWS).replace("\t0\t", "\t2\t", 1),  # geçersiz is_test
+    _manifest_text(RELABEL_ROWS).rstrip("\n"),  # son LF yok
+])
+def test_relabel_rejects_bad_manifest(tmp_path, text):
+    m = tmp_path / "manifest.tsv"
+    m.write_bytes(text.encode("utf-8"))
+    with pytest.raises(SystemExit):
+        es.relabel(m)
+    assert m.read_bytes() == text.encode("utf-8")
