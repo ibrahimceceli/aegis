@@ -80,7 +80,7 @@ COVERAGE_SHA256 = "ca2130c6a29f3c88ab43dbc73e632902cf84ba67b1f7e6e960ac0c8b4ce0b
 COVERAGE_REQUIRED = ("vuln_id", "status", "node_id")
 MAX_DIST = 4
 DAMPING = 0.85
-MAX_ITER = 100
+MAX_ITER = 200
 TOL = 1e-12
 
 
