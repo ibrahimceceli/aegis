@@ -1,0 +1,52 @@
+sample_id	label	evidence
+path_hop0-01	makul_degil	files.py:256 checksum_archive_data yalnız 257'deki 'in' denetiminde; 352 open(file_path) başka değer
+path_hop0-02	makul_degil	files.py:363 ORS fileobj.write'a gidiyor; havuz 255 kaynaktan önce, open sabit ad
+path_hop0-03	makul_degil	files.py:363 kaynak 283'ten sonra (döngü 288'de başlıyor); 283 open sabit checksum_archive_filename
+path_hop0-04	makul_degil	files.py:363 kaynak 273'ten sonra ve döngü dışı; 273 open(file_path)
+path_hop0-05	makul_degil	files.py:363 ORS yalnız fileobj.write'a; 375 os.remove(file_path) başka değer
+path_hop0-06	makul_degil	files.py:363 kaynak 273'ten sonra; 273 open(file_path) ORS'den bağımsız
+path_hop0-07	makul_degil	files.py:363 ORS yazılan içerik; 291 os.makedirs(parent_dir) file_path'ten
+path_hop0-08	makul_degil	ia_upload.py:270 hasattr(sys.stdin) denetimi; 237 open(args.file_metadata.name) önce ve bağımsız
+path_hop0-09	makul_degil	files.py:256 okunan veri 283 open'a girmiyor; 283 sabit dosya adı
+path_hop0-10	makul_degil	files.py:363 ORS fileobj'ye yazılıyor; 352 open(file_path) bağımsız
+path_hopN-01	makul_degil	common.py:42 json.loads başlığı jwe.py:423 'zip' koşuluna ulaşıyor; 425 decompress argümanı data (şifre çözümü), başlık değil
+path_hopN-02	makul_degil	utils.py:118 chunk istek gövdesine gidiyor; item.py:1201 os.remove(filename) dosya adı, chunk değil
+path_hopN-03	makul	config.py:118-136 IA_CONFIG_FILE -> config_file dönüş -> write_config_file:95 dirname -> 102 os.mkdir(config_directory)
+path_hopN-04	makul	oauth_proxy.py:1400 txn_id -> 1450 create_consent_html(txn_id) -> 1458 create_secure_html_response(html) -> ui.py:466 HTMLResponse(content=html)
+path_hopN-05	makul_degil	__init__.py:219 CODECOV_TOKEN varsayılanı yalnız 278 upload token'ı; 167 Popen'a giden cmd'lere (572, 626) girmiyor
+path_hopN-06	makul	oauth_proxy.py:1400 txn_id -> create_consent_html -> ui.py:466 HTMLResponse content (hopN-04 ile aynı akış)
+path_hopN-07	makul_degil	api.py:557 input e-posta auth_config'e; config.py:101 makedirs config_file dizini, auth_config'ten değil
+path_hopN-08	makul_degil	__init__.py:243 CODECOV_SLUG yalnız 544 sorgu parametresi; Popen cmd'lerine girmiyor
+path_hopN-09	makul	oauth_proxy.py:1400 request.query_params.get('txn_id') -> 1458 html -> ui.py:466 HTMLResponse(content=html)
+path_hopN-10	makul	ia.py:125 parse_args -> args.func(args) -> ia_metadata.py:301 open(args.spreadsheet); graf yolu setup üzerinden ama değer argümanla ulaşıyor
+sink-01	ilgili	jwe.py:425 zlib.decompress sınırsız açma; CWE-770 (sıkıştırma bombası) tipik işlem
+sink-02	ilgili	examples/basic/test.py:29 print uçbirime çıktı; CWE-150 işlemi (örnek betik, veri sabit)
+sink-03	ilgisiz	grouping.py:263 token.match sqlparse Token.match (anahtar sözcük karşılaştırması), re.match değil
+sink-04	ilgisiz	output.py:59 str.split düz ayırıcıyla; düzenli ifade yok, CWE-1333 işlemi değil
+sink-05	ilgisiz	jwk.py:1091 bytes(...encode()) mevcut veriyi kopyalar; boyut argümanı yok, ayırma büyütmesi yok
+sink-06	ilgili	conf.py:61 boyutsuz read() akışın tamamını okur; CWE-400 işlemi (docs, yerel dosya)
+sink-07	ilgisiz	sql.py:594 sqlparse Token.match anahtar sözcük karşılaştırması
+sink-08	ilgisiz	column_defs_lowlevel.py:31 sqlparse Token.match noktalama karşılaştırması
+sink-09	ilgili	examples/basic/translate.py:10 env.from_string dizeden şablon derler; CWE-1336 işlemi
+sink-10	ilgili	doc/conf.py:47 str.format alıcı dize biçim dizesidir; alıcı denetimdeyse CWE-134
+sink-11	ilgili	ui.py:466 HTMLResponse(content=html) HTML yanıt; CWE-79 işlemi
+sink-12	ilgisiz	sql.py:581 sqlparse Token.match anahtar sözcük karşılaştırması
+sink-13	ilgisiz	decoders.py:51 bytearray() argümansız boş tampon; boyut denetimde olamaz
+sink-14	ilgili	examples/basic/debugger.py:6 print uçbirime çıktı; CWE-150 işlemi (örnek betik)
+sink-15	ilgisiz	column_defs_lowlevel.py:26 sqlparse Token.match noktalama karşılaştırması
+source_specific-01	girdi	django_client/apps.py:77 request.POST 'code' istemciden
+source_specific-02	girdi_degil	httpx_client/oauth2_client.py:39 httpx auth_flow'daki giden isteğin kendi başlıkları
+source_specific-03	girdi	multipart.py:488 parse_qsl ağdan okunan çok parçalı gövdeyi ayrıştırıyor
+source_specific-04	girdi	helpers.py:75 AIOHTTP_NO_EXTENSIONS ortam değişkeni (ölçüte göre girdi; yapılandırma bayrağı)
+source_specific-05	girdi	starlette_client/apps.py:69 OAuth geri çağrı sorgusundaki error_description
+source_specific-06	girdi	django_client/apps.py:67 request.GET 'error' istemciden
+source_specific-07	girdi	revocation.py:33 iptal uç noktasına gönderilen form 'token'
+source_specific-08	girdi	__init__.py:349 BUILDKITE_PROJECT_SLUG ortam değişkeni (CI)
+source_broad-01	girdi	verifier.py:544 b64decode doğrulanan XML belgesindeki PublicKey metni
+source_broad-02	girdi_degil	docs/conf.py:40 projenin kendi sürüm dosyası okunuyor
+source_broad-03	girdi	exc.py:360 WSGI environ istek verisini taşır
+source_broad-04	girdi_degil	setup.py:8 projenin README dosyası
+source_broad-05	girdi	__init__.py:666 CI'da bulunan kapsama rapor dosyaları okunuyor (dosya, depo içeriğinden)
+source_broad-06	girdi	exc.py:362 WSGI environ istek verisini taşır
+source_broad-07	girdi_degil	setup.py:29 projenin README.rst dosyası
+sanitizer_evidence-01	etkisiz	jwa.py:747 len(alg) yalnız otherinfo'ya uzunluk alanı yazar; yoldaki değeri sınırlamıyor

@@ -1,0 +1,7 @@
+stratum	population	requested	taken	short
+path_hop0	48	10	10	no
+path_hopN	33	10	10	no
+sink	145	15	15	no
+source_specific	586	8	8	no
+source_broad	414	7	7	no
+sanitizer_evidence	1	all	1	no
