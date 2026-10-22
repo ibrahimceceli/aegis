@@ -144,3 +144,31 @@ doğruluğuna baktı; akışa duyarsızlıktan gelen ulaşmayan çiftler kapsam 
 - Ayrıştırıcı Python 3.12, projeler 3.11 ile koşuldu. 3.12'nin ayrıştıramadığı 3 dosyanın üçü de
   Python 2; 3.11 ile farklı ayrışan dosya olup olmadığı sınanmadı.
 - Örnekler bağımsız değil (aynı proje birden çok CVE ile); toplam sayılar proje ağırlıklıdır.
+
+## 7. Ek: Hafta 6 iş 1 sonrası graf (2026-10-22)
+
+Bölüm 5'teki 1. ve 2. sınırlama Hafta 6 iş 1'de giderildi (İbrahim onayı, 2026-10-22). Bölüm 1–6
+Hafta 5 grafının (codegraph `3a0472cfda75…`) kaydı olarak değiştirilmedi; o graf git dışı
+`data/graphs_h5/`'te saklı. Elle örneklem yeni grafta yeniden çekilmedi; `calls_b-11` ve
+`calls_d-04` artık graf dışı olan `jwcrypto/tests-cookbook.py`'den geliyordu.
+
+- **`is_test`.** Ad kuralı genişledi (`tests_*` dizin parçası, `tests-*` dosya adı) ve gerekçeli
+  `IS_TEST_OVERRIDES` tablosu eklendi (`scripts/export_sources.py`). Manifestte 12 satır değişti
+  (`data/results/codegraph_audit_v2/relabel.tsv`): 7 dosya 0 → 1 (`jwcrypto/tests-cookbook.py` ×3,
+  `tests_website/*.py` ×3, `docs/doctests.py`), 5 dosya 1 → 0 (`src/jinja2/tests.py` ×3,
+  `aiohttp/test_utils.py`, `src/fastmcp/utilities/tests.py`). Diğer sütunlar ve sıra aynı.
+  Manifestteki 32 exploit test dosyasının 32'si `is_test=1`.
+- **Modül adı.** Ad, `__init__.py` içeren en üstteki atadan başlıyor. Değişen ad 26/1099, hepsi
+  CVE-2025-62800 (`fastmcp.contrib.*`); modül adı çakışması 5 → 3 (`openapi`, `sampling`
+  çözüldü).
+- **Yeni graf** (codegraph `6f865b32fa70…`; iki koşuda 32 JSON ve `summary.tsv` bayt bayt aynı):
+  test dışı dosya 1099, ayrışan 1096, hata 3; düğüm 15 009 (önce 14 925); çağrı kenarı
+  13 981/47 926 (önce 14 261/48 601); içe aktarma kenarı 8 650/12 978 (önce 8 577/12 885);
+  defuse 107 279. Sayılar 10 örnekte değişti, 22'sinde aynı (`graph_diff.tsv`). En büyük
+  farklar: jwcrypto'nun üç örneğinde −22 düğüm ve −116 çağrı kenarı; CVE-2024-52303'te +77 düğüm;
+  Jinja'nın üç örneğinde +24 fonksiyon düğümü (yerleşik testler sözlükle kaydedildiği için çağrı
+  kenarı +0); CVE-2025-62800'de +50 içe aktarma kenarı.
+- **Kapsama ve oranlar** (`codegraph_audit_v2/coverage.tsv`, `rates.tsv`): `coverage.tsv` Hafta 5
+  denetimiyle bayt bayt aynı (173/173; değişen dosyaların hiçbiri yeniden etiketlenmedi). Örnek
+  başına çağrı çözüm oranı en düşük 0,13 (CVE-2023-47163, 19/141), ortanca 0,26, en yüksek 0,38
+  (CVE-2025-61920, 1461/3806).
