@@ -11,6 +11,12 @@ Girdi : data/results/evidence_candidates/ candidates.tsv, meta.tsv, summary.tsv
         data/results/evidence_embeddings/ similarity.tsv, summary.tsv, meta.tsv (izlenir)
 
 Metin, kesme, gruplama ve normalizasyon kuralları aegis/evidence_embed.py belgesindedir.
+Girdi kimlikleri UniXcoder'ın resmî kullanımı gibidir (microsoft/CodeBERT
+UniXcoder/unixcoder.py, tokenize(mode="<encoder-only>")):
+[cls, <encoder-only>, sep] + içerik[:MAX_TOKENS - 4] + [sep]. <encoder-only> metne
+eklenmez (tokenizer onu parçalara böler); kimliği convert_tokens_to_ids ile alınır,
+ENCODER_ONLY_ID değilse ya da unk ise durulur. Havuzlama bütün belirteçler (özel
+tokenlar dahil) üzerinde attention mask'li ortalama, sonra L2.
 Model MODEL_NAME, yalnız yerel dizinden (local_files_only, HF_HUB_OFFLINE=1,
 TRANSFORMERS_OFFLINE=1), trust_remote_code yok. Ortalama havuzlama attention mask ile,
 L2 normalizasyonu. CPU, torch.set_num_threads(N_THREADS), torch.manual_seed(SEED),
@@ -109,10 +115,12 @@ table_tsv = FP.table_tsv
 MODEL_NAME = "microsoft/unixcoder-base"
 # Hugging Face commit'i ve dosya sha256'ları: model indirildikten sonra ana oturumda
 # --print-model-sha çıktısından sabitlenir. Boşken koşu denetim 5'te durur.
-MODEL_REVISION = ""
+MODEL_REVISION = "5604afdc964f6c53782a6813140ade5216b99006"
 MODEL_SHA256: dict[str, str] = {}
 MAX_POSITIONS = 1026  # RoBERTa: 1 024 konum + padding_idx ofseti 2
-MAX_TOKENS = 1024     # özel tokenlar dahil
+MAX_TOKENS = 1024     # özel tokenlar dahil; içerik en çok 1 020
+ENCODER_ONLY_TOKEN = "<encoder-only>"
+ENCODER_ONLY_ID = 6
 N_THREADS = 4
 SEED = 0
 BATCH_MAX = 16
@@ -150,6 +158,11 @@ def load_unixcoder(model_dir: Path) -> tuple:
         raise InputError(f"max_position_embeddings {model.config.max_position_embeddings} "
                          f"!= {MAX_POSITIONS}")
 
+    enc_only = tok.convert_tokens_to_ids(ENCODER_ONLY_TOKEN)
+    if enc_only != ENCODER_ONLY_ID or enc_only == tok.unk_token_id:
+        raise InputError(f"{ENCODER_ONLY_TOKEN} kimliği {enc_only} (beklenen {ENCODER_ONLY_ID})")
+    cls_id, sep_id = tok.cls_token_id, tok.sep_token_id
+
     class Tok:
         @staticmethod
         def encode(text: str) -> list[int]:
@@ -157,7 +170,7 @@ def load_unixcoder(model_dir: Path) -> tuple:
 
         @staticmethod
         def wrap(ids: list[int]) -> list[int]:
-            return tok.build_inputs_with_special_tokens(ids)
+            return [cls_id, enc_only, sep_id] + list(ids) + [sep_id]
 
     def encoder(batch: list[list[int]]) -> list[list[float]]:
         ids = torch.tensor(batch, dtype=torch.long)
@@ -471,6 +484,7 @@ def main(argv: Optional[Sequence[str]] = None,
         "max_tokens": MAX_TOKENS,
         "max_positions": MAX_POSITIONS,
         "batch_max": BATCH_MAX,
+        "input_format": "cls,<encoder-only>,sep,content,sep",
         "pooling": "mean_attention_mask",
         "normalization": "l2_float32",
         "truncation": "head",

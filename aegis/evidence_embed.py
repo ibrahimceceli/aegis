@@ -4,7 +4,8 @@ Bu modül saf Python'dur: model, tokenizer, torch ve numpy yüklemez. Model ve
 tokenizer dışarıdan verilir (scripts/embed_candidates.py yerel UniXcoder'ı yükler,
 testler sahte nesne verir):
   - tokenizer.encode(metin) -> list[int]   özel tokenlar olmadan, kesmeden
-  - tokenizer.wrap(ids)     -> list[int]   özel tokenları ekler (<s> ... </s>)
+  - tokenizer.wrap(ids)     -> list[int]   özel tokenları ekler (UniXcoder:
+                                           <s> <encoder-only> </s> ... </s>)
   - encoder(grup)           -> list[list[float]]
         grup: aynı uzunlukta girdi kimliği dizileri; dönüş dizi başına havuzlanmış
         (normalize edilmemiş) vektör, aynı sırayla.
@@ -24,7 +25,7 @@ metin yazılmaz.
 
 Kesme (encode_one): ids = tokenizer.encode(metin); n_tokens = len(ids) (özel tokenlar
 hariç). Özel tokenlarla birlikte max_tokens'ı aşan metin baştan kesilir: ilk
-max_tokens - (len(wrap([])) ) içerik tokenı tutulur. truncated = 1, cut = atılan
+max_tokens - len(wrap([])) içerik tokenı tutulur (UniXcoder'da 1 024 - 4 = 1 020). truncated = 1, cut = atılan
 içerik tokenı sayısı.
 
 Gruplama (length_groups): dolgu yoktur. Diziler (uzunluk, girdi sırası) ile sıralanır,

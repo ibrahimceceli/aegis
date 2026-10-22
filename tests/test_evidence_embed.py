@@ -56,7 +56,7 @@ class FakeTok:
 
     @staticmethod
     def wrap(ids):
-        return [0] + list(ids) + [2]
+        return [0, 6, 2] + list(ids) + [2]  # UniXcoder <encoder-only> kalıbı
 
 
 class FakeEncoder:
@@ -201,13 +201,13 @@ def test_script_query_uses_build_prompts_advisory_info(world):
 # ---- kesme, gruplama, normalizasyon ----
 
 def test_truncation_counts():
-    ids, n, cut = EE.encode_one(FakeTok(), "a b c d e f g", 6)
-    assert n == 7 and cut == 3 and len(ids) == 6 and ids[0] == 0 and ids[-1] == 2
-    assert ids[1:-1] == FakeTok.encode("a b c d")  # baştan tutulur
-    ids, n, cut = EE.encode_one(FakeTok(), "a b c d", 6)
-    assert (n, cut, len(ids)) == (4, 0, 6)
+    ids, n, cut = EE.encode_one(FakeTok(), "a b c d e f g", 8)  # içerik sınırı 8 - 4
+    assert n == 7 and cut == 3 and len(ids) == 8 and ids[:3] == [0, 6, 2] and ids[-1] == 2
+    assert ids[3:-1] == FakeTok.encode("a b c d")  # baştan tutulur
+    ids, n, cut = EE.encode_one(FakeTok(), "a b c d", 8)
+    assert (n, cut, len(ids)) == (4, 0, 8)
     with pytest.raises(EE.EmbedError):
-        EE.encode_one(FakeTok(), "a", 2)
+        EE.encode_one(FakeTok(), "a", 4)
 
 
 def test_length_groups_no_padding_and_deterministic():
@@ -221,7 +221,7 @@ def test_batching_does_not_change_vectors():
     one = EE.embed_texts(texts, FakeTok(), FakeEncoder(), 12, 1)
     many = EE.embed_texts(texts, FakeTok(), FakeEncoder(), 12, 8)
     assert one == many
-    assert one[-1][1] == 30 and one[-1][2] == 20  # kesilen: 30 içerik, 10 tutuldu
+    assert one[-1][1] == 30 and one[-1][2] == 22  # kesilen: 30 içerik, 12 - 4 = 8 tutuldu
 
 
 def test_l2_normalize():
@@ -283,7 +283,7 @@ def test_script_runs_and_is_byte_identical(world, tmp_path):
 
 
 def test_summary_counts_truncation(world, tmp_path, monkeypatch):
-    monkeypatch.setattr(emb, "MAX_TOKENS", 6)  # 4 içerik tokenı
+    monkeypatch.setattr(emb, "MAX_TOKENS", 8)  # 8 - 4 özel = 4 içerik tokenı
     assert run(world, tmp_path / "o", tmp_path / "e") == 0
     sim = read_rows(tmp_path / "o" / "similarity.tsv")
     rows = {(r["scope"], r["key"]): (int(r["numerator"]), int(r["denominator"]))
