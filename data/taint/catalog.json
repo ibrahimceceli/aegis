@@ -1695,20 +1695,6 @@
    ],
    "sanitizers": [
     {
-     "pattern": "urllib.parse.urlparse",
-     "match": "suffix",
-     "form": "call",
-     "why": "hedefin sema ve alan adini ayirir; izin listesi denetimi adayi",
-     "strength": "weak"
-    },
-    {
-     "pattern": "urllib.parse.urlsplit",
-     "match": "suffix",
-     "form": "call",
-     "why": "hedefin sema ve alan adini ayirir; izin listesi denetimi adayi",
-     "strength": "weak"
-    },
-    {
      "pattern": "url_has_allowed_host_and_scheme",
      "match": "exact",
      "form": "call",

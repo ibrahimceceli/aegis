@@ -120,8 +120,11 @@ def test_texts_cover_all_text_fields(doc):
 def test_removed_sanitizers_absent(doc):
     san = {(c, p["pattern"]) for c, e in doc["cwes"].items() for p in e["sanitizers"]}
     for gone in [("CWE-78", "shlex.split"), ("CWE-502", "hmac.compare_digest"),
-                 ("CWE-601", "urlparse"), ("CWE-601", "urlsplit")]:
+                 ("CWE-601", "urlparse"), ("CWE-601", "urlsplit"),
+                 ("CWE-601", "urllib.parse.urlparse"), ("CWE-601", "urllib.parse.urlsplit")]:
         assert gone not in san
+    # ayrıştırma doğrulama değildir: hiçbir CWE'de sanitizer olarak geçmez
+    assert [s for s in san if s[1].rsplit(".", 1)[-1] in {"urlparse", "urlsplit"}] == []
 
 
 def test_required_weak_and_broad(doc):
