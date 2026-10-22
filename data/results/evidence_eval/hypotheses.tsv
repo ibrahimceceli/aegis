@@ -1,0 +1,22 @@
+hypothesis	arm	budget	quantity	numerator	denominator	value
+H1	taint	6000	wins	1	32	
+H1	taint	6000	ties	20	32	
+H1	taint	6000	losses	11	32	
+H1	taint	6000	p	13	2048	0.00634765625
+H1	taint	6000	verdict			tutmadi
+H2	taint	6000	wins	13	32	
+H2	taint	6000	ties	11	32	
+H2	taint	6000	losses	8	32	
+H2	taint	6000	p	200965	524288	0.38331031799316406
+H2	taint	6000	verdict			tuttu
+H3	taint	6000	sample_any;m=final	15	32	
+H3	taint	6000	sample_any;m=topk	23	32	
+H3	taint	6000	sample_any;m=naive	11	32	
+H3	taint	6000	sample_any;m=whole_file	6	32	
+H3	taint	6000	verdict			tuttu
+H4	taint	6000	wins	1	14	
+H4	taint	6000	ties	13	14	
+H4	taint	6000	losses	0	14	
+H4	taint	6000	p	1	1	1.0
+H4	taint	6000	alpha	1	20	0.05
+H4	taint	6000	verdict			tuttu
