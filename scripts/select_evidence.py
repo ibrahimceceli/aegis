@@ -20,9 +20,16 @@ Denetimler (hepsi hesaptan önce; biri tutmazsa çıkış kodu 2, hiçbir çıkt
      gerçek sha256'ları; n_samples, n_nodes gerçek sayılar.
   4. similarity.tsv başlığı embed_candidates.SIM_COLUMNS; (vuln_id, node_id) dizisi
      candidates.tsv'ninkiyle satır satır aynı.
-  5. Her örneğin <vuln_id>.npy'si var, sha256'sı iş 2 meta'sındaki npy_sha256;<vuln_id>.npy,
-     biçimi (örneğin düğüm sayısı, meta.dim).
+  5. query.npy ve her örneğin <vuln_id>.npy'si var, sha256'ları iş 2 meta'sındaki
+     npy_sha256;<dosya>, biçimleri (örnek sayısı | örneğin düğüm sayısı, meta.dim);
+     meta.query_rows = vuln_id (query.npy satırları sıralı vuln_id sırasında: iş 2
+     read_graph_summary'nin sıralı sırası).
+  6. Her düğümde sim_query, düğüm ve sorgu vektörlerinden evidence_embed.cosine ile
+     (iş 2'nin tanımı) yeniden hesaplanır; |fark| <= SIM_TOL (1e-6).
 Seçim modülünün tutarsızlık hatası (SelectError) da çıkış kodu 2.
+taint kolunun pr_loc'tan bağımsızlığı satır düzeyindedir (weights/selections/runs'ın
+taint satırları); meta.tsv candidates.tsv'nin tamamının sha'sını taşıdığı için pr_loc
+değişince meta değişir.
 
 weights.tsv   : vuln_id, arm, node_id, own_tokens, header_tokens, cost, c_pr, c_prox_sink,
                 c_prox_source, c_sim, w, fallback (kolda kullanılmayan bileşen boş).
@@ -98,11 +105,12 @@ RUN_COLUMNS = ("vuln_id", "arm", "budget", "fallback", "n_nodes", "n_feasible", 
                "final", "f_final", "f_ratio", "cost_final", "n_final",
                "f_cb", "cost_cb", "n_cb", "f_uc", "cost_uc", "n_uc",
                "f_single", "cost_single", "n_single")
+SIM_TOL = 1e-6  # similarity.tsv'deki sim_query ile yeniden hesaplanan kosinüs farkı
 RESULT_FILES = ("weights.tsv", "selections.tsv", "runs.tsv", "summary.tsv", "meta.tsv")
 
 
 def load_inputs(args, expected_tokenizer_sha: str) -> tuple:
-    """Denetimler 1-5. (örnekler, satırlar, vektörler, sha'lar, iş 2 meta'sı)."""
+    """Denetimler 1-6. (örnekler, satırlar, vektörler, sha'lar, iş 2 meta'sı)."""
     c, e = args.candidates, args.embeddings
     files = {"candidates": c / "candidates.tsv", "candidates_meta": c / "meta.tsv",
              "embeddings_meta": e / "meta.tsv", "similarity": e / "similarity.tsv"}
@@ -140,9 +148,7 @@ def load_inputs(args, expected_tokenizer_sha: str) -> tuple:
     for cr, sr in zip(crows, srows):
         cr["sim_query"] = sr["sim_query"]
 
-    vectors: dict[str, np.ndarray] = {}
-    for vid in sorted(by_vid):
-        name = f"{vid}.npy"
+    def load_npy(name: str, shape: tuple[int, int]) -> list[list[float]]:
         path = args.emb / name
         if not path.is_file():
             raise InputError(f"vektör dosyası yok: {path}")
@@ -152,13 +158,26 @@ def load_inputs(args, expected_tokenizer_sha: str) -> tuple:
             raise InputError(f"iş 2 meta'sında npy_sha256;{name} yok")
         expect(f"{name} sha256", rec, sha256_bytes(blob))
         try:
-            shape, vals = EE.read_npy(blob)
+            got, vals = EE.read_npy(blob)
         except EE.EmbedError as ex:
             raise InputError(f"{name}: {ex}") from ex
-        expect(f"{name} biçimi", shape, (len(by_vid[vid]), dim))
-        vectors[vid] = np.array(vals, dtype=np.float32)
+        expect(f"{name} biçimi", got, shape)
         sha[f"npy_sha256;{name}"] = rec
-    return sorted(by_vid), by_vid, vectors, sha, tok_sha
+        return vals
+
+    vids = sorted(by_vid)
+    expect("iş 2 query_rows", emeta.get("query_rows"), "vuln_id")
+    queries = load_npy(EMB.QUERY_NPY, (len(vids), dim))  # satırlar sıralı vuln_id
+    vectors: dict[str, np.ndarray] = {}
+    for qi, vid in enumerate(vids):
+        vals = load_npy(f"{vid}.npy", (len(by_vid[vid]), dim))
+        for r, vec in zip(by_vid[vid], vals):
+            got = EE.cosine(vec, queries[qi])  # iş 2'nin kosinüs tanımı
+            if not abs(got - float(r["sim_query"])) <= SIM_TOL:
+                raise InputError(f"{vid}: {r['node_id']} sim_query {r['sim_query']} "
+                                 f"vektörlerden hesaplanan {got!r} ile tutmuyor")
+        vectors[vid] = np.array(vals, dtype=np.float32)
+    return vids, by_vid, vectors, sha, tok_sha
 
 
 def run_sample(vid: str, rows: list[dict], emb: np.ndarray, count: ES.CountFn) -> tuple:

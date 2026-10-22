@@ -39,6 +39,12 @@ kayan nokta değeri) küçük node_id kazanır; tembel değerlendirme yoktur.
 max(cb, single) için (1 - 1/e)/2 yaklaşıklık garantisi vardır (Khuller ve ark.;
 Leskovec ve ark. CELF); final bunların en büyüğünü aldığından garanti korunur.
 Her adımın Δ'sı ve adım sonrası f kaydedilir; f, cover üzerinden sum(w * cover).
+Step.node ve Selection.nodes Instance içindeki indislerdir (node_id sırası); düğüm
+kimliği için inst.node_ids[i] kullanılır.
+
+taint kolunun pr_loc'tan bağımsızlığı satır düzeyindedir: taint Instance'ı ve betiğin
+weights/selections/runs taint satırları pr_loc değişince aynı kalır; betiğin meta.tsv'si
+candidates.tsv'nin tamamının sha'sını taşıdığı için pr_loc değişince meta değişir.
 """
 from __future__ import annotations
 
@@ -248,7 +254,7 @@ def build_instance(vuln_id: str, arm: str, rows: Sequence[Mapping[str, str]],
 # ------------------------------------------------------------------ seçim
 @dataclass
 class Step:
-    node: int
+    node: int  # Instance indisi; kimlik inst.node_ids[node]
     gain: float
     f: float
 
@@ -263,6 +269,7 @@ class Selection:
 
     @property
     def nodes(self) -> list[int]:
+        """Instance indisleri (kimlik değil; kimlik inst.node_ids[i])."""
         return [s.node for s in self.steps]
 
 

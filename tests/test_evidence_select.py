@@ -145,22 +145,48 @@ def test_gains_match_f_differences():
 
 
 # ------------------------------------------------------------------ seçim
-@pytest.mark.parametrize("seed", range(30))
-def test_budget_never_exceeded_and_bound_vs_brute_force(seed):
-    rng = np.random.default_rng(100 + seed)
-    n = int(rng.integers(2, 9))
-    inst = random_instance(rng, n)
-    budget = int(rng.integers(1, 15))
-    res, final = ES.select_all(inst, budget)
-    for a, sel in res.items():
-        assert sel.cost <= budget
-        assert sel.cost == inst.cost_of(sel.nodes)
-        assert len(set(sel.nodes)) == len(sel.nodes)
-        assert sel.f == pytest.approx(inst.f(sel.nodes), abs=1e-12)
-    assert final in ES.ALGOS
-    assert res[final].f == max(r.f for r in res.values())
-    opt, _ = ES.brute_force(inst, budget)
-    assert res[final].f >= BOUND * opt - 1e-12
+def test_budget_never_exceeded_and_bound_vs_brute_force():
+    worst, worst_cb, where = 1.0, 1.0, None
+    for seed in range(60):
+        rng = np.random.default_rng(100 + seed)
+        n = int(rng.integers(2, 9))
+        inst = random_instance(rng, n)
+        budget = int(rng.integers(1, 15))
+        res, final = ES.select_all(inst, budget)
+        for a, sel in res.items():
+            assert sel.cost <= budget
+            assert sel.cost == inst.cost_of(sel.nodes)
+            assert len(set(sel.nodes)) == len(sel.nodes)
+            assert sel.f == pytest.approx(inst.f(sel.nodes), abs=1e-12)
+        assert final in ES.ALGOS
+        assert res[final].f == max(r.f for r in res.values())
+        assert res["uc"].f >= res["single"].f  # uc'nin ilk adımı single'ın düğümü
+        opt, _ = ES.brute_force(inst, budget)
+        if opt > 0:
+            ratio = res[final].f / opt
+            worst_cb = min(worst_cb, res["cb"].f / opt)
+            if ratio < worst:
+                worst, where = ratio, (seed, n, budget)
+    assert worst >= BOUND - 1e-12, \
+        f"en kötü final/OPT {worst!r} (seed, n, B) = {where}; sınır {BOUND!r}"
+    print(f"en kötü final/OPT {worst!r} {where}; en kötü cb/OPT {worst_cb!r}")
+
+
+def test_cb_alone_bad_final_reaches_opt():
+    # a: çok ucuz, küçük kazanç (Δ/c = 2); b: bütçeyi tek başına dolduran, büyük kazanç
+    # (Δ/c = 1). cb a'yı alır, b artık sığmaz: f = 2. OPT = {b} = 10.
+    w = np.array([2.0, 10.0])
+    cost = np.array([1, 10], dtype=np.int64)
+    inst = ES.Instance("V", "loc", ["a", "b"], w, np.eye(2), cost, cost, cost * 0, {},
+                       ES.FALLBACK_NONE)
+    res, final = ES.select_all(inst, 10)
+    opt, opt_s = ES.brute_force(inst, 10)
+    assert opt == 10.0 and opt_s == (1,)
+    assert res["cb"].nodes == [0] and res["cb"].f == 2.0
+    assert res["cb"].f / opt < BOUND  # cb tek başına garantinin altında
+    assert res["single"].nodes == [1] and res["single"].f == opt
+    # uc'nin ilk adımı single'ın düğümüdür, uc.f >= single.f; eşitlikte sıra uc'yi seçer
+    assert res["uc"].f == opt and final == "uc" and res[final].f == opt
 
 
 def test_infeasible_nodes_and_empty_selection():
@@ -230,7 +256,9 @@ def write_world(base: Path, samples=None, seedless=("V2",)) -> dict:
     for d in (cand, embres, emb):
         d.mkdir(parents=True)
     crows, srows, npy = [], [], {}
-    for vid in sorted(samples):
+    qvecs = rng.standard_normal((len(samples), 4)).astype(np.float32).tolist()
+    npy["query.npy"] = EE.npy_bytes(qvecs, 4)
+    for qi, vid in enumerate(sorted(samples)):
         n = samples[vid]
         vecs = rng.standard_normal((n, 4)).astype(np.float32)
         for i in range(n):
@@ -244,7 +272,7 @@ def write_world(base: Path, samples=None, seedless=("V2",)) -> dict:
                     "dist_sink": "" if i % 3 else "0", "pr_taint": pr_t,
                     "pr_loc": repr(float(rng.random()))}
             crows.append([vals[c] for c in EC.CANDIDATE_COLUMNS])
-            srows.append([vid, nid, repr(float(rng.random() - 0.2)), 0, 5])
+            srows.append([vid, nid, repr(EE.cosine(vecs[i].tolist(), qvecs[qi])), 0, 5])
         npy[f"{vid}.npy"] = EE.npy_bytes(vecs.tolist(), 4)
     ctsv = SE.table_tsv(EC.CANDIDATE_COLUMNS, crows)
     (cand / "candidates.tsv").write_bytes(ctsv)
@@ -254,7 +282,8 @@ def write_world(base: Path, samples=None, seedless=("V2",)) -> dict:
     for k, v in npy.items():
         (emb / k).write_bytes(v)
     emeta = {"candidates_sha256": sha(ctsv), "candidates_meta_sha256": sha(cmeta),
-             "n_samples": len(samples), "n_nodes": len(crows), "dim": 4}
+             "n_samples": len(samples), "n_nodes": len(crows), "dim": 4,
+             "query_rows": "vuln_id"}
     emeta.update({f"npy_sha256;{k}": sha(v) for k, v in sorted(npy.items())})
     (embres / "meta.tsv").write_bytes(SE.MT.meta_tsv(emeta))
     tok = base / "tokenizer.json"
@@ -329,7 +358,8 @@ def test_taint_outputs_unchanged_when_pr_loc_changes(tmp_path):
 
 
 @pytest.mark.parametrize("breakage", ["tokenizer", "cand_sha", "npy_sha", "npy_missing",
-                                      "sim_order", "n_candidates", "header"])
+                                      "sim_order", "n_candidates", "header", "sim_value",
+                                      "query_sha", "query_rows"])
 def test_input_checks_exit_2_and_write_nothing(tmp_path, breakage, capsys):
     w = write_world(tmp_path)
     tok_sha = None
@@ -356,6 +386,21 @@ def test_input_checks_exit_2_and_write_nothing(tmp_path, breakage, capsys):
     elif breakage == "header":
         p = w["embres"] / "similarity.tsv"
         p.write_bytes(p.read_bytes().replace(b"sim_query", b"simq", 1))
+    elif breakage == "sim_value":
+        p = w["embres"] / "similarity.tsv"
+        lines = p.read_text(encoding="utf-8").split("\n")
+        f = lines[2].split("\t")
+        f[2] = repr(float(f[2]) + 1e-5)
+        lines[2] = "\t".join(f)
+        p.write_bytes("\n".join(lines).encode("utf-8"))
+    elif breakage == "query_sha":
+        p = w["emb"] / "query.npy"
+        b = bytearray(p.read_bytes())
+        b[-1] ^= 1
+        p.write_bytes(bytes(b))
+    elif breakage == "query_rows":
+        p = w["embres"] / "meta.tsv"
+        p.write_bytes(p.read_bytes().replace(b"query_rows\tvuln_id", b"query_rows\tother"))
     out = tmp_path / "out"
     assert run(w, out, tok_sha) == 2
     assert "HATA" in capsys.readouterr().err
