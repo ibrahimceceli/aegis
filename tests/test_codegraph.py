@@ -363,7 +363,6 @@ def test_module_names():
     }
 
 
-
 def test_module_names_namespace_inside_package():
     # paket içindeki __init__.py'siz ara dizinler adın parçasıdır (Hafta 6 iş 1)
     paths = [
