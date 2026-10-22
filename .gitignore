@@ -34,6 +34,7 @@ docs/*.pdf
 !/data/payloads/
 !/data/variants/
 !/data/src/
+!/data/graphs/
 # data/scan icinde yalnizca kucuk TSV ve kimlik listeleri
 /data/scan/*
 !/data/scan/*.tsv
@@ -43,6 +44,9 @@ docs/*.pdf
 # data/src: kaynak agaclari git disi; yalnizca manifest izlenir
 /data/src/*
 !/data/src/manifest.tsv
+# data/graphs: ornek basina graf JSON'lari git disi; yalnizca ozet izlenir
+/data/graphs/*
+!/data/graphs/summary.tsv
 
 # data/vul4py: ic ice upstream deposu (tabudz/vul4py, lisanssiz).
 # Kopyalanmaz; bizim farkimiz patches/vul4py_oracle_v2.patch icinde.
