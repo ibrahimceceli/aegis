@@ -1,7 +1,7 @@
 """Taint katalogu: şema, CWE kapsamı, örnekten bağımsızlık ve eşleme."""
-import copy
 import csv
 import json
+import random
 import re
 from pathlib import Path
 
@@ -13,6 +13,7 @@ from aegis.taint_catalog import (
     load_catalog,
     match,
     node_callee,
+    pattern_matches,
     validate,
 )
 
@@ -97,10 +98,52 @@ def test_version(doc):
     assert doc["version"] == "1"
 
 
-def test_no_sample_ids_or_paths():
-    raw = CATALOG.read_text(encoding="utf-8")
-    assert "CVE-" not in raw.upper()
-    assert "GHSA-" not in raw.upper()
+ID_PREFIXES = ("CVE-", "GHSA-", "PYSEC-", "OSV-")
+
+
+def test_no_sample_ids(doc):
+    raw = CATALOG.read_text(encoding="utf-8").upper()
+    assert [p for p in ID_PREFIXES if p in raw] == []
+    pats, whys = _texts(doc)
+    hits = [t for t in pats + whys if any(p in t.upper() for p in ID_PREFIXES)]
+    assert hits == []
+
+
+def test_texts_cover_all_text_fields(doc):
+    pats, whys = _texts(doc)
+    n_pat = len(doc["common_sources"]) + sum(
+        len(e["sinks"]) + len(e["sanitizers"]) for e in doc["cwes"].values())
+    assert len(pats) == n_pat
+    assert len(whys) == n_pat + 2 * len(doc["cwes"]) + len(doc["out_of_taint"])
+
+
+def test_removed_sanitizers_absent(doc):
+    san = {(c, p["pattern"]) for c, e in doc["cwes"].items() for p in e["sanitizers"]}
+    for gone in [("CWE-78", "shlex.split"), ("CWE-502", "hmac.compare_digest"),
+                 ("CWE-601", "urlparse"), ("CWE-601", "urlsplit")]:
+        assert gone not in san
+
+
+def test_required_weak_and_broad(doc):
+    weak = {(c, p["pattern"]) for c, e in doc["cwes"].items()
+            for p in e["sanitizers"] if p["strength"] == "weak"}
+    for c, pat in [("CWE-93", "?.replace"), ("CWE-150", "?.replace"), ("CWE-150", "?.translate"),
+                   ("CWE-150", "?.encode"), ("CWE-400", "len"), ("CWE-400", "min"),
+                   ("CWE-770", "len"), ("CWE-770", "min"), ("CWE-1284", "len"),
+                   ("CWE-1284", "min"), ("CWE-776", "etree.XMLParser")]:
+        assert (c, pat) in weak
+    broad = {p["pattern"] for p in doc["common_sources"] if p["specificity"] == "broad"}
+    assert {"?.read", "?.readline", "?.recv", "json.loads", "base64.b64decode"} <= broad
+
+
+def test_source_also_sink_noted(doc):
+    sinks = {}
+    for c, e in doc["cwes"].items():
+        for p in e["sinks"]:
+            sinks.setdefault((p["pattern"], p["match"]), []).append(c)
+    for p in doc["common_sources"]:
+        for c in sinks.get((p["pattern"], p["match"]), []):
+            assert c in p["why"], (p["pattern"], c)
 
 
 def test_patterns_have_no_paths(doc):
@@ -137,10 +180,12 @@ def test_sha256_is_file_bytes():
 def _good():
     return {
         "version": "1",
-        "common_sources": [{"pattern": "input", "match": "exact", "form": "call", "why": "girdi"}],
+        "common_sources": [{"pattern": "input", "match": "exact", "form": "call", "why": "girdi",
+                            "specificity": "specific"}],
         "cwes": {"CWE-78": {"name": "x", "why": "akis", "sinks": [
             {"pattern": "os.system", "match": "suffix", "form": "call", "why": "kabuk"}],
-            "sanitizers": []}},
+            "sanitizers": [{"pattern": "shlex.quote", "match": "suffix", "form": "call",
+                            "why": "tirnaklar", "strength": "strong"}]}},
         "out_of_taint": {"CWE-20": "denetim eksikligi"},
     }
 
@@ -161,9 +206,18 @@ def test_good_minimal_passes():
     lambda d: d["common_sources"][0].__setitem__("form", "value"),
     lambda d: d["common_sources"][0].__setitem__("pattern", "?.input"),
     lambda d: d["common_sources"].__setitem__(0, {"pattern": "read", "match": "attr",
-                                                  "form": "call", "why": "x"}),
+                                                  "form": "call", "why": "x",
+                                                  "specificity": "broad"}),
     lambda d: d["common_sources"].__setitem__(0, {"pattern": "input", "match": "suffix",
-                                                  "form": "call", "why": "x"}),
+                                                  "form": "call", "why": "x",
+                                                  "specificity": "broad"}),
+    lambda d: d["common_sources"][0].pop("specificity"),
+    lambda d: d["common_sources"][0].__setitem__("specificity", "narrow"),
+    lambda d: d["common_sources"][0].__setitem__("strength", "weak"),
+    lambda d: d["cwes"]["CWE-78"]["sanitizers"][0].pop("strength"),
+    lambda d: d["cwes"]["CWE-78"]["sanitizers"][0].__setitem__("strength", "medium"),
+    lambda d: d["cwes"]["CWE-78"]["sanitizers"][0].__setitem__("specificity", "broad"),
+    lambda d: d["cwes"]["CWE-78"]["sinks"][0].__setitem__("strength", "strong"),
     lambda d: d["common_sources"].append(dict(d["common_sources"][0])),
     lambda d: d.__setitem__("common_sources", []),
     lambda d: d["cwes"]["CWE-78"].__setitem__("sinks", []),
@@ -248,10 +302,25 @@ def test_node_callee():
     assert match(node_callee("pkg/mod.py::Env.from_string"), [_p("?.from_string", "attr")])
 
 
-def test_match_deterministic_on_catalog(doc):
-    pats = [p for e in doc["cwes"].values() for p in e["sinks"]]
-    texts = ["os.system", "pickle.loads", "f.read", "ET.fromstring", "x.format", "Template"]
-    first = [[id(p) for p in match(t, pats)] for t in texts]
-    again = [[id(p) for p in match(t, copy.copy(pats))] for t in texts]
-    assert first == again
-    assert all(first)
+def _key(p):
+    return (p["pattern"], p["match"], p["form"])
+
+
+def test_match_order_defined_on_catalog(doc):
+    """Sonuç = verilen listede eşleşenler, verilen sırayla; küme sıradan bağımsız."""
+    pats = [p for e in doc["cwes"].values() for p in e["sinks"]] + doc["common_sources"]
+    shuffled = list(pats)
+    random.Random(20261022).shuffle(shuffled)
+    texts = ["os.system", "pickle.loads", "f.read", "ET.fromstring", "x.format",
+             "Template", "self.request.args.get", "a.b.c", "<Subscript>"]
+    for t in texts:
+        base = match(t, pats)
+        expected_keys = {_key(p) for p in pats if pattern_matches(t, p)}
+        for order in (pats, list(reversed(pats)), shuffled):
+            got = match(t, order)
+            assert [_key(p) for p in got] == [_key(p) for p in order if _key(p) in expected_keys]
+            assert sorted(map(_key, got)) == sorted(map(_key, base))
+    assert [_key(p) for p in match("os.system", pats)] == [("os.system", "suffix", "call")]
+    assert match("a.b.c", pats) == []
+    assert {_key(p) for p in match("f.read", pats)} == {("?.read", "attr", "call")}
+    assert len(match("f.read", pats)) == 1 + 3  # kaynak + 400/770/1284 havuzları

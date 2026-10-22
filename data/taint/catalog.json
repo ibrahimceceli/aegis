@@ -5,511 +5,596 @@
    "pattern": "request.args",
    "match": "suffix",
    "form": "access",
-   "why": "HTTP istek nesnesinin 'args' alani istemciden gelir"
+   "why": "HTTP istek nesnesinin 'args' alani istemciden gelir",
+   "specificity": "specific"
   },
   {
    "pattern": "request.form",
    "match": "suffix",
    "form": "access",
-   "why": "HTTP istek nesnesinin 'form' alani istemciden gelir"
+   "why": "HTTP istek nesnesinin 'form' alani istemciden gelir",
+   "specificity": "specific"
   },
   {
    "pattern": "request.values",
    "match": "suffix",
    "form": "access",
-   "why": "HTTP istek nesnesinin 'values' alani istemciden gelir"
+   "why": "HTTP istek nesnesinin 'values' alani istemciden gelir",
+   "specificity": "specific"
   },
   {
    "pattern": "request.files",
    "match": "suffix",
    "form": "access",
-   "why": "HTTP istek nesnesinin 'files' alani istemciden gelir"
+   "why": "HTTP istek nesnesinin 'files' alani istemciden gelir",
+   "specificity": "specific"
   },
   {
    "pattern": "request.json",
    "match": "suffix",
    "form": "access",
-   "why": "HTTP istek nesnesinin 'json' alani istemciden gelir"
+   "why": "HTTP istek nesnesinin 'json' alani istemciden gelir",
+   "specificity": "specific"
   },
   {
    "pattern": "request.data",
    "match": "suffix",
    "form": "access",
-   "why": "HTTP istek nesnesinin 'data' alani istemciden gelir"
+   "why": "HTTP istek nesnesinin 'data' alani istemciden gelir",
+   "specificity": "specific"
   },
   {
    "pattern": "request.cookies",
    "match": "suffix",
    "form": "access",
-   "why": "HTTP istek nesnesinin 'cookies' alani istemciden gelir"
+   "why": "HTTP istek nesnesinin 'cookies' alani istemciden gelir",
+   "specificity": "specific"
   },
   {
    "pattern": "request.headers",
    "match": "suffix",
    "form": "access",
-   "why": "HTTP istek nesnesinin 'headers' alani istemciden gelir"
+   "why": "HTTP istek nesnesinin 'headers' alani istemciden gelir",
+   "specificity": "specific"
   },
   {
    "pattern": "request.GET",
    "match": "suffix",
    "form": "access",
-   "why": "HTTP istek nesnesinin 'GET' alani istemciden gelir"
+   "why": "HTTP istek nesnesinin 'GET' alani istemciden gelir",
+   "specificity": "specific"
   },
   {
    "pattern": "request.POST",
    "match": "suffix",
    "form": "access",
-   "why": "HTTP istek nesnesinin 'POST' alani istemciden gelir"
+   "why": "HTTP istek nesnesinin 'POST' alani istemciden gelir",
+   "specificity": "specific"
   },
   {
    "pattern": "request.body",
    "match": "suffix",
    "form": "access",
-   "why": "HTTP istek nesnesinin 'body' alani istemciden gelir"
+   "why": "HTTP istek nesnesinin 'body' alani istemciden gelir",
+   "specificity": "specific"
   },
   {
    "pattern": "request.META",
    "match": "suffix",
    "form": "access",
-   "why": "HTTP istek nesnesinin 'META' alani istemciden gelir"
+   "why": "HTTP istek nesnesinin 'META' alani istemciden gelir",
+   "specificity": "specific"
   },
   {
    "pattern": "request.COOKIES",
    "match": "suffix",
    "form": "access",
-   "why": "HTTP istek nesnesinin 'COOKIES' alani istemciden gelir"
+   "why": "HTTP istek nesnesinin 'COOKIES' alani istemciden gelir",
+   "specificity": "specific"
   },
   {
    "pattern": "request.FILES",
    "match": "suffix",
    "form": "access",
-   "why": "HTTP istek nesnesinin 'FILES' alani istemciden gelir"
+   "why": "HTTP istek nesnesinin 'FILES' alani istemciden gelir",
+   "specificity": "specific"
   },
   {
    "pattern": "request.query_params",
    "match": "suffix",
    "form": "access",
-   "why": "HTTP istek nesnesinin 'query_params' alani istemciden gelir"
+   "why": "HTTP istek nesnesinin 'query_params' alani istemciden gelir",
+   "specificity": "specific"
   },
   {
    "pattern": "request.path_params",
    "match": "suffix",
    "form": "access",
-   "why": "HTTP istek nesnesinin 'path_params' alani istemciden gelir"
+   "why": "HTTP istek nesnesinin 'path_params' alani istemciden gelir",
+   "specificity": "specific"
   },
   {
    "pattern": "request.query",
    "match": "suffix",
    "form": "access",
-   "why": "HTTP istek nesnesinin 'query' alani istemciden gelir"
+   "why": "HTTP istek nesnesinin 'query' alani istemciden gelir",
+   "specificity": "specific"
   },
   {
    "pattern": "request.match_info",
    "match": "suffix",
    "form": "access",
-   "why": "HTTP istek nesnesinin 'match_info' alani istemciden gelir"
+   "why": "HTTP istek nesnesinin 'match_info' alani istemciden gelir",
+   "specificity": "specific"
   },
   {
    "pattern": "request.params",
    "match": "suffix",
    "form": "access",
-   "why": "HTTP istek nesnesinin 'params' alani istemciden gelir"
+   "why": "HTTP istek nesnesinin 'params' alani istemciden gelir",
+   "specificity": "specific"
   },
   {
    "pattern": "request.query_string",
    "match": "suffix",
    "form": "access",
-   "why": "HTTP istek nesnesinin 'query_string' alani istemciden gelir"
+   "why": "HTTP istek nesnesinin 'query_string' alani istemciden gelir",
+   "specificity": "specific"
   },
   {
    "pattern": "request.environ",
    "match": "suffix",
    "form": "access",
-   "why": "HTTP istek nesnesinin 'environ' alani istemciden gelir"
+   "why": "HTTP istek nesnesinin 'environ' alani istemciden gelir",
+   "specificity": "specific"
   },
   {
    "pattern": "request.url",
    "match": "suffix",
    "form": "access",
-   "why": "HTTP istek nesnesinin 'url' alani istemciden gelir"
+   "why": "HTTP istek nesnesinin 'url' alani istemciden gelir",
+   "specificity": "specific"
   },
   {
    "pattern": "request.path",
    "match": "suffix",
    "form": "access",
-   "why": "HTTP istek nesnesinin 'path' alani istemciden gelir"
+   "why": "HTTP istek nesnesinin 'path' alani istemciden gelir",
+   "specificity": "specific"
   },
   {
    "pattern": "request.content",
    "match": "suffix",
    "form": "access",
-   "why": "HTTP istek nesnesinin 'content' alani istemciden gelir"
+   "why": "HTTP istek nesnesinin 'content' alani istemciden gelir",
+   "specificity": "specific"
   },
   {
    "pattern": "request.stream",
    "match": "suffix",
    "form": "access",
-   "why": "HTTP istek nesnesinin 'stream' alani istemciden gelir"
+   "why": "HTTP istek nesnesinin 'stream' alani istemciden gelir",
+   "specificity": "specific"
   },
   {
    "pattern": "request.get_json",
    "match": "suffix",
    "form": "call",
-   "why": "HTTP istek govdesini okuyan 'get_json' cagrisi istemci verisi dondurur"
+   "why": "HTTP istek govdesini okuyan 'get_json' cagrisi istemci verisi dondurur",
+   "specificity": "specific"
   },
   {
    "pattern": "request.get_data",
    "match": "suffix",
    "form": "call",
-   "why": "HTTP istek govdesini okuyan 'get_data' cagrisi istemci verisi dondurur"
+   "why": "HTTP istek govdesini okuyan 'get_data' cagrisi istemci verisi dondurur",
+   "specificity": "specific"
   },
   {
    "pattern": "request.json",
    "match": "suffix",
    "form": "call",
-   "why": "HTTP istek govdesini okuyan 'json' cagrisi istemci verisi dondurur"
+   "why": "HTTP istek govdesini okuyan 'json' cagrisi istemci verisi dondurur",
+   "specificity": "specific"
   },
   {
    "pattern": "request.body",
    "match": "suffix",
    "form": "call",
-   "why": "HTTP istek govdesini okuyan 'body' cagrisi istemci verisi dondurur"
+   "why": "HTTP istek govdesini okuyan 'body' cagrisi istemci verisi dondurur",
+   "specificity": "specific"
   },
   {
    "pattern": "request.form",
    "match": "suffix",
    "form": "call",
-   "why": "HTTP istek govdesini okuyan 'form' cagrisi istemci verisi dondurur"
+   "why": "HTTP istek govdesini okuyan 'form' cagrisi istemci verisi dondurur",
+   "specificity": "specific"
   },
   {
    "pattern": "request.read",
    "match": "suffix",
    "form": "call",
-   "why": "HTTP istek govdesini okuyan 'read' cagrisi istemci verisi dondurur"
+   "why": "HTTP istek govdesini okuyan 'read' cagrisi istemci verisi dondurur",
+   "specificity": "specific"
   },
   {
    "pattern": "request.text",
    "match": "suffix",
    "form": "call",
-   "why": "HTTP istek govdesini okuyan 'text' cagrisi istemci verisi dondurur"
+   "why": "HTTP istek govdesini okuyan 'text' cagrisi istemci verisi dondurur",
+   "specificity": "specific"
   },
   {
    "pattern": "request.post",
    "match": "suffix",
    "form": "call",
-   "why": "HTTP istek govdesini okuyan 'post' cagrisi istemci verisi dondurur"
+   "why": "HTTP istek govdesini okuyan 'post' cagrisi istemci verisi dondurur",
+   "specificity": "specific"
   },
   {
    "pattern": "request.content",
    "match": "suffix",
    "form": "call",
-   "why": "HTTP istek govdesini okuyan 'content' cagrisi istemci verisi dondurur"
+   "why": "HTTP istek govdesini okuyan 'content' cagrisi istemci verisi dondurur",
+   "specificity": "specific"
   },
   {
    "pattern": "request.args.get",
    "match": "suffix",
    "form": "call",
-   "why": "HTTP istek 'args' sozlugunden deger okuma"
+   "why": "HTTP istek 'args' sozlugunden deger okuma",
+   "specificity": "specific"
   },
   {
    "pattern": "request.form.get",
    "match": "suffix",
    "form": "call",
-   "why": "HTTP istek 'form' sozlugunden deger okuma"
+   "why": "HTTP istek 'form' sozlugunden deger okuma",
+   "specificity": "specific"
   },
   {
    "pattern": "request.values.get",
    "match": "suffix",
    "form": "call",
-   "why": "HTTP istek 'values' sozlugunden deger okuma"
+   "why": "HTTP istek 'values' sozlugunden deger okuma",
+   "specificity": "specific"
   },
   {
    "pattern": "request.cookies.get",
    "match": "suffix",
    "form": "call",
-   "why": "HTTP istek 'cookies' sozlugunden deger okuma"
+   "why": "HTTP istek 'cookies' sozlugunden deger okuma",
+   "specificity": "specific"
   },
   {
    "pattern": "request.headers.get",
    "match": "suffix",
    "form": "call",
-   "why": "HTTP istek 'headers' sozlugunden deger okuma"
+   "why": "HTTP istek 'headers' sozlugunden deger okuma",
+   "specificity": "specific"
   },
   {
    "pattern": "request.GET.get",
    "match": "suffix",
    "form": "call",
-   "why": "HTTP istek 'GET' sozlugunden deger okuma"
+   "why": "HTTP istek 'GET' sozlugunden deger okuma",
+   "specificity": "specific"
   },
   {
    "pattern": "request.POST.get",
    "match": "suffix",
    "form": "call",
-   "why": "HTTP istek 'POST' sozlugunden deger okuma"
+   "why": "HTTP istek 'POST' sozlugunden deger okuma",
+   "specificity": "specific"
   },
   {
    "pattern": "request.params.get",
    "match": "suffix",
    "form": "call",
-   "why": "HTTP istek 'params' sozlugunden deger okuma"
+   "why": "HTTP istek 'params' sozlugunden deger okuma",
+   "specificity": "specific"
   },
   {
    "pattern": "request.query.get",
    "match": "suffix",
    "form": "call",
-   "why": "HTTP istek 'query' sozlugunden deger okuma"
+   "why": "HTTP istek 'query' sozlugunden deger okuma",
+   "specificity": "specific"
   },
   {
    "pattern": "request.query_params.get",
    "match": "suffix",
    "form": "call",
-   "why": "HTTP istek 'query_params' sozlugunden deger okuma"
+   "why": "HTTP istek 'query_params' sozlugunden deger okuma",
+   "specificity": "specific"
   },
   {
    "pattern": "environ",
    "match": "exact",
    "form": "access",
-   "why": "WSGI ortam sozlugu; istek yolu, basliklari ve govde akisi tasir"
+   "why": "WSGI ortam sozlugu; istek yolu, basliklari ve govde akisi tasir",
+   "specificity": "broad"
   },
   {
    "pattern": "receive",
    "match": "exact",
    "form": "call",
-   "why": "ASGI receive() cagrisi istemci olaylarini ve govdeyi getirir"
+   "why": "ASGI receive() cagrisi istemci olaylarini ve govdeyi getirir",
+   "specificity": "broad"
   },
   {
    "pattern": "input",
    "match": "exact",
    "form": "call",
-   "why": "standart girdiden kullanici satiri"
+   "why": "standart girdiden kullanici satiri",
+   "specificity": "specific"
   },
   {
    "pattern": "sys.stdin",
    "match": "suffix",
    "form": "access",
-   "why": "standart girdi akisi"
+   "why": "standart girdi akisi",
+   "specificity": "specific"
   },
   {
    "pattern": "sys.stdin.read",
    "match": "suffix",
    "form": "call",
-   "why": "standart girdinin tamami"
+   "why": "standart girdinin tamami",
+   "specificity": "specific"
   },
   {
    "pattern": "sys.stdin.readline",
    "match": "suffix",
    "form": "call",
-   "why": "standart girdiden bir satir"
+   "why": "standart girdiden bir satir",
+   "specificity": "specific"
   },
   {
    "pattern": "?.read",
    "match": "attr",
    "form": "call",
-   "why": "dosya, soket ya da akistan okuma; dis veri"
+   "why": "dosya, soket ya da akistan okuma; dis veri; CWE-400, CWE-770, CWE-1284 icinde havuz olarak da gecer",
+   "specificity": "broad"
   },
   {
    "pattern": "?.readline",
    "match": "attr",
    "form": "call",
-   "why": "akistan satir okuma; dis veri"
+   "why": "akistan satir okuma; dis veri; CWE-400, CWE-770 icinde havuz olarak da gecer",
+   "specificity": "broad"
   },
   {
    "pattern": "?.readlines",
    "match": "attr",
    "form": "call",
-   "why": "akistan tum satirlar; dis veri"
+   "why": "akistan tum satirlar; dis veri; CWE-400 icinde havuz olarak da gecer",
+   "specificity": "broad"
   },
   {
    "pattern": "?.recv",
    "match": "attr",
    "form": "call",
-   "why": "soketten ham bayt"
+   "why": "soketten ham bayt; CWE-770, CWE-1284 icinde havuz olarak da gecer",
+   "specificity": "broad"
   },
   {
    "pattern": "?.recvfrom",
    "match": "attr",
    "form": "call",
-   "why": "soketten ham bayt ve adres"
+   "why": "soketten ham bayt ve adres",
+   "specificity": "broad"
   },
   {
    "pattern": "?.recv_into",
    "match": "attr",
    "form": "call",
-   "why": "soketten tampona ham bayt"
+   "why": "soketten tampona ham bayt; CWE-770 icinde havuz olarak da gecer",
+   "specificity": "broad"
   },
   {
    "pattern": "urlopen",
    "match": "exact",
    "form": "call",
-   "why": "uzak kaynaktan yanit; dis veri"
+   "why": "uzak kaynaktan yanit; dis veri",
+   "specificity": "broad"
   },
   {
    "pattern": "urllib.request.urlopen",
    "match": "suffix",
    "form": "call",
-   "why": "uzak kaynaktan yanit; dis veri"
+   "why": "uzak kaynaktan yanit; dis veri",
+   "specificity": "broad"
   },
   {
    "pattern": "requests.get",
    "match": "suffix",
    "form": "call",
-   "why": "HTTP istemcisi yaniti; dis veri"
+   "why": "HTTP istemcisi yaniti; dis veri",
+   "specificity": "broad"
   },
   {
    "pattern": "requests.post",
    "match": "suffix",
    "form": "call",
-   "why": "HTTP istemcisi yaniti; dis veri"
+   "why": "HTTP istemcisi yaniti; dis veri",
+   "specificity": "broad"
   },
   {
    "pattern": "requests.request",
    "match": "suffix",
    "form": "call",
-   "why": "HTTP istemcisi yaniti; dis veri"
+   "why": "HTTP istemcisi yaniti; dis veri",
+   "specificity": "broad"
   },
   {
    "pattern": "?.getheader",
    "match": "attr",
    "form": "call",
-   "why": "alinan mesajin basligi; dis veri"
+   "why": "alinan mesajin basligi; dis veri",
+   "specificity": "broad"
   },
   {
    "pattern": "os.environ",
    "match": "suffix",
    "form": "access",
-   "why": "ortam degiskenleri surec disindan ayarlanir"
+   "why": "ortam degiskenleri surec disindan ayarlanir",
+   "specificity": "specific"
   },
   {
    "pattern": "os.environ.get",
    "match": "suffix",
    "form": "call",
-   "why": "ortam degiskeni okuma"
+   "why": "ortam degiskeni okuma",
+   "specificity": "specific"
   },
   {
    "pattern": "os.getenv",
    "match": "suffix",
    "form": "call",
-   "why": "ortam degiskeni okuma"
+   "why": "ortam degiskeni okuma",
+   "specificity": "specific"
   },
   {
    "pattern": "sys.argv",
    "match": "suffix",
    "form": "access",
-   "why": "komut satiri argumanlari"
+   "why": "komut satiri argumanlari",
+   "specificity": "specific"
   },
   {
    "pattern": "?.parse_args",
    "match": "attr",
    "form": "call",
-   "why": "argparse ile ayristirilan komut satiri argumanlari"
+   "why": "argparse ile ayristirilan komut satiri argumanlari",
+   "specificity": "specific"
   },
   {
    "pattern": "?.parse_known_args",
    "match": "attr",
    "form": "call",
-   "why": "argparse ile ayristirilan komut satiri argumanlari"
+   "why": "argparse ile ayristirilan komut satiri argumanlari",
+   "specificity": "specific"
   },
   {
    "pattern": "json.loads",
    "match": "suffix",
    "form": "call",
-   "why": "dis metinden ayristirilan yapi"
+   "why": "dis metinden ayristirilan yapi",
+   "specificity": "broad"
   },
   {
    "pattern": "json.load",
    "match": "suffix",
    "form": "call",
-   "why": "dis dosya ya da akistan ayristirilan yapi"
+   "why": "dis dosya ya da akistan ayristirilan yapi",
+   "specificity": "broad"
   },
   {
    "pattern": "yaml.safe_load",
    "match": "suffix",
    "form": "call",
-   "why": "dis YAML metninden ayristirilan yapi"
+   "why": "dis YAML metninden ayristirilan yapi",
+   "specificity": "broad"
   },
   {
    "pattern": "tomllib.loads",
    "match": "suffix",
    "form": "call",
-   "why": "dis TOML metninden ayristirilan yapi"
+   "why": "dis TOML metninden ayristirilan yapi",
+   "specificity": "broad"
   },
   {
    "pattern": "tomllib.load",
    "match": "suffix",
    "form": "call",
-   "why": "dis TOML dosyasindan ayristirilan yapi"
+   "why": "dis TOML dosyasindan ayristirilan yapi",
+   "specificity": "broad"
   },
   {
    "pattern": "csv.reader",
    "match": "suffix",
    "form": "call",
-   "why": "dis CSV satirlari"
+   "why": "dis CSV satirlari",
+   "specificity": "broad"
   },
   {
    "pattern": "csv.DictReader",
    "match": "suffix",
    "form": "call",
-   "why": "dis CSV satirlari"
+   "why": "dis CSV satirlari",
+   "specificity": "broad"
   },
   {
    "pattern": "email.message_from_string",
    "match": "suffix",
    "form": "call",
-   "why": "dis e-posta mesaji ayristirma"
+   "why": "dis e-posta mesaji ayristirma",
+   "specificity": "broad"
   },
   {
    "pattern": "email.message_from_bytes",
    "match": "suffix",
    "form": "call",
-   "why": "dis e-posta mesaji ayristirma"
+   "why": "dis e-posta mesaji ayristirma",
+   "specificity": "broad"
   },
   {
    "pattern": "urllib.parse.parse_qs",
    "match": "suffix",
    "form": "call",
-   "why": "sorgu dizesinden ayristirilan degerler"
+   "why": "sorgu dizesinden ayristirilan degerler",
+   "specificity": "specific"
   },
   {
    "pattern": "urllib.parse.parse_qsl",
    "match": "suffix",
    "form": "call",
-   "why": "sorgu dizesinden ayristirilan degerler"
+   "why": "sorgu dizesinden ayristirilan degerler",
+   "specificity": "specific"
   },
   {
    "pattern": "parse_qs",
    "match": "exact",
    "form": "call",
-   "why": "sorgu dizesinden ayristirilan degerler"
+   "why": "sorgu dizesinden ayristirilan degerler",
+   "specificity": "specific"
   },
   {
    "pattern": "parse_qsl",
    "match": "exact",
    "form": "call",
-   "why": "sorgu dizesinden ayristirilan degerler"
+   "why": "sorgu dizesinden ayristirilan degerler",
+   "specificity": "specific"
   },
   {
    "pattern": "base64.b64decode",
    "match": "suffix",
    "form": "call",
-   "why": "kodlanmis dis veriyi cozer; icerik dis kaynakli kalir"
+   "why": "kodlanmis dis veriyi cozer; icerik dis kaynakli kalir",
+   "specificity": "broad"
   },
   {
    "pattern": "struct.unpack",
    "match": "suffix",
    "form": "call",
-   "why": "ikili dis veriden alan ve uzunluk degerleri"
+   "why": "ikili dis veriden alan ve uzunluk degerleri",
+   "specificity": "broad"
   },
   {
    "pattern": "cgi.FieldStorage",
    "match": "suffix",
    "form": "call",
-   "why": "CGI form alanlari"
+   "why": "CGI form alanlari",
+   "specificity": "specific"
   },
   {
    "pattern": "http.cookies.SimpleCookie",
    "match": "suffix",
    "form": "call",
-   "why": "istemci cerezlerinin ayristirilmasi"
+   "why": "istemci cerezlerinin ayristirilmasi",
+   "specificity": "specific"
   }
  ],
  "cwes": {
@@ -679,73 +764,85 @@
      "pattern": "os.path.basename",
      "match": "suffix",
      "form": "call",
-     "why": "dizin bilesenlerini atar"
+     "why": "dizin bilesenlerini atar",
+     "strength": "strong"
     },
     {
      "pattern": "os.path.normpath",
      "match": "suffix",
      "form": "call",
-     "why": "'..' bilesenlerini cozer; tek basina yetmez, kanit adayi"
+     "why": "'..' bilesenlerini cozer; tek basina yetmez, kanit adayi",
+     "strength": "weak"
     },
     {
      "pattern": "os.path.realpath",
      "match": "suffix",
      "form": "call",
-     "why": "kanonik yol; kok karsilastirmasiyla birlikte kanit adayi"
+     "why": "kanonik yol; kok karsilastirmasiyla birlikte kanit adayi",
+     "strength": "weak"
     },
     {
      "pattern": "os.path.abspath",
      "match": "suffix",
      "form": "call",
-     "why": "mutlak yol; kok karsilastirmasiyla birlikte kanit adayi"
+     "why": "mutlak yol; kok karsilastirmasiyla birlikte kanit adayi",
+     "strength": "weak"
     },
     {
      "pattern": "os.path.commonpath",
      "match": "suffix",
      "form": "call",
-     "why": "yolun kok dizin altinda oldugunu denetler"
+     "why": "yolun kok dizin altinda oldugunu denetler",
+     "strength": "weak"
     },
     {
      "pattern": "?.resolve",
      "match": "attr",
      "form": "call",
-     "why": "Path kanonik yolu; kok karsilastirmasiyla birlikte kanit adayi"
+     "why": "Path kanonik yolu; kok karsilastirmasiyla birlikte kanit adayi",
+     "strength": "weak"
     },
     {
      "pattern": "?.is_relative_to",
      "match": "attr",
      "form": "call",
-     "why": "yolun kok dizin altinda oldugunu denetler"
+     "why": "yolun kok dizin altinda oldugunu denetler",
+     "strength": "strong"
     },
     {
      "pattern": "?.relative_to",
      "match": "attr",
      "form": "call",
-     "why": "kok disindaki yolda hata verir"
+     "why": "kok disindaki yolda hata verir",
+     "strength": "strong"
     },
     {
      "pattern": "secure_filename",
      "match": "exact",
      "form": "call",
-     "why": "Werkzeug: dosya adini guvenli bicime indirger"
+     "why": "Werkzeug: dosya adini guvenli bicime indirger",
+     "strength": "strong"
     },
     {
      "pattern": "?.secure_filename",
      "match": "attr",
      "form": "call",
-     "why": "Werkzeug: dosya adini guvenli bicime indirger"
+     "why": "Werkzeug: dosya adini guvenli bicime indirger",
+     "strength": "strong"
     },
     {
      "pattern": "safe_join",
      "match": "exact",
      "form": "call",
-     "why": "kok dizin disina cikan birlestirmeyi reddeder"
+     "why": "kok dizin disina cikan birlestirmeyi reddeder",
+     "strength": "strong"
     },
     {
      "pattern": "?.safe_join",
      "match": "attr",
      "form": "call",
-     "why": "kok dizin disina cikan birlestirmeyi reddeder"
+     "why": "kok dizin disina cikan birlestirmeyi reddeder",
+     "strength": "strong"
     }
    ]
   },
@@ -885,19 +982,15 @@
      "pattern": "shlex.quote",
      "match": "suffix",
      "form": "call",
-     "why": "kabuk metakarakterlerini tirnaklar"
+     "why": "kabuk metakarakterlerini tirnaklar",
+     "strength": "strong"
     },
     {
      "pattern": "shlex.join",
      "match": "suffix",
      "form": "call",
-     "why": "arguman listesini tirnaklayarak birlestirir"
-    },
-    {
-     "pattern": "shlex.split",
-     "match": "suffix",
-     "form": "call",
-     "why": "komutu arguman listesine boler; kabuk yorumu olmadan kullanim adayi"
+     "why": "arguman listesini tirnaklayarak birlestirir",
+     "strength": "strong"
     }
    ]
   },
@@ -965,49 +1058,57 @@
      "pattern": "html.escape",
      "match": "suffix",
      "form": "call",
-     "why": "HTML ozel karakterlerini kacislar"
+     "why": "HTML ozel karakterlerini kacislar",
+     "strength": "strong"
     },
     {
      "pattern": "markupsafe.escape",
      "match": "suffix",
      "form": "call",
-     "why": "HTML ozel karakterlerini kacislar"
+     "why": "HTML ozel karakterlerini kacislar",
+     "strength": "strong"
     },
     {
      "pattern": "escape",
      "match": "exact",
      "form": "call",
-     "why": "HTML kacislama adayi; hangi escape oldugu is 5'te dogrulanir"
+     "why": "HTML kacislama adayi; hangi escape oldugu is 5'te dogrulanir",
+     "strength": "weak"
     },
     {
      "pattern": "?.escape",
      "match": "attr",
      "form": "call",
-     "why": "HTML kacislama adayi; hangi escape oldugu is 5'te dogrulanir"
+     "why": "HTML kacislama adayi; hangi escape oldugu is 5'te dogrulanir",
+     "strength": "weak"
     },
     {
      "pattern": "xml.sax.saxutils.escape",
      "match": "suffix",
      "form": "call",
-     "why": "XML/HTML ozel karakterlerini kacislar"
+     "why": "XML/HTML ozel karakterlerini kacislar",
+     "strength": "strong"
     },
     {
      "pattern": "xml.sax.saxutils.quoteattr",
      "match": "suffix",
      "form": "call",
-     "why": "oznitelik degerini kacislayip tirnaklar"
+     "why": "oznitelik degerini kacislayip tirnaklar",
+     "strength": "strong"
     },
     {
      "pattern": "format_html",
      "match": "exact",
      "form": "call",
-     "why": "Django: argumanlari kacislayarak HTML kurar"
+     "why": "Django: argumanlari kacislayarak HTML kurar",
+     "strength": "strong"
     },
     {
      "pattern": "?.format_html",
      "match": "attr",
      "form": "call",
-     "why": "Django: argumanlari kacislayarak HTML kurar"
+     "why": "Django: argumanlari kacislayarak HTML kurar",
+     "strength": "strong"
     }
    ]
   },
@@ -1069,31 +1170,36 @@
      "pattern": "?.replace",
      "match": "attr",
      "form": "call",
-     "why": "CR/LF ayiklama adayi; arguman denetimi is 5'te"
+     "why": "CR/LF ayiklama adayi; arguman denetimi is 5'te",
+     "strength": "weak"
     },
     {
      "pattern": "?.splitlines",
      "match": "attr",
      "form": "call",
-     "why": "satirlara bolerek CR/LF ayiklama adayi"
+     "why": "satirlara bolerek CR/LF ayiklama adayi",
+     "strength": "weak"
     },
     {
      "pattern": "re.sub",
      "match": "suffix",
      "form": "call",
-     "why": "CR/LF ayiklama adayi; desen denetimi is 5'te"
+     "why": "CR/LF ayiklama adayi; desen denetimi is 5'te",
+     "strength": "weak"
     },
     {
      "pattern": "urllib.parse.quote",
      "match": "suffix",
      "form": "call",
-     "why": "CR/LF dahil ozel karakterleri yuzde kodlar"
+     "why": "CR/LF dahil ozel karakterleri yuzde kodlar",
+     "strength": "strong"
     },
     {
      "pattern": "email.header.Header",
      "match": "suffix",
      "form": "call",
-     "why": "basligi kodlayarak yazar"
+     "why": "basligi kodlayarak yazar",
+     "strength": "strong"
     }
    ]
   },
@@ -1131,19 +1237,22 @@
      "pattern": "?.parse",
      "match": "attr",
      "form": "call",
-     "why": "string.Formatter.parse ile alan adlarini denetleme adayi"
+     "why": "string.Formatter.parse ile alan adlarini denetleme adayi",
+     "strength": "weak"
     },
     {
      "pattern": "?.safe_substitute",
      "match": "attr",
      "form": "call",
-     "why": "string.Template: yalniz duz ad yerine koyar, oznitelik erisimi yok"
+     "why": "string.Template: yalniz duz ad yerine koyar, oznitelik erisimi yok",
+     "strength": "strong"
     },
     {
      "pattern": "?.substitute",
      "match": "attr",
      "form": "call",
-     "why": "string.Template: yalniz duz ad yerine koyar, oznitelik erisimi yok"
+     "why": "string.Template: yalniz duz ad yerine koyar, oznitelik erisimi yok",
+     "strength": "strong"
     }
    ]
   },
@@ -1235,37 +1344,43 @@
      "pattern": "repr",
      "match": "exact",
      "form": "call",
-     "why": "denetim karakterlerini kacisli bicimde gosterir"
+     "why": "denetim karakterlerini kacisli bicimde gosterir",
+     "strength": "strong"
     },
     {
      "pattern": "?.isprintable",
      "match": "attr",
      "form": "call",
-     "why": "yazdirilamaz karakter denetimi"
+     "why": "yazdirilamaz karakter denetimi",
+     "strength": "strong"
     },
     {
      "pattern": "?.translate",
      "match": "attr",
      "form": "call",
-     "why": "karakter esleme tablosuyla ayiklama adayi"
+     "why": "karakter esleme tablosuyla ayiklama adayi",
+     "strength": "weak"
     },
     {
      "pattern": "?.encode",
      "match": "attr",
      "form": "call",
-     "why": "unicode_escape ve benzeri kodlamayla kacislama adayi"
+     "why": "unicode_escape ve benzeri kodlamayla kacislama adayi",
+     "strength": "weak"
     },
     {
      "pattern": "re.sub",
      "match": "suffix",
      "form": "call",
-     "why": "denetim dizisi ayiklama adayi; desen denetimi is 5'te"
+     "why": "denetim dizisi ayiklama adayi; desen denetimi is 5'te",
+     "strength": "weak"
     },
     {
      "pattern": "?.replace",
      "match": "attr",
      "form": "call",
-     "why": "kacis/meta karakter ayiklama adayi; arguman denetimi is 5'te"
+     "why": "kacis/meta karakter ayiklama adayi; arguman denetimi is 5'te",
+     "strength": "weak"
     }
    ]
   },
@@ -1333,13 +1448,15 @@
      "pattern": "min",
      "match": "exact",
      "form": "call",
-     "why": "boyut ya da sayiyi ust sinira kirpar"
+     "why": "boyut ya da sayiyi ust sinira kirpar",
+     "strength": "weak"
     },
     {
      "pattern": "len",
      "match": "exact",
      "form": "call",
-     "why": "uzunluk siniri denetimi adayi"
+     "why": "uzunluk siniri denetimi adayi",
+     "strength": "weak"
     }
    ]
   },
@@ -1467,31 +1584,29 @@
      "pattern": "yaml.safe_load",
      "match": "suffix",
      "form": "call",
-     "why": "yalniz temel YAML turlerini kurar"
+     "why": "yalniz temel YAML turlerini kurar",
+     "strength": "strong"
     },
     {
      "pattern": "pickletools.genops",
      "match": "suffix",
      "form": "call",
-     "why": "pickle islem kodlarini calistirmadan tarar; denetim adayi"
+     "why": "pickle islem kodlarini calistirmadan tarar; denetim adayi",
+     "strength": "weak"
     },
     {
      "pattern": "pickletools.dis",
      "match": "suffix",
      "form": "call",
-     "why": "pickle islem kodlarini calistirmadan listeler"
+     "why": "pickle islem kodlarini calistirmadan listeler",
+     "strength": "weak"
     },
     {
      "pattern": "?.find_class",
      "match": "attr",
      "form": "call",
-     "why": "Unpickler sinif izin listesi kancasi"
-    },
-    {
-     "pattern": "hmac.compare_digest",
-     "match": "suffix",
-     "form": "call",
-     "why": "imzali veri denetimi adayi"
+     "why": "Unpickler sinif izin listesi kancasi",
+     "strength": "weak"
     }
    ]
   },
@@ -1583,49 +1698,43 @@
      "pattern": "urllib.parse.urlparse",
      "match": "suffix",
      "form": "call",
-     "why": "hedefin sema ve alan adini ayirir; izin listesi denetimi adayi"
+     "why": "hedefin sema ve alan adini ayirir; izin listesi denetimi adayi",
+     "strength": "weak"
     },
     {
      "pattern": "urllib.parse.urlsplit",
      "match": "suffix",
      "form": "call",
-     "why": "hedefin sema ve alan adini ayirir; izin listesi denetimi adayi"
-    },
-    {
-     "pattern": "urlparse",
-     "match": "exact",
-     "form": "call",
-     "why": "hedefin sema ve alan adini ayirir; izin listesi denetimi adayi"
-    },
-    {
-     "pattern": "urlsplit",
-     "match": "exact",
-     "form": "call",
-     "why": "hedefin sema ve alan adini ayirir; izin listesi denetimi adayi"
+     "why": "hedefin sema ve alan adini ayirir; izin listesi denetimi adayi",
+     "strength": "weak"
     },
     {
      "pattern": "url_has_allowed_host_and_scheme",
      "match": "exact",
      "form": "call",
-     "why": "Django: hedef alan adini izin listesiyle denetler"
+     "why": "Django: hedef alan adini izin listesiyle denetler",
+     "strength": "strong"
     },
     {
      "pattern": "?.url_has_allowed_host_and_scheme",
      "match": "attr",
      "form": "call",
-     "why": "Django: hedef alan adini izin listesiyle denetler"
+     "why": "Django: hedef alan adini izin listesiyle denetler",
+     "strength": "strong"
     },
     {
      "pattern": "is_safe_url",
      "match": "exact",
      "form": "call",
-     "why": "hedef alan adini izin listesiyle denetler"
+     "why": "hedef alan adini izin listesiyle denetler",
+     "strength": "strong"
     },
     {
      "pattern": "?.is_safe_url",
      "match": "attr",
      "form": "call",
-     "why": "hedef alan adini izin listesiyle denetler"
+     "why": "hedef alan adini izin listesiyle denetler",
+     "strength": "strong"
     }
    ]
   },
@@ -1693,31 +1802,36 @@
      "pattern": "min",
      "match": "exact",
      "form": "call",
-     "why": "boyut ya da adedi ust sinira kirpar"
+     "why": "boyut ya da adedi ust sinira kirpar",
+     "strength": "weak"
     },
     {
      "pattern": "len",
      "match": "exact",
      "form": "call",
-     "why": "adet ya da uzunluk siniri denetimi adayi"
+     "why": "adet ya da uzunluk siniri denetimi adayi",
+     "strength": "weak"
     },
     {
      "pattern": "asyncio.Semaphore",
      "match": "suffix",
      "form": "call",
-     "why": "eszamanli islem sayisini sinirlar"
+     "why": "eszamanli islem sayisini sinirlar",
+     "strength": "strong"
     },
     {
      "pattern": "asyncio.BoundedSemaphore",
      "match": "suffix",
      "form": "call",
-     "why": "eszamanli islem sayisini sinirlar"
+     "why": "eszamanli islem sayisini sinirlar",
+     "strength": "strong"
     },
     {
      "pattern": "threading.BoundedSemaphore",
      "match": "suffix",
      "form": "call",
-     "why": "eszamanli islem sayisini sinirlar"
+     "why": "eszamanli islem sayisini sinirlar",
+     "strength": "strong"
     }
    ]
   },
@@ -1851,37 +1965,43 @@
      "pattern": "defusedxml.ElementTree.fromstring",
      "match": "suffix",
      "form": "call",
-     "why": "varlik genisletmesini reddeden ayristirici"
+     "why": "varlik genisletmesini reddeden ayristirici",
+     "strength": "strong"
     },
     {
      "pattern": "defusedxml.ElementTree.parse",
      "match": "suffix",
      "form": "call",
-     "why": "varlik genisletmesini reddeden ayristirici"
+     "why": "varlik genisletmesini reddeden ayristirici",
+     "strength": "strong"
     },
     {
      "pattern": "defusedxml.minidom.parseString",
      "match": "suffix",
      "form": "call",
-     "why": "varlik genisletmesini reddeden ayristirici"
+     "why": "varlik genisletmesini reddeden ayristirici",
+     "strength": "strong"
     },
     {
      "pattern": "defusedxml.lxml.fromstring",
      "match": "suffix",
      "form": "call",
-     "why": "varlik genisletmesini reddeden ayristirici"
+     "why": "varlik genisletmesini reddeden ayristirici",
+     "strength": "strong"
     },
     {
      "pattern": "defusedxml.defuse_stdlib",
      "match": "suffix",
      "form": "call",
-     "why": "stdlib ayristiricilarini yamar"
+     "why": "stdlib ayristiricilarini yamar",
+     "strength": "strong"
     },
     {
      "pattern": "etree.XMLParser",
      "match": "suffix",
      "form": "call",
-     "why": "resolve_entities/huge_tree argumanlarina bagli; is 5'te denetlenir"
+     "why": "resolve_entities/huge_tree argumanlarina bagli; is 5'te denetlenir",
+     "strength": "weak"
     }
    ]
   },
@@ -1937,19 +2057,22 @@
      "pattern": "min",
      "match": "exact",
      "form": "call",
-     "why": "miktari ust sinira kirpar"
+     "why": "miktari ust sinira kirpar",
+     "strength": "weak"
     },
     {
      "pattern": "max",
      "match": "exact",
      "form": "call",
-     "why": "miktari alt sinira kirpar (negatif deger)"
+     "why": "miktari alt sinira kirpar (negatif deger)",
+     "strength": "weak"
     },
     {
      "pattern": "len",
      "match": "exact",
      "form": "call",
-     "why": "belirtilen miktarin gercek uzunlukla karsilastirilmasi adayi"
+     "why": "belirtilen miktarin gercek uzunlukla karsilastirilmasi adayi",
+     "strength": "weak"
     }
    ]
   },
@@ -2065,13 +2188,15 @@
      "pattern": "len",
      "match": "exact",
      "form": "call",
-     "why": "girdi uzunlugu siniri adayi"
+     "why": "girdi uzunlugu siniri adayi",
+     "strength": "weak"
     },
     {
      "pattern": "re.escape",
      "match": "suffix",
      "form": "call",
-     "why": "kullanici metnini desende duz metne indirger"
+     "why": "kullanici metnini desende duz metne indirger",
+     "strength": "strong"
     }
    ]
   },
@@ -2115,37 +2240,43 @@
      "pattern": "SandboxedEnvironment",
      "match": "exact",
      "form": "call",
-     "why": "kum havuzlu sablon ortami; guvensiz oznitelik erisimini keser"
+     "why": "kum havuzlu sablon ortami; guvensiz oznitelik erisimini keser",
+     "strength": "strong"
     },
     {
      "pattern": "?.SandboxedEnvironment",
      "match": "attr",
      "form": "call",
-     "why": "kum havuzlu sablon ortami; guvensiz oznitelik erisimini keser"
+     "why": "kum havuzlu sablon ortami; guvensiz oznitelik erisimini keser",
+     "strength": "strong"
     },
     {
      "pattern": "ImmutableSandboxedEnvironment",
      "match": "exact",
      "form": "call",
-     "why": "degistirilemez kum havuzlu sablon ortami"
+     "why": "degistirilemez kum havuzlu sablon ortami",
+     "strength": "strong"
     },
     {
      "pattern": "?.ImmutableSandboxedEnvironment",
      "match": "attr",
      "form": "call",
-     "why": "degistirilemez kum havuzlu sablon ortami"
+     "why": "degistirilemez kum havuzlu sablon ortami",
+     "strength": "strong"
     },
     {
      "pattern": "?.is_safe_attribute",
      "match": "attr",
      "form": "call",
-     "why": "kum havuzunun oznitelik izin denetimi"
+     "why": "kum havuzunun oznitelik izin denetimi",
+     "strength": "strong"
     },
     {
      "pattern": "?.is_safe_callable",
      "match": "attr",
      "form": "call",
-     "why": "kum havuzunun cagrilabilir izin denetimi"
+     "why": "kum havuzunun cagrilabilir izin denetimi",
+     "strength": "strong"
     }
    ]
   }

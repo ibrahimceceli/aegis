@@ -13,7 +13,21 @@ bakılmamıştır. Örneğe özel kural yoktur.
 Bir CWE ya `cwes` ya `out_of_taint` içindedir, ikisinde birden olamaz.
 `sinks` boş olamaz; `sanitizers` boş olabilir.
 
-Kalıp: {pattern, match, form, why}. `why` tek satır, boş olamaz.
+Kalıp: {pattern, match, form, why} ve listeye göre bir ek zorunlu alan.
+`why` tek satır, boş olamaz.
+  common_sources kalıbı: specificity
+         specific: adı kullanıcı/dış girdiyi doğrudan anlatır (HTTP istek
+                   alanları, argv, ortam değişkeni, stdin).
+         broad:    genel okuma/çözme çağrısı (`?.read`, `json.loads`,
+                   `base64.b64decode`); dönen veri girdi olabilir de olmayabilir de.
+  sanitizers kalıbı: strength
+         strong: çağrının kendisi bu CWE için nötrleştirir ya da reddeder.
+         weak:   yalnız aday; etkisi argümana, desene ya da sonrasındaki
+                 karşılaştırmaya bağlıdır (`?.replace`, `len`, `os.path.realpath`).
+  sinks kalıbı: ek alan yok.
+Bu iki işaretin iş 3–6'da nasıl kullanılacağına burada karar verilmez.
+Aynı kalıp hem kaynak hem bir CWE'nin havuzu olabilir (`?.read`: 400/770/1284);
+bu durum kaynağın gerekçesinde yazılıdır.
   form   call:   çağrılan şey (grafın `UnresolvedCall.callee` metni ya da çözülen
                  çağrının hedef düğümü).
          access: çağrısız öznitelik/ad erişimi (ör. `sys.argv`). Graf bugün
@@ -54,6 +68,11 @@ CWE_KEYS = {"name", "why", "sinks", "sanitizers"}
 PATTERN_KEYS = {"pattern", "match", "form", "why"}
 MATCH_KINDS = {"exact", "suffix", "attr"}
 FORMS = {"call", "access"}
+SPECIFICITY = {"specific", "broad"}
+STRENGTH = {"strong", "weak"}
+# liste -> (ek zorunlu alan, değer kümesi)
+SOURCE_EXTRA = ("specificity", SPECIFICITY)
+SANITIZER_EXTRA = ("strength", STRENGTH)
 
 _CWE_RE = re.compile(r"CWE-[1-9][0-9]*")
 
@@ -89,8 +108,10 @@ def _keys(where: str, obj: Any, keys: set) -> None:
         raise CatalogError(f"{where}: bilinmeyen alan {unknown}")
 
 
-def _check_pattern(where: str, p: Any) -> None:
-    _keys(where, p, PATTERN_KEYS)
+def _check_pattern(where: str, p: Any, extra: Optional[tuple] = None) -> None:
+    _keys(where, p, PATTERN_KEYS | ({extra[0]} if extra else set()))
+    if extra and p[extra[0]] not in extra[1]:
+        raise CatalogError(f"{where}: {extra[0]} {p[extra[0]]!r} {sorted(extra[1])} disinda")
     text, kind = p["pattern"], p["match"]
     if p["form"] not in FORMS:
         raise CatalogError(f"{where}: form {p['form']!r} {sorted(FORMS)} disinda")
@@ -108,14 +129,15 @@ def _check_pattern(where: str, p: Any) -> None:
     _why(where, p["why"])
 
 
-def _check_patterns(where: str, items: Any, allow_empty: bool) -> None:
+def _check_patterns(where: str, items: Any, allow_empty: bool,
+                    extra: Optional[tuple] = None) -> None:
     if not isinstance(items, list):
         raise CatalogError(f"{where}: liste bekleniyor")
     if not items and not allow_empty:
         raise CatalogError(f"{where}: bos liste")
     seen = set()
     for i, p in enumerate(items):
-        _check_pattern(f"{where}[{i}]", p)
+        _check_pattern(f"{where}[{i}]", p, extra)
         key = (p["pattern"], p["match"], p["form"])
         if key in seen:
             raise CatalogError(f"{where}[{i}]: tekrarlanan kalip {key}")
@@ -127,7 +149,8 @@ def validate(doc: Any, expected_cwes: Optional[Iterable[str]] = None) -> None:
     _keys("katalog", doc, TOP_KEYS)
     if doc["version"] != VERSION:
         raise CatalogError(f"version {doc['version']!r}, beklenen {VERSION!r}")
-    _check_patterns("common_sources", doc["common_sources"], allow_empty=False)
+    _check_patterns("common_sources", doc["common_sources"], allow_empty=False,
+                    extra=SOURCE_EXTRA)
     for side in ("cwes", "out_of_taint"):
         if not isinstance(doc[side], dict):
             raise CatalogError(f"{side}: nesne bekleniyor")
@@ -140,7 +163,8 @@ def validate(doc: Any, expected_cwes: Optional[Iterable[str]] = None) -> None:
             raise CatalogError(f"{cwe}: bos ad")
         _why(cwe, entry["why"])
         _check_patterns(f"{cwe}.sinks", entry["sinks"], allow_empty=False)
-        _check_patterns(f"{cwe}.sanitizers", entry["sanitizers"], allow_empty=True)
+        _check_patterns(f"{cwe}.sanitizers", entry["sanitizers"], allow_empty=True,
+                        extra=SANITIZER_EXTRA)
     for cwe, why in doc["out_of_taint"].items():
         _why(f"out_of_taint.{cwe}", why)
     both = sorted(doc["cwes"].keys() & doc["out_of_taint"].keys())
