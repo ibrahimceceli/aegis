@@ -47,6 +47,10 @@ docs/*.pdf
 # data/graphs: ornek basina graf JSON'lari git disi; yalnizca ozet izlenir
 /data/graphs/*
 !/data/graphs/summary.tsv
+# data/taint: yalnizca katalog izlenir
+!/data/taint/
+/data/taint/*
+!/data/taint/catalog.json
 
 # data/vul4py: ic ice upstream deposu (tabudz/vul4py, lisanssiz).
 # Kopyalanmaz; bizim farkimiz patches/vul4py_oracle_v2.patch icinde.
