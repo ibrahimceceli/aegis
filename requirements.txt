@@ -8,3 +8,5 @@ pytest>=8.0
 torch==2.14.1
 transformers==5.20.2
 numpy==2.5.4
+# Hafta 7 iş 4: tamsayı programlama (K3: PuLP + CBC). 2.9.0 CBC 2.10.3'ü paket içinde getirir; 4.x getirmiyor.
+pulp==2.9.0
