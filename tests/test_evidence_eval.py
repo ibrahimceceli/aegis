@@ -510,6 +510,21 @@ def test_input_checks_exit_2_and_write_nothing(tmp_path, breakage, msg, capsys):
     assert sorted(p.name for p in out.iterdir()) == ["CRITERIA.md"]
 
 
+def test_prompts_sha_ignores_crlf(tmp_path):
+    """İstem dosyası CRLF ile durunca da LF sha'sı kabul edilir; çıktılar aynı."""
+    w = make_world(tmp_path)
+    lf_sha = sha(w["prompts"].read_bytes())
+    out_lf, out_crlf = tmp_path / "lf", tmp_path / "crlf"
+    for out in (out_lf, out_crlf):
+        assert evaluate(w, out, "--criteria-only") == 0
+    assert evaluate(w, out_lf, prompts_sha=lf_sha) == 0
+    w["prompts"].write_bytes(w["prompts"].read_bytes().replace(b"\n", b"\r\n"))
+    assert evaluate(w, out_crlf, prompts_sha=lf_sha) == 0
+    for f in sorted(p.name for p in out_lf.iterdir()):
+        if f != "timing.tsv":
+            assert (out_lf / f).read_bytes() == (out_crlf / f).read_bytes(), f
+
+
 def test_selection_scripts_do_not_read_corrections():
     """Düzeltme aralıkları yalnız değerlendirmede: iş 3-5 betikleri coverage.tsv okumaz."""
     for name in ("select_evidence.py", "solve_evidence_ip.py", "select_baselines.py"):

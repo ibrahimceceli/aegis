@@ -50,7 +50,8 @@ Ek denetimler (hesaptan önce; tutmazsa çıkış kodu 2, hiçbir çıktı yazı
      meta'sının coverage_sha256'sı; vuln_id, path, a, b, status, node_id sütunları var;
      örnek kümesi aday kümeninki; satır sahibi denetimleri (evidence_eval.build_target);
      her örnekte seeds_loc düğüm kümesi coverage.tsv node_id kümesiyle aynı.
- 16. Istem dosyasının sha256'sı DIRECT_V2_SHA256; vuln_id tekrarsız; her örnek var,
+ 16. Istem dosyasının (CRLF -> LF normalize edilmiş; git blob'uyla aynı) sha256'sı
+     DIRECT_V2_SHA256; vuln_id tekrarsız; her örnek var,
      prompt_version direct-v2, context [yol, başlangıç, bitiş] listesi.
 Koşu sırasındaki denetim (tutmazsa çıkış kodu 2, hiçbir çıktı yazılmaz):
  17. Açgözlü seçim (evidence_select.select_all) her koşuda TIMING_REPS kez yeniden
@@ -438,7 +439,9 @@ def read_direct(path: Path, expected_sha: str, vids: list) -> tuple[dict, str]:
     """Denetim 16. (vuln_id -> (context aralıkları, est_prompt_tokens), sha)."""
     if not path.is_file():
         raise InputError(f"istem dosyası yok: {path}")
-    blob = path.read_bytes()
+    # Ana dizindeki çalışma kopyası CRLF olabilir (autocrlf, .gitattributes'tan önce
+    # çekilmiş); içerik git blob'uyla aynıdır. sha satır sonundan bağımsız alınır.
+    blob = path.read_bytes().replace(b"\r\n", b"\n")
     got = sha256_bytes(blob)
     expect("istem dosyası sha256", expected_sha, got)
     out: dict = {}
