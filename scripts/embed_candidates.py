@@ -38,7 +38,7 @@ Denetimler (hepsi modelden önce; biri tutmazsa çıkış kodu 2, hiçbir çıkt
      Dosyadan yeniden kurulan düğümler (kimlik, tür, başlangıç, bitiş, imza) grafınkiyle
      aynı.
   4. Advisory: dosyanın sha256'sı (yoksa "absent") meta'ya; sorgu metni istem
-     dosyasındaki o örneğin kullanıcı mesajının 2.-3. satırıyla aynı (istemde yoksa ya
+     dosyasındaki o örneğin kullanıcı mesajındaki aralıkla aynı (EE.prompt_has_query) (istemde yoksa ya
      da farklıysa durur).
   5. Model: dizin var; gizli olmayan dosya kümesi MODEL_SHA256'nın anahtarları, her
      dosyanın sha256'sı sabitteki; MODEL_REVISION boş değil. Model yoksa ağdan
@@ -116,7 +116,14 @@ MODEL_NAME = "microsoft/unixcoder-base"
 # Hugging Face commit'i ve dosya sha256'ları: model indirildikten sonra ana oturumda
 # --print-model-sha çıktısından sabitlenir. Boşken koşu denetim 5'te durur.
 MODEL_REVISION = "5604afdc964f6c53782a6813140ade5216b99006"
-MODEL_SHA256: dict[str, str] = {}
+MODEL_SHA256: dict[str, str] = {
+    "config.json": "a7c07558348da020fb6055541fd593f21a6f0142a398da17bc452d50d3aef927",
+    "merges.txt": "3b84414c9f8804a621da0fd4bfe77104ef536c350baaaf3c99003356b0cc85f4",
+    "pytorch_model.bin": "6732b60037b086557e4c731c3748c99b4fec735d9ffe3c4c70061fd142e6b9d9",
+    "special_tokens_map.json": "c611b1f7d416eb001ee4f293d903ea8c88e703463f1d403f1866a0352743fd00",
+    "tokenizer_config.json": "44b6e7a4fd703a619b6f8c297a8799f71ac14fdcb7f2d1ad8d8211649abed5e4",
+    "vocab.json": "81c76e8f61bb1df102044d9b3d72070e3b2ac4d484b087ecb23b8633d6874f4b",
+}
 MAX_POSITIONS = 1026  # RoBERTa: 1 024 konum + padding_idx ofseti 2
 MAX_TOKENS = 1024     # özel tokenlar dahil; içerik en çok 1 020
 ENCODER_ONLY_TOKEN = "<encoder-only>"
@@ -419,7 +426,7 @@ def main(argv: Optional[Sequence[str]] = None,
                 q = EE.query_text(vid, *BP.advisory_info(vid))
                 if vid not in prompts:
                     raise InputError(f"{vid}: istem dosyasında yok")
-                if prompts[vid].split("\n")[1:3] != q.split("\n"):
+                if not EE.prompt_has_query(prompts[vid], vid, q):
                     raise InputError(f"{vid}: sorgu metni istemdekiyle aynı değil")
                 queries[vid] = q
             adv_digest = sha256_bytes("".join(f"{v}\t{s}\n" for v, s in adv_sha.items())

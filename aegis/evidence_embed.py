@@ -18,10 +18,13 @@ aegis.codegraph'ın own_tokens için saydığı metnin aynısıdır: own_texts, 
 sayacı kaydeden bir sayaçla çağırır ve düğüm başına ikinci metni (own) alır; kural
 codegraph'ta tek yerde kalır (satır düzeyinde doğrudan çocuklar çıkarılır).
 
-Sorgu metni (query_text): istemin modele gösterdiği iki satır, aegis.prompting.
-build_user_prompt'un 2. ve 3. satırı ("Weakness type: ...", "Description: ..."),
-"\\n" ile. CWE ve özet scripts/build_prompts.py::advisory_info'dan gelir; burada yeni
-metin yazılmaz.
+Sorgu metni (query_text): istemin modele gösterdiği aralık: aegis.prompting.
+build_user_prompt'un ilk satırından ("Vulnerability: <id>") sonra başlayıp kod
+bölümünün başlığından (QUERY_END) önce biten metin, yani "Weakness type: ..." ve
+"Description: ..." satırları; özet çok satırlıysa (boş satır içerse bile) bütünüyle.
+CWE ve özet scripts/build_prompts.py::advisory_info'dan gelir; burada yeni metin
+yazılmaz. prompt_has_query istem dosyasındaki kullanıcı mesajında aynı aralığı
+karşılaştırır.
 
 Kesme (encode_one): ids = tokenizer.encode(metin); n_tokens = len(ids) (özel tokenlar
 hariç). Özel tokenlarla birlikte max_tokens'ı aşan metin baştan kesilir: ilk
@@ -51,6 +54,8 @@ from aegis import codegraph as G
 from aegis import prompting as P
 
 NPY_MAGIC = b"\x93NUMPY\x01\x00"
+# build_user_prompt'ta açıklamadan sonra gelen ilk sabit metin (boş satır + kod başlığı)
+QUERY_END = "\n\nVulnerable code (the vulnerability is in or around these excerpts):\n"
 
 
 class Tokenizer(Protocol):
@@ -91,10 +96,25 @@ def node_text(kind: str, path: str, qualname: str, signature: str | None, own: s
     return f"# {path}::{qualname}\n# {signature}\n{own}"
 
 
+def _query_head(vuln_id: str) -> str:
+    return f"Vulnerability: {vuln_id}\n"
+
+
 def query_text(vuln_id: str, cwes: list[str], summary: str) -> str:
-    lines = P.build_user_prompt(vuln_id, cwes, summary, []).split("\n")
-    assert lines[1].startswith("Weakness type: ") and lines[2].startswith("Description: ")
-    return "\n".join(lines[1:3])
+    full = P.build_user_prompt(vuln_id, cwes, summary, [])
+    head = _query_head(vuln_id)
+    if not full.startswith(head):
+        raise EmbedError(f"istem kalıbı beklenmiyor: {full[:40]!r}")
+    end = full.rindex(QUERY_END)  # özet bu metni içerse bile kalıbınki sonuncudur
+    q = full[len(head):end]
+    if not q.startswith("Weakness type: ") or "\nDescription: " not in q:
+        raise EmbedError(f"istem kalıbı beklenmiyor: {q[:40]!r}")
+    return q
+
+
+def prompt_has_query(user: str, vuln_id: str, query: str) -> bool:
+    """Kullanıcı mesajı tam olarak başlık + sorgu + QUERY_END ile mi başlıyor."""
+    return user.startswith(_query_head(vuln_id) + query + QUERY_END)
 
 
 def encode_one(tok: Tokenizer, text: str, max_tokens: int) -> tuple[list[int], int, int]:

@@ -80,7 +80,8 @@ def fake_loader(calls=None):
 
 def advisory(vid):
     if vid == A:
-        return {"database_specific": {"cwe_ids": ["CWE-79", "CWE-20"]}, "summary": "XSS in x"}
+        return {"database_specific": {"cwe_ids": ["CWE-79", "CWE-20"]},
+                "summary": "XSS in x\n\nSecond paragraph.\nLast line."}  # çok satırlı
     return None  # B: advisory dosyası yok
 
 
@@ -188,6 +189,16 @@ def test_query_text_is_prompt_lines():
         assert EE.query_text("CVE-X", cwes, summ) == "\n".join(user.split("\n")[1:3])
     assert EE.query_text("CVE-X", [], "") == "Weakness type: unknown\nDescription: (not available)"
     assert EE.query_text("CVE-X", ["CWE-1"], "s") == "Weakness type: CWE-1\nDescription: s"
+
+
+def test_query_text_keeps_multiline_description():
+    summ = "First line.\n\nSecond paragraph.\nVulnerable code is here."
+    q = EE.query_text("CVE-X", ["CWE-79"], summ)
+    assert q == f"Weakness type: CWE-79\nDescription: {summ}"
+    user = P.build_user_prompt("CVE-X", ["CWE-79"], summ, [P.Excerpt("a.py", 1, 2, "x = 1")])
+    assert EE.prompt_has_query(user, "CVE-X", q)
+    assert not EE.prompt_has_query(user, "CVE-X", q.split("\n\n")[0])  # kesik sorgu tutmaz
+    assert not EE.prompt_has_query(user, "CVE-Y", q)
 
 
 def test_script_query_uses_build_prompts_advisory_info(world):
