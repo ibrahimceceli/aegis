@@ -1,0 +1,2 @@
+path_no	vuln_id	cwe	node_id	position	line	col	text	pattern	strength	resolved
+9	CVE-2024-28102	CWE-770	jwcrypto/jwa.py::_EcdhEs._derive	sink	747	38	len	len	weak	0
