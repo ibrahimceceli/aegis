@@ -213,7 +213,7 @@ def make_world(base: Path, ranges=RANGES, direct=DIRECT) -> dict:
                          "est_prompt_tokens": 100 * (i + 1), "max_new_tokens": 1,
                          "messages": []}) for i, (v, ctx) in enumerate(direct.items())]
     w["prompts"] = base / "prompts.jsonl"
-    w["prompts"].write_text("\n".join(lines) + "\n", encoding="utf-8")
+    w["prompts"].write_bytes(("\n".join(lines) + "\n").encode("utf-8"))  # LF, platformdan bağımsız
     common = ["--candidates", str(w["cand"]), "--embeddings", str(w["embres"]),
               "--emb", str(w["emb"]), "--tokenizer", str(w["tok"])]
     w["select"], w["ip"], w["baselines"] = base / "sel", base / "ip", base / "base"
