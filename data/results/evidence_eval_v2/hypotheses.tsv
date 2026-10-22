@@ -1,0 +1,22 @@
+hypothesis	arm	budget	a	tau_q	b	quantity	numerator	denominator	value
+H5	taint	6000	v2	90	topk	n	32	32	
+H5	taint	6000	v2	90	topk	wins	3	32	
+H5	taint	6000	v2	90	topk	ties	19	32	
+H5	taint	6000	v2	90	topk	losses	10	32	
+H5	taint	6000	v2	90	topk	n_test	13	32	
+H5	taint	6000	v2	90	topk	p	189	2048	0.09228515625
+H5	taint	6000	v2	90	topk	verdict			tutmadi
+H6	loc	6000	v2	90	v1	n	32	32	
+H6	loc	6000	v2	90	v1	wins	21	32	
+H6	loc	6000	v2	90	v1	ties	10	32	
+H6	loc	6000	v2	90	v1	losses	1	32	
+H6	loc	6000	v2	90	v1	n_test	22	32	
+H6	loc	6000	v2	90	v1	p	23	2097152	1.0967254638671875e-05
+H6	loc	6000	v2	90	v1	verdict			tuttu
+H7	taint	6000	v2	90	v1	n	32	32	
+H7	taint	6000	v2	90	v1	wins	5	32	
+H7	taint	6000	v2	90	v1	ties	26	32	
+H7	taint	6000	v2	90	v1	losses	1	32	
+H7	taint	6000	v2	90	v1	n_test	6	32	
+H7	taint	6000	v2	90	v1	p	7	32	0.21875
+H7	taint	6000	v2	90	v1	verdict			tuttu
