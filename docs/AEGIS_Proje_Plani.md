@@ -388,7 +388,9 @@ tetikleyemiyorsa savuşturulmuş sayılır).
 
 ### 6.3.1 Oracle geçerlilik deneyi ve mutasyon kapsamı (LLM onarım sayısından bağımsız)
 
-> **Durum: taslak.** Hocayla görüşülüp onaylanacak.
+> **Durum: onaylandı (2026-11-09).** Danışman, ara raporda (Bölüm 2.7 ve III) tanımlanan biçimiyle
+> onayladı: yalnız resmî exploit girdisini engelleyen sahte yamalar ve parçası çıkarılmış resmî yamalar;
+> raporlanan değer oracle'ın bunları PGS < 1 ile yakalama oranı.
 
 **Sorun.** PGS ve Yanıltıcı Onarım Oranı yalnızca iki koşulu birlikte sağlayan örneklerde
 ölçülebilir: (i) modelin yaması mevcut oracle'ı geçmiş olmalı, (ii) örnek mutasyona uygun olmalı.
