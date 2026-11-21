@@ -247,7 +247,11 @@ def test_new_file_call_matches_controls():
     ("pkg/m.py", True), ("tests/x.py", False), ("pkg/test_x.py", False),
     ("pkg/x_test.py", False), ("conftest.py", False), ("pkg/testing/x.py", False),
     ("backported_support/x.py", False), ("pkg/x.txt", False), ("../x.py", False),
-    ("/abs/x.py", False), ("pkg//x.py", False)])
+    ("/abs/x.py", False), ("pkg//x.py", False),
+    ("C:/x.py", False), ("C:x.py", False), ("pkg/a:b.py", False), ("./x.py", False),
+    ("pkg/./x.py", False), ("pkg/x\t.py", False), ("pkg/x\r.py", False), ("pkg/x\n.py", False),
+    ("pkg/x\x01.py", False), ("pkg/.hidden.py", True), ("pkg/a.b/x.py", True),
+    ("pkg/ünicode_m.py", True)])
 def test_path_problem(path, ok):
     assert (H.path_problem(path) is None) == ok
 

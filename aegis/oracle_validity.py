@@ -81,8 +81,38 @@ def load_gold(gold_dir: Path) -> list[tuple[str, bytes]]:
     return out
 
 
+TREE_PLACEHOLDER = "<kopya>"
+PATCH_PLACEHOLDER = "<yama>"
+TMP_PLACEHOLDER = "<gecici>"
+
+
+def _path_forms(p: Path) -> set[str]:
+    forms = {str(p), p.as_posix()}
+    try:
+        r = p.resolve()
+        forms |= {str(r), r.as_posix()}
+    except OSError:
+        pass
+    return {f for f in forms if f}
+
+
+def scrub_paths(msg: str, replacements: list[tuple[Path, str]]) -> str:
+    """Makine yollarını yer tutucuyla değiştirir (manifest makineden bağımsız kalsın).
+
+    Uzun yol önce: yama dosyası ve kopya ağacı, sonra ortak geçici kök.
+    """
+    pairs = sorted(((f, ph) for p, ph in replacements for f in _path_forms(p)),
+                   key=lambda t: len(t[0]), reverse=True)
+    for form, ph in pairs:
+        msg = msg.replace(form, ph)
+    return msg
+
+
 def git_apply_check(tree: Path, patch: bytes, scratch: Path, name: str) -> None:
-    """Geçici kopyada `git apply --check`; başarısızsa CaseError (stderr ile)."""
+    """Geçici kopyada `git apply --check`; başarısızsa CaseError (stderr ile).
+
+    İletideki geçici yollar (yama dosyası, kopya ağacı, ortak kök) yer tutucuyla değişir.
+    """
     pfile = scratch / name
     pfile.write_bytes(patch)
     env = {k: v for k, v in os.environ.items() if k not in GIT_ENV_DROP}
@@ -91,4 +121,6 @@ def git_apply_check(tree: Path, patch: bytes, scratch: Path, name: str) -> None:
                           capture_output=True, text=True, encoding="utf-8", errors="replace")
     if proc.returncode != 0:
         msg = (proc.stderr or proc.stdout).strip().replace("\n", " | ")
+        msg = scrub_paths(msg, [(pfile, PATCH_PLACEHOLDER), (tree, TREE_PLACEHOLDER),
+                                (scratch, TMP_PLACEHOLDER), (tree.parent, TMP_PLACEHOLDER)])
         raise CaseError(f"{name}: git apply --check başarısız (çıkış {proc.returncode}): {msg}")

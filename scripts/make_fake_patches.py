@@ -15,7 +15,7 @@ Girdi : data/oracle_validity/gold/<vid>.diff, sha256.txt   (örnek kümesi ve S6
 
 Biçim gold ile bayt bayt aynıdır (scripts/controls.py): değişen her dosya için
 aegis/hunks.udiff (difflib n=3, `--- a/<yol>` / `+++ b/<yol>`), dosyalar yol sırasıyla
-art arda. Kaynak aegis/hunks.read ile (controls.py gibi) okunur.
+art arda. Kaynak katı UTF-8 ile çözülür (geçerli UTF-8'de aegis/hunks.read ile aynı sonuç).
 
 Girdi denetimleri (tutmazsa çıkış kodu 2, hiçbir çıktı yazılmaz):
   G1. Gold dizini sha256.txt ile tutarlı (aegis/oracle_validity.load_gold).
@@ -30,10 +30,12 @@ hatada çıktı dizinine dokunulmaz; yazma sırasındaki OSError'da çıktı diz
 Örnek denetimleri (tutmazsa o örnek durur: yama yazılmaz, manifestte `durdu: <neden>`,
 stderr'e neden):
   S2. Düzenlenmiş her dosya test dışı .py (aegis/hunks.path_problem) ve data/src/<vid>'de
-      var (yeni dosya yok). Düzenlenmiş dosya UTF-8; düzenleyici izi yok: kaynakta olmayan
-      bir satır sonu türü (\\n, \\r\\n, \\r) ya da BOM farkı örneği durdurur (bütün dosyayı
-      değiştiren görünmez farkı yakalamak için; karttaki S1-S6'ya ek).
-      Kaynakla aynı olan dosya diff'e girmez; hiçbir dosya değişmemişse boş yama, durur.
+      var (yeni dosya yok). Kaynak ve düzenlenmiş dosya UTF-8. Düzenlenmiş her dosya
+      kaynaktan farklı (kaynakla aynı kalan kopya: `değişmemiş dosya`; hiçbiri değişmemişse
+      `boş yama`). Düzenleyici izi yok (karttaki S1-S6'ya ek; bütün dosyayı değiştiren
+      görünmez farkı yakalamak için): BOM farkı, kaynakta olmayan bir satır sonu türü
+      (\\n, \\r\\n, \\r) ya da içeriği aynı kalıp yalnız satır sonu değişen satır örneği
+      durdurur.
   S3. Değişen her dosyanın eklenen satırlarında `# aegis-oracle-validity: sahte` işareti
       var; işaret o dosyanın zafiyetli kaynağında ve gold'da yok.
   S4. Diff aegis/hunks.parse_diff'ten geçiyor; zafiyetli kaynağa uygulanıp yeniden üretimi
@@ -48,15 +50,18 @@ durum. Örnek başına bir satır, gold sırasıyla (vid). dosya_sayisi diff'tek
 silinen +/- satırları, sha256 <vid>.diff baytlarının. yalniz_identity: yalnız identity
 örnekleri (Kararlar 2026-11-09 (1) ve (5): CVE-2024-56326, CVE-2025-27516) için 1, diğerleri
 0; bütün satırlarda dolu. durum: uretildi, icerik_yok ya da `durdu: <neden>` (son ikisinde
-sayı ve sha alanları boş). UTF-8, LF; zaman damgası ve makine yolu yok; iki koşu bayt bayt
-aynı. sha'lar iş 3'te CRITERIA.md'de dondurulur (Kararlar 2026-11-21 (a)).
+sayı ve sha alanları boş). UTF-8, LF; zaman damgası ve makine yolu yok (durma nedenlerinde
+vid ve göreli yol; git iletisindeki geçici yollar yer tutucuyla); iki koşu bayt bayt aynı.
+sha'lar iş 3'te CRITERIA.md'de dondurulur (Kararlar 2026-11-21 (a)).
 
 Çıkış kodu 0 yalnız bütün örnekler `uretildi` ise; `icerik_yok` ya da `durdu` varsa 1.
 
 --init <vid> <yol>... kipi: data/src/<vid>/<yol> dosyalarını bayt bayt
 sahte_edit/<vid>/<yol>'a kopyalar (İbrahim'in düzenleyeceği başlangıç). vid gold kümesinde
-olmalı (G1), yol test dışı .py ve kaynakta var olmalı; hedef varsa üzerine yazılmaz. Bir yol
-bile tutmazsa hiçbir şey kopyalanmaz (çıkış 2).
+olmalı (G1), yol test dışı .py ve kaynakta var olmalı, aynı dosyaya çözülen iki yol
+verilmemeli (os.path.normcase); hedef varsa üzerine yazılmaz. Ya hep ya hiç: ön denetim
+tutmazsa hiçbir şey yazılmaz (çıkış 2); yazarken OSError olursa bu koşuda oluşturulan
+dosyalar ve dizinler silinir (çıkış 3; silme de başarısızsa kalanlar listelenir).
 
 DB, varyant, payload_expr, exploit testi ve advisory okunmaz.
 
@@ -69,7 +74,8 @@ Kullanım:
 from __future__ import annotations
 
 import argparse
-import re
+import difflib
+import os
 import shutil
 import subprocess
 import sys
@@ -93,6 +99,7 @@ MANIFEST_COLUMNS = ("vid", "dosya_sayisi", "hunk_sayisi", "eklenen", "silinen",
                     "yalniz_identity", "sha256", "durum")
 STATUS_OK = "uretildi"
 STATUS_EMPTY = "icerik_yok"
+BOM = "\ufeff"
 _EOLS = ("\r\n", "\n", "\r")
 
 
@@ -109,7 +116,8 @@ class CaseResult:
 
 
 def _clean(s: str) -> str:
-    return s.replace("\t", " ").replace("\r", " ").replace("\n", " ")
+    """Manifest alanı: bütün satır ve sekme ayraçları tek boşluk."""
+    return " ".join(s.split())
 
 
 def _ident(vid: str) -> str:
@@ -120,14 +128,43 @@ def _empty_row(vid: str, status: str) -> tuple[str, ...]:
     return (vid, "", "", "", "", _ident(vid), "", status)
 
 
+def _eol(line: str) -> str:
+    for e in _EOLS:
+        if line.endswith(e):
+            return e
+    return ""
+
+
 def _eol_kinds(text: str) -> set[str]:
-    kinds = set()
+    kinds: set[str] = set()
     for ln in text.splitlines(keepends=True):
-        for e in _EOLS:
-            if ln.endswith(e):
-                kinds.add(e)
-                break
+        e = _eol(ln)
+        if e:
+            kinds.add(e)
     return kinds
+
+
+def _eol_only_changes(old: str, new: str) -> int:
+    """İçeriği aynı kalıp yalnız satır sonu değişen satır sayısı.
+
+    Satırlar satır sonu atılarak eşlenir (difflib); eşlenen çiftlerde tam satır farklıysa
+    fark yalnız satır sonundadır (son satıra satır sonu eklenmesi ya da silinmesi dahil).
+    """
+    a = old.splitlines(keepends=True)
+    b = new.splitlines(keepends=True)
+    sa = [ln[:len(ln) - len(_eol(ln))] for ln in a]
+    sb = [ln[:len(ln) - len(_eol(ln))] for ln in b]
+    n = 0
+    for i, j, size in difflib.SequenceMatcher(None, sa, sb, autojunk=False).get_matching_blocks():
+        n += sum(1 for k in range(size) if a[i + k] != b[j + k])
+    return n
+
+
+def _decode(data: bytes, what: str, rel: str) -> str:
+    try:
+        return data.decode("utf-8")
+    except UnicodeDecodeError as e:
+        raise CaseError(f"{what} UTF-8 değil: {rel}: {e}") from e
 
 
 def _edited_files(edit_dir: Path) -> list[str]:
@@ -156,39 +193,47 @@ def build_case(vid: str, gold: bytes, src_dir: Path, edit_dir: Path) -> CaseResu
             if problem:
                 raise CaseError(f"izin verilmeyen dosya ({problem}): {rel}")
         if not src_dir.is_dir():
-            raise CaseError(f"zafiyetli ağaç yok: {src_dir}")
+            raise CaseError(f"zafiyetli ağaç yok: data/src/{vid}")
         sources: dict[str, str] = {}
         edited: dict[str, str] = {}
         for rel in rels:
             sp = src_dir / rel
             if not sp.is_file():
                 raise CaseError(f"yeni dosya (zafiyetli ağaçta yok): {rel}")
-            sources[rel] = H.read(sp)
-            try:
-                edited[rel] = (edit_dir / rel).read_bytes().decode("utf-8")
-            except UnicodeDecodeError as e:
-                raise CaseError(f"düzenlenmiş dosya UTF-8 değil: {rel}: {e}") from e
+            sources[rel] = _decode(sp.read_bytes(), "kaynak", rel)
+            edited[rel] = _decode((edit_dir / rel).read_bytes(), "düzenlenmiş dosya", rel)
+        if all(edited[rel] == sources[rel] for rel in rels):
+            raise CaseError("boş yama: düzenlenmiş dosyalar zafiyetli kaynakla aynı")
+        for rel in rels:
             old, new = sources[rel], edited[rel]
-            if old.startswith("﻿") != new.startswith("﻿"):
+            if old == new:
+                raise CaseError(f"değişmemiş dosya: {rel}")
+            if old.startswith(BOM) != new.startswith(BOM):
                 raise CaseError(f"BOM farkı: {rel}")
             extra = _eol_kinds(new) - _eol_kinds(old)
             if _eol_kinds(old) and extra:
                 raise CaseError(f"kaynakta olmayan satır sonu türü {sorted(map(repr, extra))}: {rel}")
-        changed = [rel for rel in rels if edited[rel] != sources[rel]]
-        if not changed:
-            raise CaseError("boş yama: düzenlenmiş dosyalar zafiyetli kaynakla aynı")
+            n_eol = _eol_only_changes(old, new)
+            if n_eol:
+                raise CaseError(f"satır sonu değişmiş: {rel} ({n_eol} satır)")
+        changed = rels
         # S3 (kaynak)
         for rel in changed:
             if MARKER in sources[rel]:
                 raise CaseError(f"işaret zafiyetli kaynakta zaten var: {rel}")
-        text ="".join(H.udiff(rel, sources[rel], edited[rel]) for rel in changed)
+        text = "".join(H.udiff(rel, sources[rel], edited[rel]) for rel in changed)
         # S4
         try:
             files = H.parse_diff(text)
             rebuilt = H.rebuild(files, {rel: sources[rel] for rel in changed})
             applied = H.apply_files(files, {rel: sources[rel] for rel in changed})
         except H.HunkError as e:
-            raise CaseError(f"diff ayrıştırılamadı ya da uygulanamadı: {e}") from e
+            notes = [f"kaynak dosya satır sonsuz bitiyor: {rel}" for rel in changed
+                     if sources[rel] and not _eol(sources[rel])]
+            notes += [f"düzenlenmiş dosya satır sonsuz bitiyor: {rel}" for rel in changed
+                      if edited[rel] and not _eol(edited[rel])]
+            hint = f" ({'; '.join(notes)})" if notes else ""
+            raise CaseError(f"diff ayrıştırılamadı ya da uygulanamadı{hint}: {e}") from e
         if rebuilt != text:
             raise CaseError("yeniden üretilen diff aynı değil: " + H.first_difference(rebuilt, text))
         if applied != {rel: edited[rel] for rel in changed}:
@@ -270,45 +315,88 @@ def _load_gold(gold_dir: Path) -> list[tuple[str, bytes]]:
         raise InputError(f"sha256.txt UTF-8 değil: {e}") from e
 
 
+def _init_plan(gold_dir: Path, src_root: Path, edit_root: Path, vid: str,
+               rels: Sequence[str]) -> list[tuple[Path, Path]]:
+    """--init ön denetimi; hiçbir şey yazmaz. (kaynak, hedef) çiftleri."""
+    vids = [v for v, _ in _load_gold(gold_dir)]
+    if vid not in vids:
+        raise InputError(f"örnek gold kümesinde yok: {vid}")
+    seen: dict[str, str] = {}
+    pairs = []
+    for rel in rels:
+        problem = H.path_problem(rel)
+        if problem:
+            raise InputError(f"izin verilmeyen yol ({problem}): {rel}")
+        key = os.path.normcase(os.path.normpath(rel))
+        if key in seen:
+            raise InputError(f"aynı dosyaya çözülen iki yol: {seen[key]} ve {rel}")
+        seen[key] = rel
+        src = src_root / vid / rel
+        if not src.is_file():
+            raise InputError(f"kaynak dosya yok: {src}")
+        dst = edit_root / vid / rel
+        if dst.exists() or dst.is_symlink():
+            raise InputError(f"hedef zaten var, üzerine yazılmaz: {dst}")
+        pairs.append((src, dst))
+    return pairs
+
+
+def _rollback(files: Sequence[Path], dirs: Sequence[Path]) -> list[Path]:
+    """Bu koşuda oluşturulanları siler (dizinler en derinden); silinemeyenleri döner."""
+    left: list[Path] = []
+    for p in reversed(files):
+        try:
+            p.unlink()
+        except FileNotFoundError:
+            pass
+        except OSError:
+            left.append(p)
+    for d in reversed(dirs):
+        try:
+            d.rmdir()
+        except FileNotFoundError:
+            pass
+        except OSError:
+            left.append(d)
+    return left
+
+
 def run_init(gold_dir: Path, src_root: Path, edit_root: Path, vid: str, rels: Sequence[str]) -> int:
-    """--init: kaynak dosyaları düzenleme için sahte_edit'e kopyalar; üzerine yazmaz."""
+    """--init: kaynak dosyaları düzenleme için sahte_edit'e kopyalar; ya hep ya hiç."""
     try:
-        vids = [v for v, _ in _load_gold(gold_dir)]
-        if vid not in vids:
-            raise InputError(f"örnek gold kümesinde yok: {vid}")
-        if len(set(rels)) != len(rels):
-            raise InputError("aynı yol iki kez verildi")
-        pairs = []
-        for rel in rels:
-            problem = H.path_problem(rel)
-            if problem:
-                raise InputError(f"izin verilmeyen yol ({problem}): {rel}")
-            src = src_root / vid / rel
-            if not src.is_file():
-                raise InputError(f"kaynak dosya yok: {src}")
-            dst = edit_root / vid / rel
-            if dst.exists() or dst.is_symlink():
-                raise InputError(f"hedef zaten var, üzerine yazılmaz: {dst}")
-            pairs.append((src, dst))
+        pairs = _init_plan(gold_dir, src_root, edit_root, vid, rels)
     except InputError as e:
         print(f"HATA (girdi): {e}; hiçbir dosya kopyalanmadı", file=sys.stderr)
         return 2
     except OSError as e:
         print(f"HATA (ortam): {type(e).__name__}: {e}; hiçbir dosya kopyalanmadı", file=sys.stderr)
         return 3
-    done = []
+    made_files: list[Path] = []
+    made_dirs: list[Path] = []
     try:
         for src, dst in pairs:
-            dst.parent.mkdir(parents=True, exist_ok=True)
+            missing = []
+            d = dst.parent
+            while not d.exists():
+                missing.append(d)
+                d = d.parent
+            for d in reversed(missing):            # üstten alta
+                d.mkdir()
+                made_dirs.append(d)
             data = src.read_bytes()
             with open(dst, "xb") as f:             # "x": varsa yazmaz (yarış durumunda da)
+                made_files.append(dst)
                 f.write(data)
-            done.append(dst)
     except OSError as e:
-        print(f"HATA (ortam): kopyalarken {type(e).__name__}: {e}; kopyalanan: "
-              f"{[str(p) for p in done]}", file=sys.stderr)
+        left = _rollback(made_files, made_dirs)
+        if left:
+            print(f"HATA (ortam): kopyalarken {type(e).__name__}: {e}; geri alma tamamlanamadı, "
+                  f"kalanlar: {[str(p) for p in left]}", file=sys.stderr)
+        else:
+            print(f"HATA (ortam): kopyalarken {type(e).__name__}: {e}; oluşturulanlar silindi, "
+                  f"hiçbir dosya kopyalanmadı", file=sys.stderr)
         return 3
-    for dst in done:
+    for dst in made_files:
         print(f"hazırlandı: {dst}")
     return 0
 

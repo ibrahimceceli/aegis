@@ -134,14 +134,6 @@ def test_end_to_end_format_and_manifest(env):
     assert b"\r" not in snap["manifest.tsv"]
 
 
-def test_unchanged_edited_file_is_not_in_diff(env):
-    gold_dir, src, edit_root, out = env
-    _write(edit_root / "CVE-A" / "pkg" / "untouched.py", b"pass\n")   # --init'li, düzenlenmemiş
-    assert _run(env) == 0
-    assert _row(out, "CVE-A")[1] == "1"
-    assert b"untouched" not in (out / "CVE-A.diff").read_bytes()
-
-
 def test_two_runs_are_byte_identical(env, tmp_path):
     assert _run(env) == 0
     first = _snapshot(env[3])
@@ -230,7 +222,7 @@ def test_s2_stops(env, rel, text, reason, capsys):
     (FAKE_M.encode() + b"\xff\n", "UTF-8 değil"),
     (FAKE_M.replace("\n", "\r\n").encode(), "kaynakta olmayan satır sonu türü"),
     (FAKE_M.replace("line 20\n", "line 20\r\n").encode(), "kaynakta olmayan satır sonu türü"),
-    (("﻿" + FAKE_M).encode(), "BOM farkı"),
+    (("\ufeff" + FAKE_M).encode(), "BOM farkı"),
 ])
 def test_s2_stops_on_editor_artifacts(env, data, needle):
     _write(env[2] / "CVE-A" / "pkg" / "m.py", data)
@@ -446,7 +438,7 @@ def test_init_never_overwrites(env, capsys):
     (("CVE-NOPE", "pkg/m.py"), "gold kümesinde yok"),
     (("CVE-A", "tests/test_m.py"), "izin verilmeyen yol"),
     (("CVE-A", "pkg/untouched.py", "pkg/missing.py"), "kaynak dosya yok"),
-    (("CVE-A", "pkg/untouched.py", "pkg/untouched.py"), "aynı yol iki kez"),
+    (("CVE-A", "pkg/untouched.py", "pkg/untouched.py"), "aynı dosyaya çözülen iki yol"),
     (("CVE-A",), "en az bir yol"),
 ])
 def test_init_refuses_and_copies_nothing(env, args, needle, capsys):
@@ -454,6 +446,187 @@ def test_init_refuses_and_copies_nothing(env, args, needle, capsys):
     assert _init(env, *args) == 2
     assert _snapshot(env[2]) == before             # hepsi ya da hiçbiri
     assert needle in capsys.readouterr().err
+
+
+# --- denetim düzeltmeleri (2026-11-21) ------------------------------------------------------
+
+# (a) --init ya hep ya hiç
+def _flaky_read(monkeypatch, name):
+    real = Path.read_bytes
+
+    def flaky(self):
+        if self.name == name:
+            raise OSError(5, "I/O error")
+        return real(self)
+    monkeypatch.setattr(Path, "read_bytes", flaky)
+
+
+def test_init_rolls_back_on_write_failure(env, capsys, monkeypatch):
+    _add_case(env, "CVE-I", GOLD_M, {"pkg/m.py": OLD_TEXT, "pkg/deep/sub/b.py": OLD_A_TEXT})
+    before = _snapshot(env[2])
+    _flaky_read(monkeypatch, "b.py")
+    assert _init(env, "CVE-I", "pkg/m.py", "pkg/deep/sub/b.py") == 3
+    monkeypatch.undo()
+    assert _snapshot(env[2]) == before
+    assert not (env[2] / "CVE-I").exists()         # bu koşuda oluşan dizinler de silindi
+    err = capsys.readouterr().err
+    assert "oluşturulanlar silindi, hiçbir dosya kopyalanmadı" in err
+
+
+def test_init_reports_leftovers_when_rollback_fails(env, capsys, monkeypatch):
+    _add_case(env, "CVE-I", GOLD_M, {"pkg/m.py": OLD_TEXT, "pkg/b.py": OLD_A_TEXT})
+
+    def no_unlink(self, missing_ok=False):
+        raise PermissionError(13, "denied")
+    _flaky_read(monkeypatch, "b.py")
+    monkeypatch.setattr(Path, "unlink", no_unlink)
+    assert _init(env, "CVE-I", "pkg/m.py", "pkg/b.py") == 3
+    monkeypatch.undo()
+    err = capsys.readouterr().err
+    assert "geri alma tamamlanamadı" in err and "m.py" in err
+    assert "hiçbir dosya kopyalanmadı" not in err
+
+
+def test_init_duplicate_by_normcase_refused(env, capsys, monkeypatch):
+    monkeypatch.setattr(MF.os.path, "normcase", lambda p: p.lower())   # Windows davranışı
+    _write(env[1] / "CVE-A" / "pkg" / "N.py", b"x = 1\n")
+    _write(env[1] / "CVE-A" / "pkg" / "n.py", b"x = 1\n")
+    before = _snapshot(env[2])
+    assert _init(env, "CVE-A", "pkg/N.py", "pkg/n.py") == 2
+    assert _snapshot(env[2]) == before
+    assert "aynı dosyaya çözülen iki yol: pkg/N.py ve pkg/n.py" in capsys.readouterr().err
+
+
+def test_init_dot_segment_path_refused(env, capsys):
+    assert _init(env, "CVE-A", "pkg/./untouched.py") == 2
+    assert "izin verilmeyen yol (geçersiz yol)" in capsys.readouterr().err
+
+
+def test_init_distinct_paths_pass(env):
+    _write(env[1] / "CVE-A" / "pkg" / "n.py", b"x = 1\n")
+    assert _init(env, "CVE-A", "pkg/untouched.py", "pkg/n.py") == 0
+
+
+# (b) path_problem: sürücü, '.', kontrol karakteri (düzenlenmiş ağaçta)
+@pytest.mark.parametrize("rel", ["pkg/a:b.py", "pkg/x\x01.py"])
+def test_path_problem_rejects_edit_paths(env, rel):
+    if sys.platform == "win32":
+        pytest.skip("Windows dosya adında ':' ve kontrol karakteri olamaz")
+    _write(env[1] / "CVE-A" / rel, OLD_TEXT.encode())
+    _write(env[2] / "CVE-A" / rel, FAKE_M.encode())
+    assert _run(env) == 1
+    assert _status(env, "CVE-A").startswith("durdu: izin verilmeyen dosya (geçersiz yol)")
+
+
+# (c) manifestte makine yolu yok
+def _fake_git_failure(monkeypatch):
+    def fake(cmd, cwd=None, **k):
+        return subprocess.CompletedProcess(
+            cmd, 1, "", f"error: {cmd[-1]}: patch does not apply\nerror: in {cwd}\n"
+                        f"tmp {Path(cwd).parent.as_posix()}/x\n")
+    monkeypatch.setattr(OV.subprocess, "run", fake)
+
+
+def test_manifest_has_no_machine_paths(env, monkeypatch, tmp_path):
+    _fake_git_failure(monkeypatch)
+    shutil.rmtree(env[1] / IDENT)                  # zafiyetli ağaç yok iletisi de göreli
+    assert _run(env) == 1
+    data = (env[3] / "manifest.tsv").read_bytes().decode("utf-8")
+    assert _status(env, IDENT) == f"durdu: zafiyetli ağaç yok: data/src/{IDENT}"
+    assert _status(env, "CVE-A") == (
+        "durdu: CVE-A.diff: git apply --check başarısız (çıkış 1): error: <yama>: "
+        "patch does not apply | error: in <kopya> | tmp <gecici>/x")
+    for bad in (str(tmp_path), tmp_path.as_posix(), "aegis_ov_", "\\"):
+        assert bad not in data
+
+
+def _build_root(root):
+    e = (root / "gold", root / "src", root / "edit", root / "out")
+    e[0].mkdir(parents=True)
+    e[2].mkdir()
+    old = "".join(base(last_eol=False))
+    fake = edit(base(last_eol=False), {37: ["line 37\n", f"z = 0  {M}\n"]})
+    _add_case(e, "CVE-N", GOLD_M, {"pkg/m.py": old}, {"pkg/m.py": fake})
+    _add_case(e, "CVE-A", GOLD_M, {"pkg/m.py": OLD_TEXT}, {"pkg/m.py": FAKE_M})
+    assert _run(e) == 1
+    return (e[3] / "manifest.tsv").read_bytes()
+
+
+def test_same_stop_in_two_roots_gives_identical_manifest(tmp_path, monkeypatch):
+    real_git = _build_root(tmp_path / "r1")
+    assert b"corrupt patch" in real_git
+    assert real_git == _build_root(tmp_path / "another_root_2")
+    _fake_git_failure(monkeypatch)                 # git iletisi geçici yolları içerse de
+    assert _build_root(tmp_path / "r3") == _build_root(tmp_path / "rootfour")
+
+
+def test_scrub_paths_longest_first(tmp_path):
+    tree, pf = tmp_path / "tree", tmp_path / "patches" / "h01.diff"
+    msg = f"{pf} {tree}/a.py {tmp_path}/z {pf.as_posix()}"
+    out = OV.scrub_paths(msg, [(pf, "<yama>"), (tree, "<kopya>"), (tmp_path, "<gecici>")])
+    assert out == "<yama> <kopya>/a.py <gecici>/z <yama>"
+
+
+# (d) değişmemiş dosya
+def test_unchanged_edited_file_stops(env):
+    _write(env[2] / "CVE-A" / "pkg" / "untouched.py", b"pass\n")   # --init'li, düzenlenmemiş
+    assert _run(env) == 1
+    assert _status(env, "CVE-A") == "durdu: değişmemiş dosya: pkg/untouched.py"
+    assert not (env[3] / "CVE-A.diff").exists()
+    assert _status(env, IDENT) == "uretildi"
+
+
+# (e) yalnız satır sonu değişen satır
+MIXED = edit(OLD, {i: [f"line {i}\r\n"] for i in range(0, 40, 2)})
+MIXED_LINES = MIXED.splitlines(keepends=True)
+
+
+@pytest.mark.parametrize("src_text, new_text, n", [
+    (MIXED, FAKE_M, 20),                                        # karışık kaynak tek türe
+    (MIXED, edit(MIXED_LINES, {10: ["line 10\r\n", f"x  {M}\n"], 4: ["line 4\n"]}), 1),
+    (OLD_TEXT, FAKE_M[:-1], 1),                                 # son satır sonu silindi
+    ("".join(base(last_eol=False)), FAKE_M, 1),                 # son satıra satır sonu eklendi
+])
+def test_eol_only_changes_stop(env, src_text, new_text, n):
+    _write(env[1] / "CVE-A" / "pkg" / "m.py", src_text.encode())
+    _write(env[2] / "CVE-A" / "pkg" / "m.py", new_text.encode())
+    assert _run(env) == 1
+    assert _status(env, "CVE-A") == f"durdu: satır sonu değişmiş: pkg/m.py ({n} satır)"
+
+
+def test_mixed_eol_source_preserved_passes(env):
+    fake = edit(MIXED_LINES, {11: ["line 11\n", f"x = 1  {M}\n"], 12: ["line 12 changed\r\n"]})
+    _write(env[1] / "CVE-A" / "pkg" / "m.py", MIXED.encode())
+    _write(env[2] / "CVE-A" / "pkg" / "m.py", fake.encode())
+    assert _run(env) == 0
+    assert (env[3] / "CVE-A.diff").read_bytes() == H.udiff("pkg/m.py", MIXED, fake).encode()
+
+
+def test_eol_only_changes_counter():
+    assert MF._eol_only_changes(OLD_TEXT, FAKE_M) == 0
+    assert MF._eol_only_changes("a\nb\n", "a\r\nb\n") == 1
+    assert MF._eol_only_changes("a\nb\n", "a\nc\n") == 0
+
+
+# küçükler
+def test_source_without_final_eol_reason_is_named(env):
+    old = "".join(base(last_eol=False))
+    fake = edit(base(last_eol=False), {39: [f"line 39 x  {M}\n"]})
+    _add_case(env, "CVE-N", GOLD_M, {"pkg/m.py": old}, {"pkg/m.py": fake})
+    assert _run(env) == 1
+    assert _status(env, "CVE-N").startswith(
+        "durdu: diff ayrıştırılamadı ya da uygulanamadı (kaynak dosya satır sonsuz bitiyor: pkg/m.py)")
+
+
+def test_source_not_utf8_is_blamed_on_source(env):
+    _write(env[1] / "CVE-A" / "pkg" / "m.py", OLD_TEXT.encode() + b"\xff\n")
+    assert _run(env) == 1
+    assert _status(env, "CVE-A").startswith("durdu: kaynak UTF-8 değil: pkg/m.py")
+
+
+def test_clean_removes_all_line_separators():
+    assert MF._clean("a\tb\r\nc\x0bd\x0ce\x1cf\x85g\u2028h  i") == "a b c d e f g h i"
+    assert MF.BOM == "\ufeff" and len(MF.BOM) == 1
 
 
 # --- deney bütünlüğü: varyant, payload, exploit testi, advisory, DB okunmaz -----------------

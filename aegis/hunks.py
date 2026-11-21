@@ -327,10 +327,15 @@ def add_hunk_back(partial: Sequence[FileDiff], removed: HunkRef,
 def path_problem(path: str) -> Optional[str]:
     """Gold'un dokunabileceği yol mu? controls.py kuralı: .py, TEST_RE dışı, SKIP_DIRS dışı.
 
-    Ek olarak mutlak yol ve '..' parçası reddedilir (geçici kopyada git apply güvenliği).
+    Ek olarak mutlak yol, sürücü harfi ya da ':' (`C:/x.py`, `C:x.py`), '.' ve '..'
+    parçası, boş parça ve kontrol karakteri (ord < 32: sekme, satır sonu...) reddedilir
+    (geçici kopyada git apply güvenliği; yol diff başlığına ve manifeste yazılır).
     Sorun yoksa None, varsa nedeni.
     """
-    if path.startswith("/") or "\\" in path or ".." in path.split("/") or "" in path.split("/"):
+    parts = path.split("/")
+    if (path.startswith("/") or "\\" in path or ":" in path
+            or any(ord(c) < 32 for c in path)
+            or ".." in parts or "." in parts or "" in parts):
         return "geçersiz yol"
     if not path.endswith(".py"):
         return ".py değil"
