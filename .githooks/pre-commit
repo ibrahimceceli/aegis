@@ -1,0 +1,27 @@
+#!/bin/sh
+# AEGIS: commit öncesi gizli anahtar ve kişisel veri taraması (scripts/check_secrets.py).
+# Etkinleştirme (bir kez, her klonda): git config core.hooksPath .githooks
+# Çalışan bir Python bulunamazsa ya da tarama hata verirse commit durur; sessizce geçmez.
+
+ROOT=$(git rev-parse --show-toplevel) || exit 1
+
+# Adaylar sırayla denenir; Windows Store kısayolu (WindowsApps/python3) sürüm denetiminde elenir.
+PY=""
+for cand in "$ROOT/.venv/Scripts/python.exe" "$ROOT/.venv/bin/python" python3 python py; do
+    if [ "$cand" = py ]; then
+        set -- -3
+    else
+        set --
+    fi
+    if "$cand" "$@" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 9) else 1)' >/dev/null 2>&1; then
+        PY="$cand"
+        break
+    fi
+done
+
+if [ -z "$PY" ]; then
+    echo "[pre-commit] Çalışan Python 3.9+ bulunamadı (.venv, python3, python, py denendi); tarama yapılamadı, commit durduruldu." >&2
+    exit 1
+fi
+
+exec "$PY" "$@" -I "$ROOT/scripts/check_secrets.py"
