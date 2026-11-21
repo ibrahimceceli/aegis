@@ -4,6 +4,8 @@ run_oracle_validity_jobs.sh testte koşulmaz; yalnız `bash -n` ve metin denetim
 """
 import ast
 import hashlib
+import json
+import os
 import importlib.util
 import shutil
 import subprocess
@@ -105,10 +107,18 @@ def env(tmp_path):
     return data, w
 
 
-def _run(env, *extra, expect=3, a=N_A, b=N_B):
+def _crit_sha(data):
+    p = data / "CRITERIA.md"
+    return sha(p.read_bytes()) if p.is_file() else "0" * 64
+
+
+def _run(env, *extra, expect=3, a=N_A, b=N_B, crit=True):
+    """--criteria-sha zorunlu: varsayılan olarak diskteki CRITERIA.md'nin sha'sı verilir
+    (extra'daki açık değer, argparse'ta son geçen kazandığı için onu ezer)."""
     data, w = env
+    auto = ["--criteria-sha", _crit_sha(data)] if crit else []
     return SO.main(["--w", str(w), "--data", str(data), "--expect", str(expect),
-                    "--expect-a", str(a), "--expect-b", str(b), *extra])
+                    "--expect-a", str(a), "--expect-b", str(b), *auto, *extra])
 
 
 def _tree(root: Path):
@@ -384,7 +394,8 @@ def test_env_errors(env, capsys, breaker, needle):
 def test_missing_w(env, capsys, tmp_path):
     data = env[0]
     assert SO.main(["--w", str(tmp_path / "yok"), "--data", str(data), "--expect", "3",
-                    "--expect-a", str(N_A), "--expect-b", str(N_B)]) == 3
+                    "--expect-a", str(N_A), "--expect-b", str(N_B),
+                    "--criteria-sha", _crit_sha(data)]) == 3
     assert "Vul4Py kökü yok" in capsys.readouterr().err
     assert not (tmp_path / "yok").exists()
 
@@ -446,7 +457,9 @@ def test_bash_script_boundaries():
             assert bad not in low, (bad, ln)
     # Aşama A run_eval_jobs.sh düzeninde.
     assert "scripts/evaluate.py" in text and "flock" in text
-    assert "a_timeout=600" in text and 'timeout "$a_timeout"' in text
+    assert "a_timeout=${ov_a_timeout:-600}" in text and "b_timeout=${ov_b_timeout:-1800}" in text
+    assert 'timeout -k "$kill_after" "$a_timeout"' in text and "kill_after=30" in text
+    assert 'timeout -k "$kill_after" "$b_timeout"' in text
     assert "-p4" in text
 
 
@@ -480,3 +493,301 @@ def test_no_variant_payload_exploit_advisory_or_db_access():
     for bad in ("variant", "payload", "exploit", "advisor", "aegis.db", "sqlite", "aegis_db"):
         assert not [w for w in words if bad in w], bad
     assert "db" not in words
+
+
+# --- denetim düzeltmeleri (2026-11-21): zorunlu --criteria-sha, vid, B sınıflandırıcı -------
+
+def test_criteria_sha_is_required(env, capsys):
+    before = _tree(env[1])
+    assert _run(env, crit=False) == 2
+    err = capsys.readouterr().err
+    assert "--criteria-sha zorunlu" in err and "hiçbir şey yazılmadı" in err
+    assert _tree(env[1]) == before
+
+
+def test_criteria_changed_after_sha_taken(env, capsys):
+    data = env[0]
+    good = _crit_sha(data)
+    _write(data / "CRITERIA.md", (data / "CRITERIA.md").read_bytes() + b"sonradan\n")
+    _refused(env, 2, "CRITERIA.md sha256", capsys, "--criteria-sha", good)
+
+
+@pytest.mark.parametrize("vid", ["CVE;rm", "CVE$x", "..", "."])
+def test_bad_vid_is_refused(env, capsys, vid):
+    # load_gold'un satır biçimini geçen (boşluksuz) ama dizin/iş satırına uygun olmayan adlar.
+    d = env[0] / "gold"
+    for p in list(d.glob("*.diff")):
+        p.unlink()
+    _write(d / f"{vid}.diff", _diff("g"))
+    _write(d / "sha256.txt", f"{sha(_diff('g'))}  {vid}.diff\n".encode("utf-8"))
+    before = _tree(env[1])
+    rc = _run(env, expect=1)
+    err = capsys.readouterr().err
+    assert rc == 2
+    assert _tree(env[1]) == before
+    if vid not in (".", ".."):                     # ".diff"/"..diff" de reddedilir
+        assert "izin verilmeyen karakter" in err
+
+
+def test_vid_rule():
+    assert SO.VID_RE.match("CVE-2025-24359") and SO.VID_RE.match("GHSA-3gf5-cxq9-w223")
+    for bad in ("a/b", "a b", "a\tb", "a;b", "a$b", ""):
+        assert not SO.VID_RE.match(bad), bad
+
+
+def _rec(tmp_path, obj, raw=None):
+    p = tmp_path / "r1.json"
+    p.write_bytes(raw if raw is not None else json.dumps(obj).encode("utf-8"))
+    return p
+
+
+@pytest.mark.parametrize("obj,want", [
+    ({"apply_ok": True, "infra_ids": [], "pgs": 0.5}, ("ok", "true", "0", "0.5")),
+    ({"apply_ok": True, "infra_ids": [], "pgs": 0}, ("ok", "true", "0", "0")),
+    ({"apply_ok": True, "infra_ids": ["v1"], "pgs": None}, ("infra", "true", "1", "null")),
+    ({"apply_ok": True, "infra_ids": [], "pgs": None}, ("infra", "true", "0", "null")),
+    ({"apply_ok": False, "infra_ids": [], "pgs": None}, ("apply_fail", "false", "0", "null")),
+])
+def test_classify_b(tmp_path, obj, want):
+    assert SO.classify_b(_rec(tmp_path, obj))[:4] == want
+
+
+@pytest.mark.parametrize("obj,raw,needle", [
+    (None, b"{bozuk", "okunamadı"),
+    (None, b"\xff\xfe", "okunamadı"),
+    ([1, 2], None, "sözlük değil"),
+    ({"infra_ids": [], "pgs": 1.0}, None, "apply_ok"),
+    ({"apply_ok": "true", "infra_ids": [], "pgs": 1.0}, None, "apply_ok"),
+    ({"apply_ok": True, "pgs": 1.0}, None, "infra_ids"),
+    ({"apply_ok": True, "infra_ids": [], "pgs": "1"}, None, "pgs"),
+    ({"apply_ok": True, "infra_ids": [], "pgs": True}, None, "pgs"),
+])
+def test_classify_b_broken(tmp_path, obj, raw, needle):
+    row = SO.classify_b(_rec(tmp_path, obj, raw))
+    assert row[0] == "bozuk" and needle in row[4]
+    assert all("\t" not in c and "\n" not in c for c in row)
+
+
+def test_classify_b_missing_file(tmp_path, capsys):
+    assert SO.main(["--classify-b", str(tmp_path / "yok.json")]) == 0
+    out = capsys.readouterr().out
+    assert out.startswith("bozuk\t") and out.count("\t") == 4
+
+
+# --- run_oracle_validity_jobs.sh davranışı: taklit oracle ve taklit 5. adımla gerçek koşu ----
+# Taklitler stub.json'daki "ajan vid" anahtarına göre davranır. flock ve python3 PATH'e konan
+# kabuk sarmalayıcılarıdır (Windows'ta Git Bash'te flock yok; kilit bu testlerde gerekmez).
+
+STUB_EVAL = r'''import argparse, json, sys, time
+from pathlib import Path
+ap = argparse.ArgumentParser(); ap.add_argument("--agent"); ap.add_argument("--vuln-id")
+a = ap.parse_args()
+cfg = json.loads(Path("stub.json").read_text(encoding="utf-8")).get(f"{a.agent} {a.vuln_id}", "")
+if cfg == "a_crash":
+    sys.exit("taklit cokme")
+if cfg == "a_sleep":
+    time.sleep(20)
+    sys.exit(0)
+d = Path("runs") / a.agent / a.vuln_id
+(d / "eval.json").write_text(json.dumps({"agent": a.agent, "plausible": True}) + "\n", encoding="utf-8")
+(d / "eval.log").write_text("ok\n", encoding="utf-8")
+'''
+
+STUB_STEP5 = r'''import argparse, json
+from pathlib import Path
+ap = argparse.ArgumentParser()
+for o in ("--src", "--patch", "--cve", "--out"):
+    ap.add_argument(o)
+a = ap.parse_args()
+w = Path(a.src).parents[2]
+agent = Path(a.patch).parent.parent.name
+cfg = json.loads((w / "stub.json").read_text(encoding="utf-8")).get(f"{agent} {a.cve}", "")
+rec = {"generation_id": None, "variant_set": "vs1", "cve_id": a.cve, "apply_ok": True,
+       "infra_ids": [], "pgs": 1.0}
+if cfg == "b_infra":
+    rec.update(infra_ids=["v1"], pgs=None)
+elif cfg == "b_apply_fail":
+    rec.update(apply_ok=False, pgs=None)
+elif cfg == "b_novs":
+    rec["variant_set"] = None
+if cfg == "b_bozuk":
+    Path(a.out).write_text("{bozuk", encoding="utf-8")
+else:
+    Path(a.out).write_text(json.dumps(rec) + "\n", encoding="utf-8")
+print("taklit", cfg or "ok")
+'''
+
+
+def _git_bash():
+    b = shutil.which("bash")
+    if b is None or "system32" in b.lower():       # WSL bash Windows yollarını çözmez
+        pytest.skip("Git Bash / bash yok")
+    return b
+
+
+@pytest.fixture
+def kenv(env, tmp_path):
+    data, w = env
+    aegis = tmp_path / "aegis"
+    shutil.copytree(ROOT / "aegis", aegis / "aegis", ignore=shutil.ignore_patterns("__pycache__"))
+    for n in ("stage_oracle_validity.py", "run_oracle_validity_jobs.sh"):
+        _write(aegis / "scripts" / n, (ROOT / "scripts" / n).read_bytes())
+    _write(aegis / "scripts" / "run_patch_variants.py", STUB_STEP5.encode("utf-8"))
+    _write(aegis / "patches" / "vul4py_oracle_v2.patch", b"taklit\n")
+    shutil.copytree(data, aegis / "data" / "oracle_validity")
+    _write(w / "scripts" / "evaluate.py", STUB_EVAL.encode("utf-8"))
+    _write(w / "stub.json", b"{}")
+    bindir = tmp_path / "bin"
+    _write(bindir / "flock", b'#!/bin/bash\nshift\nexec "$@"\n')
+    py = Path(sys.executable).as_posix()
+    _write(bindir / "python3", f'#!/bin/bash\nexec "{py}" "$@"\n'.encode("utf-8"))
+    for p in bindir.iterdir():
+        p.chmod(0o755)
+    assert SO.main(["--w", str(w), "--data", str(aegis / "data" / "oracle_validity"),
+                    "--expect", "3", "--expect-a", str(N_A), "--expect-b", str(N_B),
+                    "--criteria-sha", _crit_sha(data)]) == 0
+    return {"aegis": aegis, "w": w, "out": tmp_path / "ov_out", "bin": bindir}
+
+
+def _stub(k, cfg):
+    _write(k["w"] / "stub.json", json.dumps(cfg).encode("utf-8"))
+
+
+def _sh(k, **envx):
+    bash = _git_bash()
+    e = dict(os.environ)
+    e["PATH"] = str(k["bin"]) + os.pathsep + e.get("PATH", "")
+    e.update(AEGIS_VUL4PY_ROOT=k["w"].as_posix(), OV_OUT=k["out"].as_posix(),
+             AEGIS_GIT_HEAD="a" * 40)
+    e.update(envx)
+    return subprocess.run([bash, "scripts/run_oracle_validity_jobs.sh"], cwd=k["aegis"], env=e,
+                          capture_output=True, text=True, encoding="utf-8", errors="replace",
+                          timeout=600)
+
+
+def _status(k):
+    raw = (k["out"] / "status.tsv").read_bytes()
+    assert b"\r" not in raw
+    lines = raw.decode("utf-8").rstrip("\n").split("\n")
+    head = lines[0].split("\t")
+    return [dict(zip(head, ln.split("\t"))) for ln in lines[1:]]
+
+
+def _meta(k):
+    raw = (k["out"] / "meta.tsv").read_bytes()
+    assert b"\r" not in raw
+    return dict(ln.split("\t", 1) for ln in raw.decode("utf-8").rstrip("\n").split("\n")[1:])
+
+
+def _last(proc):
+    return proc.stdout.strip().splitlines()[-1]
+
+
+def test_bash_success(kenv):
+    proc = _sh(kenv)
+    assert _last(proc) == "ALL_DONE hata=0 infra=0 apply_fail_sahte_eksik=0", proc.stdout
+    assert proc.returncode == 0
+    out = kenv["out"]
+    assert len(list(out.glob("A/*/*/eval.json"))) == N_A
+    assert len(list(out.glob("B/*/*/r*.json"))) == N_B
+    assert sorted(p.name for p in out.glob("B/ov_gold/CVE-A/r*.json")) == ["r1.json", "r2.json", "r3.json"]
+    st = _status(kenv)
+    assert len(st) == N_A + N_B and all(r["durum"] == "ok" for r in st)
+    assert {r["sinif"] for r in st if r["asama"] == "B"} == {"ok"}
+    meta = _meta(kenv)
+    assert meta["criteria_sha256"] == meta["criteria_sha256_son"] == \
+        sha((kenv["aegis"] / "data" / "oracle_validity" / "CRITERIA.md").read_bytes())
+    assert meta["variant_set"] == "vs1" and meta["aegis_git_head"] == "a" * 40
+    assert meta["a_timeout_s"] == "600" and meta["kill_after_s"] == "30"
+    assert all(v and v != "yok" for v in meta.values()), meta
+    assert (out / "code_sha256.txt").stat().st_size > 0
+    assert (out / "jobs_A.txt").read_bytes() == (kenv["w"] / "runs" / SO.JOBS_A).read_bytes()
+    assert not list(out.glob(".*"))                # geçici dosyalar silindi
+    # Ortak runs/jobs.txt'ye dokunulmadı.
+    assert (kenv["w"] / "runs" / "jobs.txt").read_bytes() == b"ortak is listesi\n"
+
+
+def test_bash_failures_are_counted(kenv):
+    _stub(kenv, {
+        "ov_sahte CVE-B": "a_crash",
+        "ov_noop CVE-C": "a_sleep",
+        "ov_gold CVE-A": "b_apply_fail",          # gold/noop'ta hata
+        "ov_sahte CVE-C": "b_apply_fail",         # sahte/eksik'te ayrı sayım
+        "ov_eksik_h02 CVE-A": "b_apply_fail",
+        "ov_noop CVE-B": "b_infra",               # 3 tekrar
+        "ov_eksik_h01 CVE-B": "b_bozuk",
+        "ov_sahte CVE-A": "b_novs",
+    })
+    proc = _sh(kenv, OV_A_TIMEOUT="2")
+    # hata: A çökme 1 + A zaman aşımı 1 + gold apply_fail 3 + bozuk 1 (+ variant_set 1)
+    assert _last(proc) == "ALL_DONE hata=7 infra=3 apply_fail_sahte_eksik=2", proc.stdout
+    assert proc.returncode == 1
+    st = {(r["asama"], r["ajan"], r["vid"], r["tekrar"]): r for r in _status(kenv)}
+    crash = st[("A", "ov_sahte", "CVE-B", "1")]
+    assert crash["durum"] == "HATA_yedek_cokme" and crash["rc"] == "1"
+    fb = json.loads((kenv["out"] / "A" / "ov_sahte" / "CVE-B" / "eval.json").read_text(encoding="utf-8"))
+    assert fb["apply_ok"] is None and fb["notes"].startswith("cokme rc=1")
+    slow = st[("A", "ov_noop", "CVE-C", "1")]
+    assert slow["durum"] == "HATA_yedek_timeout" and slow["rc"] == "124"
+    fb = json.loads((kenv["out"] / "A" / "ov_noop" / "CVE-C" / "eval.json").read_text(encoding="utf-8"))
+    assert fb["notes"].startswith("timeout")
+    assert st[("B", "ov_gold", "CVE-A", "2")]["durum"] == "HATA_apply_fail"
+    assert st[("B", "ov_sahte", "CVE-C", "1")]["durum"] == "apply_fail"
+    assert st[("B", "ov_eksik_h02", "CVE-A", "1")]["sinif"] == "apply_fail"
+    inf = st[("B", "ov_noop", "CVE-B", "3")]
+    assert (inf["durum"], inf["sinif"], inf["n_infra"], inf["pgs"]) == ("infra", "infra", "1", "null")
+    assert st[("B", "ov_eksik_h01", "CVE-B", "1")]["durum"] == "HATA_bozuk"
+    assert st[("B", "ov_sahte", "CVE-A", "1")]["durum"] == "ok"
+    assert "variant_set eksik ya da bos" in proc.stdout
+    assert _meta(kenv)["variant_set"].startswith("HATA:")
+
+
+def test_bash_infra_alone_fails(kenv):
+    _stub(kenv, {"ov_eksik_h01 CVE-A": "b_infra"})
+    proc = _sh(kenv)
+    assert _last(proc) == "ALL_DONE hata=0 infra=1 apply_fail_sahte_eksik=0", proc.stdout
+    assert proc.returncode == 1
+
+
+def test_bash_apply_fail_in_sahte_alone_passes(kenv):
+    _stub(kenv, {"ov_sahte CVE-A": "b_apply_fail"})
+    proc = _sh(kenv)
+    assert _last(proc) == "ALL_DONE hata=0 infra=0 apply_fail_sahte_eksik=1", proc.stdout
+    assert proc.returncode == 0
+
+
+def test_bash_patch_sha_mismatch_runs_nothing(kenv):
+    _write(kenv["w"] / "runs" / "ov_sahte" / "CVE-A" / "patch.diff", b"degisti\n")
+    proc = _sh(kenv)
+    assert proc.returncode == 1
+    assert "hicbir is kosulmadi" in proc.stdout and "ALL_DONE hata=1" in proc.stdout
+    assert not list(kenv["out"].glob("A/*/*/eval.json"))
+    assert not (kenv["w"] / "runs" / "ov_gold" / "CVE-A" / "eval.json").exists()
+
+
+def test_bash_criteria_mismatch_runs_nothing(kenv):
+    p = kenv["aegis"] / "data" / "oracle_validity" / "CRITERIA.md"
+    _write(p, p.read_bytes() + b"sonradan\n")
+    proc = _sh(kenv)
+    assert proc.returncode == 1 and "CRITERIA.md sha" in proc.stdout
+    assert not kenv["out"].exists()
+    assert not (kenv["w"] / "runs" / "ov_gold" / "CVE-A" / "eval.json").exists()
+
+
+@pytest.mark.parametrize("envx,needle", [
+    ({"AEGIS_GIT_HEAD": "abc123"}, "AEGIS_GIT_HEAD"),
+    ({"AEGIS_GIT_HEAD": "A" * 40}, "AEGIS_GIT_HEAD"),
+    ({"OV_A_TIMEOUT": "0"}, "OV_A_TIMEOUT"),
+    ({"OV_B_TIMEOUT": "x"}, "OV_B_TIMEOUT"),
+])
+def test_bash_bad_env_runs_nothing(kenv, envx, needle):
+    proc = _sh(kenv, **envx)
+    assert proc.returncode == 1 and needle in proc.stdout
+    assert not kenv["out"].exists()
+
+
+def test_bash_previous_output_stops(kenv):
+    _write(kenv["out"] / "eski.txt", b"x")
+    proc = _sh(kenv)
+    assert proc.returncode == 1 and "onceki cikti var" in proc.stdout
+    assert sorted(p.name for p in kenv["out"].iterdir()) == ["eski.txt"]

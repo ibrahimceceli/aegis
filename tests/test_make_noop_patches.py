@@ -318,3 +318,38 @@ def test_no_variant_payload_exploit_advisory_or_db_access():
     for bad in ("variant", "payload", "exploit", "advisor", "aegis.db", "sqlite", "aegis_db"):
         assert not [w for w in words if bad in w], bad
     assert "db" not in words
+
+
+# --- denetim düzeltmeleri (2026-11-21) --------------------------------------------------
+
+@needs_git
+def test_g2_diff_of_unknown_case_is_not_deleted(env, capsys):
+    assert _run(env) == 0
+    (env[3] / "CVE-OLD.diff").write_bytes(b"eski\n")
+    before = _snapshot(env[3])
+    _no_write(env, 2, capsys, "CVE-OLD.diff", before)
+
+
+@needs_git
+def test_g2_known_stale_files_are_replaced(env):
+    assert _run(env) == 0
+    (env[3] / "CVE-B.diff").write_bytes(b"eski\n")
+    assert _run(env) == 0
+    assert (env[3] / "CVE-B.diff").read_bytes() == MN.noop_diff("pkg/b.py", B_TEXT).encode("utf-8")
+
+
+@needs_git
+def test_unexpected_exception_is_exit_3_with_traceback(env, capsys, monkeypatch):
+    def boom(*a, **k):
+        raise KeyError("beklenmeyen")
+    monkeypatch.setattr(MN, "build_case", boom)
+    assert _run(env) == 3
+    err = capsys.readouterr().err
+    assert "Traceback" in err and "KeyError" in err and "beklenmeyen istisna" in err
+    assert not env[3].exists()
+
+
+def test_partial_module_loader_checks_spec():
+    src = (ROOT / "scripts" / "make_noop_patches.py").read_text(encoding="utf-8")
+    assert "if _spec is None or _spec.loader is None:" in src
+    assert MN.check_extra_dir is sys.modules["make_partial_patches"].check_extra_dir

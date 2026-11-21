@@ -17,13 +17,14 @@ taşır (önce değişen dosyalar ad sırasıyla, sonra yeni dosyalar); bu, cont
 
 Girdi denetimleri (tutmazsa çıkış kodu 2, hiçbir çıktı yazılmaz):
   G1. Gold dizini sha256.txt ile tutarlı (aegis/oracle_validity.load_gold).
-  G2. Çıktı dizininde yalnız bu betiğin ürettiği türden dosyalar var (sha256.txt, <vid>.diff);
-      başka bir şey varsa silinmez, betik durur.
+  G2. Çıktı dizininde yalnız sha256.txt ve gold kümesindeki örneklerin <vid>.diff'leri var;
+      başka bir şey (gold'da olmayan örneğin diff'i dahil) varsa silinmez, betik durur.
   G3. Örnek sayısı --expect ile aynı (varsayılan 15).
   G4. --src-extra kökü iş 1'deki kuralla (make_partial_patches.check_extra_dir).
 Ortam hatası (çıkış kodu 3) iş 1'deki gibi: git PATH'te yok; okuma, kopyalama ya da git
 çağrısında OSError (iletide örnek kimliği); git apply --check zaman aşımı. Yazmadan önceki
 hatada çıktı dizinine dokunulmaz; yazma sırasındaki OSError'da çıktı dizini yarım olabilir.
+Beklenmeyen istisna da çıkış 3'tür (iz stderr'de kalır).
 Örnek denetimleri (tutmazsa o örnek durur: yama yazılmaz, sha256.txt'de satırı olmaz,
 stderr'e neden; betik sonunda çıkış kodu 1):
   N1. Gold UTF-8, aegis/hunks.parse_diff'ten geçiyor, yalnız test dışı .py'ye dokunuyor.
@@ -47,11 +48,11 @@ from __future__ import annotations
 
 import argparse
 import importlib.util
-import re
 import shutil
 import subprocess
 import sys
 import tempfile
+import traceback
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional, Sequence
@@ -69,6 +70,8 @@ _MP = sys.modules.get("make_partial_patches")
 if _MP is None:
     _spec = importlib.util.spec_from_file_location("make_partial_patches",
                                                    ROOT / "scripts" / "make_partial_patches.py")
+    if _spec is None or _spec.loader is None:
+        raise ImportError("scripts/make_partial_patches.py yüklenemedi")
     _MP = importlib.util.module_from_spec(_spec)
     sys.modules[_spec.name] = _MP              # dataclass, modülü sys.modules'ta arar
     _spec.loader.exec_module(_MP)
@@ -77,7 +80,6 @@ collect_extra_files = _MP._collect_extra_files
 
 NOOP_LINE = "# aegis-noop-control\n"  # scripts/controls.py ile aynı (testte AST ile sınanır)
 SHA_NAME = "sha256.txt"
-DIFF_NAME_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*\.diff\Z")
 
 
 @dataclass
@@ -149,15 +151,19 @@ def build_case(vid: str, gold: bytes, src_dir: Path, extra_dir: Optional[Path] =
         return CaseResult(vid, error=str(e))
 
 
-def check_out_dir(out_dir: Path) -> list[Path]:
-    """G2: çıktı dizininde yalnız bu betiğin ürettiği dosyalar var mı; silinecekleri döner."""
+def check_out_dir(out_dir: Path, vids: Sequence[str]) -> list[Path]:
+    """G2: çıktı dizininde yalnız sha256.txt ve gold kümesindeki <vid>.diff'ler var mı.
+
+    Silinecekleri döner; başka bir şey (gold'da olmayan örneğin diff'i dahil) varsa durur.
+    """
+    allowed = {SHA_NAME} | {f"{v}.diff" for v in vids}
     if not out_dir.exists() and not out_dir.is_symlink():
         return []
     if out_dir.is_symlink() or not out_dir.is_dir():
         raise InputError(f"çıktı yolu dizin değil: {out_dir}")
     found: list[Path] = []
     for p in sorted(out_dir.iterdir()):
-        if p.is_file() and not p.is_symlink() and (p.name == SHA_NAME or DIFF_NAME_RE.match(p.name)):
+        if p.is_file() and not p.is_symlink() and p.name in allowed:
             found.append(p)
         else:
             raise InputError(f"çıktı dizininde beklenmeyen girdi: {p}")
@@ -181,6 +187,15 @@ def write_outputs(out_dir: Path, stale: Sequence[Path], results: Sequence[CaseRe
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
+    try:
+        return _main(argv)
+    except Exception:                              # beklenmeyen: ortam sayılır, iz görünür kalır
+        traceback.print_exc()
+        print("HATA (ortam): beklenmeyen istisna; çıktı dizini yarım olabilir", file=sys.stderr)
+        return 3
+
+
+def _main(argv: Optional[Sequence[str]] = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--gold", type=Path, default=ROOT / "data" / "oracle_validity" / "gold")
     ap.add_argument("--src", type=Path, default=ROOT / "data" / "src")
@@ -197,7 +212,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         if len(golds) != args.expect:
             raise InputError(f"örnek sayısı {len(golds)} != beklenen {args.expect}")
         check_extra_dir(args.src_extra, [v for v, _ in golds])
-        stale = check_out_dir(args.out)
+        stale = check_out_dir(args.out, [v for v, _ in golds])
         if shutil.which("git") is None:
             raise EnvError("git PATH'te yok")
         results = []

@@ -22,10 +22,16 @@ Sıra: önce bütün denetimler, sonra yazma. Denetimler (tutmazsa hiçbir şey 
     D3. partial/manifest.tsv: sütunlar make_partial_patches.py'deki gibi; örnek kümesi gold
         ile aynı; durum `uretildi` ya da `tek_hunk` (`durdu` varsa durur); her h<NN>.diff'in
         sha256'sı manifestteki; dizinde manifestte olmayan dosya yok.
-    D4. data/oracle_validity/CRITERIA.md var (iş 3, ölçümden önce donduruldu). --criteria-sha
-        verilmişse dosyanın sha256'sı ona eşit. Her grup için CRITERIA.md metninde ya dizin
-        dosyasının (gold/noop sha256.txt, sahte/partial manifest.tsv) sha256'sı ya da o
-        grubun bütün yama sha256'ları geçiyor (yamaların dondurulduğunun denetimi).
+    D4. data/oracle_validity/CRITERIA.md var (iş 3, ölçümden önce donduruldu) ve sha256'sı
+        zorunlu --criteria-sha değerine eşit (commit'teki dosyanın sha'sı). Her grup için
+        CRITERIA.md metninde ya dizin dosyasının (gold/noop sha256.txt, sahte/partial
+        manifest.tsv) sha256'sı ya da o grubun bütün yama sha256'ları geçiyor (yamaların
+        dondurulduğunun denetimi).
+        İş 3 yükümlülüğü: CRITERIA.md, dört grubun her biri için dizin dosyasının sha256'sını
+        (ya da o grubun bütün yama sha256'larını) 64 haneli küçük harf hex olarak içermelidir;
+        yoksa bu betik durur.
+    D0. Örnek kimlikleri yalnız [A-Za-z0-9._-] karakterlerinden oluşur, `.`/`..` değildir
+        (dizin ve iş listesi satırlarında güvenle kullanılır).
     D5. İş sayıları --expect-a (97) ve --expect-b (157).
     D6. $W/runs altında `ov_` önekli girdi yok; --fresh verilirse yalnız onlar silinir.
   Çıkış 3 (ortam): $W, $W/runs, $W/scripts/evaluate.py ya da bir örneğin
@@ -48,13 +54,22 @@ yalnız yazdırılır (AYNI / farkli / yok); koşuyu durdurmaz.
 DB, varyant, payload_expr, exploit testi ve advisory okunmaz; oracle'ı ve 5. adımı bu
 betik değil run_oracle_validity_jobs.sh çağırır.
 
+--classify-b <r<k>.json> kipi: run_oracle_validity_jobs.sh her B çıktısını bununla
+sınıflandırır; tek satır "sinif<TAB>apply_ok<TAB>n_infra<TAB>pgs<TAB>neden" yazar, çıkış 0:
+  ok          apply_ok true, infra_ids boş, pgs sayı
+  infra       apply_ok true iken infra_ids dolu ya da pgs null (altyapı hatası)
+  apply_fail  apply_ok false (yama kopyada uygulanamadı)
+  bozuk       JSON okunamadı ya da alanlar beklenen türde değil (neden yazılır)
+Yalnız apply_ok, infra_ids ve pgs alanları okunur.
+
 Kullanım (konteyner):
     cd /tmp/aegis_ov && python3 scripts/stage_oracle_validity.py --criteria-sha <sha256>
-    python3 scripts/stage_oracle_validity.py --fresh      # önceki ov_* silinir
+    python3 scripts/stage_oracle_validity.py --criteria-sha <sha256> --fresh   # önceki ov_* silinir
 """
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import re
 import shutil
@@ -85,6 +100,7 @@ JOBS_B = "ov_jobs_B.tsv"
 STAGE_META = "ov_stage.tsv"
 B_COLUMNS = ("ajan", "vid", "tur", "hunk_no", "tekrar", "sha256")
 SHA_RE = re.compile(r"[0-9a-f]{64}\Z")
+VID_RE = re.compile(r"[A-Za-z0-9._-]+\Z")
 HUNK_FILE_RE = re.compile(r"h(\d{2})\.diff\Z")
 
 
@@ -223,13 +239,13 @@ def load_partial(d: Path, vids: Sequence[str]) -> tuple[bytes, list[Patch]]:
     return raw, out
 
 
-def check_criteria(path: Path, expected_sha: Optional[str], groups: dict[str, tuple[str, list[str]]]) -> str:
+def check_criteria(path: Path, expected_sha: str, groups: dict[str, tuple[str, list[str]]]) -> str:
     """D4: CRITERIA.md'nin varlığı, sha'sı ve yama sha'larının orada dondurulmuş olması."""
     if not path.is_file():
         raise InputError(f"CRITERIA.md yok: {path} (iş 3 ölçümden önce dondurulmalı)")
     raw = path.read_bytes()
     got = sha256(raw)
-    if expected_sha is not None and got != expected_sha.lower():
+    if got != expected_sha.lower():
         raise InputError(f"CRITERIA.md sha256 {got} != beklenen {expected_sha}")
     text = raw.decode("utf-8", errors="replace").lower()
     for label, (index_sha, patch_shas) in groups.items():
@@ -242,12 +258,15 @@ def check_criteria(path: Path, expected_sha: Optional[str], groups: dict[str, tu
     return got
 
 
-def load_all(data: Path, expect: int, criteria_sha: Optional[str]) -> Staged:
+def load_all(data: Path, expect: int, criteria_sha: str) -> Staged:
     """D1-D4: bütün girdileri okur ve denetler; hiçbir şey yazmaz."""
     golds = _load_sha_dir(data / "gold", "gold")
     if len(golds) != expect:
         raise InputError(f"gold: örnek sayısı {len(golds)} != beklenen {expect}")
     vids = [v for v, _ in golds]
+    bad = [v for v in vids if not VID_RE.match(v) or v in (".", "..")]
+    if bad:
+        raise InputError(f"gold: örnek kimliği izin verilmeyen karakter içeriyor: {bad}")
     noops = _load_sha_dir(data / "noop", "noop")
     if [v for v, _ in noops] != vids:
         raise InputError(f"noop: örnek kümesi gold'dan farklı: {[v for v, _ in noops]}")
@@ -341,18 +360,59 @@ def compare_old_noop(runs: Path, patches: Sequence[Patch]) -> list[str]:
     return out
 
 
+def _clean(s: str) -> str:
+    return " ".join(str(s).split())
+
+
+def classify_b(path: Path) -> tuple[str, str, str, str, str]:
+    """Bir aşama B çıktısını sınıflandırır: (sinif, apply_ok, n_infra, pgs, neden)."""
+    try:
+        rec = json.loads(path.read_bytes().decode("utf-8"))
+    except (OSError, UnicodeDecodeError, ValueError) as e:
+        return ("bozuk", "-", "-", "-", _clean(f"okunamadı: {type(e).__name__}: {e}"))
+    if not isinstance(rec, dict):
+        return ("bozuk", "-", "-", "-", "kayıt sözlük değil")
+    apply_ok, infra, pgs = rec.get("apply_ok"), rec.get("infra_ids"), rec.get("pgs")
+    if not isinstance(apply_ok, bool):
+        return ("bozuk", "-", "-", "-", _clean(f"apply_ok bool değil: {apply_ok!r}"))
+    if not isinstance(infra, list):
+        return ("bozuk", str(apply_ok).lower(), "-", "-", _clean(f"infra_ids liste değil: {infra!r}"))
+    if pgs is not None and (isinstance(pgs, bool) or not isinstance(pgs, (int, float))):
+        return ("bozuk", str(apply_ok).lower(), str(len(infra)), "-", _clean(f"pgs sayı değil: {pgs!r}"))
+    cells = (str(apply_ok).lower(), str(len(infra)), "null" if pgs is None else repr(pgs))
+    if not apply_ok:
+        return ("apply_fail", *cells, "yama uygulanamadı")
+    if infra:
+        return ("infra", *cells, "infra_ids dolu")
+    if pgs is None:
+        return ("infra", *cells, "pgs null")
+    return ("ok", *cells, "-")
+
+
 def main(argv: Optional[Sequence[str]] = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--w", type=Path, default=Path(os.environ.get("AEGIS_VUL4PY_ROOT", DEFAULT_W)),
                     help="Vul4Py kökü (varsayılan $AEGIS_VUL4PY_ROOT)")
     ap.add_argument("--data", type=Path, default=ROOT / "data" / "oracle_validity")
-    ap.add_argument("--criteria-sha", help="CRITERIA.md'nin commit'teki sha256'sı (önerilir)")
+    ap.add_argument("--criteria-sha", help="CRITERIA.md'nin commit'teki sha256'sı (zorunlu)")
     ap.add_argument("--expect", type=int, default=EXPECTED_CASES)
     ap.add_argument("--expect-a", type=int, default=EXPECTED_A)
     ap.add_argument("--expect-b", type=int, default=EXPECTED_B)
     ap.add_argument("--fresh", action="store_true", help="önceki $W/runs/ov_* girdilerini sil")
+    ap.add_argument("--classify-b", type=Path, metavar="JSON",
+                    help="bir B çıktısını sınıflandır ve çık (run_oracle_validity_jobs.sh)")
     args = ap.parse_args(argv)
-    if args.criteria_sha is not None and not SHA_RE.match(args.criteria_sha.lower()):
+    if args.classify_b is not None:
+        # status.tsv UTF-8: konsol kodlamasından bağımsız yaz.
+        sys.stdout.flush()
+        sys.stdout.buffer.write(("\t".join(classify_b(args.classify_b)) + "\n").encode("utf-8"))
+        sys.stdout.buffer.flush()
+        return 0
+    if args.criteria_sha is None:
+        print("HATA (girdi): --criteria-sha zorunlu (CRITERIA.md'nin commit'teki sha256'sı); "
+              "hiçbir şey yazılmadı", file=sys.stderr)
+        return 2
+    if not SHA_RE.match(args.criteria_sha.lower()):
         print(f"HATA (girdi): --criteria-sha 64 haneli hex değil: {args.criteria_sha!r}",
               file=sys.stderr)
         return 2
