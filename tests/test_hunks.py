@@ -3,6 +3,7 @@ import ast
 import hashlib
 import importlib.util
 import inspect
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -247,7 +248,12 @@ def test_new_file_call_matches_controls():
     ("pkg/m.py", True), ("tests/x.py", False), ("pkg/test_x.py", False),
     ("pkg/x_test.py", False), ("conftest.py", False), ("pkg/testing/x.py", False),
     ("backported_support/x.py", False), ("pkg/x.txt", False), ("../x.py", False),
-    ("/abs/x.py", False), ("pkg//x.py", False)])
+    ("/abs/x.py", False), ("pkg//x.py", False),
+    ("C:/x.py", False), ("C:x.py", False), ("pkg/a:b.py", False), ("./x.py", False),
+    ("pkg/./x.py", False), ("pkg/x\t.py", False), ("pkg/x\r.py", False), ("pkg/x\n.py", False),
+    ("pkg/x\x01.py", False), ("pkg/.hidden.py", True), ("pkg/a.b/x.py", True),
+    ("pkg/ünicode_m.py", True), ("pkg/a b.py", True), ("pkg/a\x7fb.py", False),
+    ("pkg/a\x85b.py", False), ("pkg/a b.py", False), ("pkg/a b.py", False)])
 def test_path_problem(path, ok):
     assert (H.path_problem(path) is None) == ok
 
@@ -479,6 +485,15 @@ def test_script_stops_case_when_source_differs_from_gold(env):
     row = [r for r in _manifest(out) if r[0] == "CVE-A"]
     assert row[0][11].startswith("durdu: gold zafiyetli ağaca uygulanamadı")
     assert not (out / "CVE-A").exists()
+
+
+def test_script_missing_tree_message_has_no_machine_path(env):
+    gold_dir, src_root, out = env
+    shutil.rmtree(src_root / "CVE-A")
+    assert _run(*env) == 1
+    row = [r for r in _manifest(out) if r[0] == "CVE-A"]
+    assert row[0][11] == "durdu: zafiyetli ağaç yok: data/src/CVE-A"
+    assert str(src_root) not in (out / "manifest.tsv").read_text(encoding="utf-8")
 
 
 def test_script_stops_case_when_new_file_exists(env):
