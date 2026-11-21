@@ -3,6 +3,7 @@ import ast
 import hashlib
 import importlib.util
 import inspect
+import subprocess
 import sys
 from pathlib import Path
 
@@ -280,8 +281,11 @@ def env(tmp_path):
     return gold_dir, src_root, out
 
 
-def _run(gold_dir, src_root, out):
-    return MP.main(["--gold", str(gold_dir), "--src", str(src_root), "--out", str(out)])
+def _run(gold_dir, src_root, out, expect=None):
+    if expect is None:                             # sentetik düzenekte dizindeki diff sayısı
+        expect = len(list(gold_dir.glob("*.diff")))
+    return MP.main(["--gold", str(gold_dir), "--src", str(src_root), "--out", str(out),
+                    "--expect", str(expect)])
 
 
 def _snapshot(out):
@@ -372,6 +376,86 @@ def test_script_stops_on_sha_problem(env, breaker, capsys):
     assert _run(*env) == 2
     assert not out.exists()
     assert "HATA (girdi)" in capsys.readouterr().err
+
+
+def test_script_default_expect_is_15():
+    assert MP.EXPECTED_CASES == 15
+
+
+@pytest.mark.parametrize("expect", [1, 3])
+def test_script_stops_on_unexpected_case_count(env, expect, capsys):
+    gold_dir, src_root, out = env
+    assert _run(gold_dir, src_root, out, expect=expect) == 2
+    assert not out.exists()
+    assert f"örnek sayısı 2 != beklenen {expect}" in capsys.readouterr().err
+
+
+def _assert_env_error(env, capsys, needle):
+    gold_dir, src_root, out = env
+    out.mkdir()
+    (out / "manifest.tsv").write_bytes(b"old\n")   # önceki koşunun çıktısı dokunulmadan kalır
+    assert _run(*env) == 3
+    err = capsys.readouterr().err
+    assert "HATA (ortam)" in err and needle in err
+    assert _snapshot(out) == {"manifest.tsv": b"old\n"}
+
+
+def test_script_env_error_when_git_missing(env, capsys, monkeypatch):
+    monkeypatch.setattr(MP.shutil, "which", lambda name: None)
+    _assert_env_error(env, capsys, "git PATH'te yok")
+
+
+@pytest.mark.parametrize("exc", [
+    FileNotFoundError(2, "No such file", "git"),
+    PermissionError(13, "denied"),
+    subprocess.TimeoutExpired(["git"], MP.GIT_TIMEOUT_S),
+])
+def test_script_env_error_on_git_call_failure(env, capsys, monkeypatch, exc):
+    def boom(*a, **k):
+        raise exc
+    monkeypatch.setattr(MP.subprocess, "run", boom)   # yalnız çok hunk'lı CVE-A çağırır
+    _assert_env_error(env, capsys, f"CVE-A: {type(exc).__name__}")
+
+
+def test_script_env_error_on_input_read_failure(env, capsys, monkeypatch):
+    def boom(*a, **k):
+        raise PermissionError(13, "denied")
+    monkeypatch.setattr(MP, "load_gold", boom)
+    _assert_env_error(env, capsys, "girdi okunamadı: PermissionError")
+
+
+def test_script_rejects_non_utf8_sha_file(env, capsys):
+    gold_dir, src_root, out = env
+    (gold_dir / "sha256.txt").write_bytes(b"\xff\xfe\n")
+    assert _run(*env) == 2
+    assert not out.exists()
+    assert "sha256.txt UTF-8 değil" in capsys.readouterr().err
+
+
+def test_script_env_error_on_write_failure(env, capsys, monkeypatch):
+    def boom(*a, **k):
+        raise OSError(28, "No space left on device")
+    monkeypatch.setattr(MP, "write_outputs", boom)
+    assert _run(*env) == 3
+    assert "çıktı dizini yarım olabilir" in capsys.readouterr().err
+
+
+def test_script_env_error_on_copy_failure(env, capsys, monkeypatch):
+    def boom(*a, **k):
+        raise OSError(5, "I/O error")
+    monkeypatch.setattr(MP.shutil, "copytree", boom)
+    _assert_env_error(env, capsys, "OSError")
+
+
+def test_git_apply_check_passes_timeout(tmp_path, monkeypatch):
+    seen = {}
+
+    def fake(cmd, **k):
+        seen.update(k)
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+    monkeypatch.setattr(MP.subprocess, "run", fake)
+    MP.git_apply_check(tmp_path, b"", tmp_path, "h01.diff")
+    assert seen["timeout"] == MP.GIT_TIMEOUT_S
 
 
 def test_script_rejects_gold_touching_test_file(env, capsys):

@@ -17,6 +17,14 @@ Girdi denetimleri (tutmazsa çıkış kodu 2, hiçbir çıktı yazılmaz):
       sha256'sı kayıtlı değer. Yinelenen ya da biçimsiz satır hatadır.
   G2. Çıktı dizininde yalnız bu betiğin ürettiği türden dosyalar var (manifest.tsv,
       <vid>/h<NN>.diff); başka bir şey varsa silinmez, betik durur.
+  G3. Örnek sayısı --expect ile aynı (varsayılan 15, plan 6.3.1).
+Ortam hatası (çıkış kodu 3): git PATH'te yok; girdi okuma, kopyalama ya da git çağrısında
+OSError (iletide örnek kimliği); git apply --check zaman aşımı. Örnek durması (çıkış 1)
+değildir: sonuç örneğe değil ortama bağlıdır. Çıkış 2'de ve yazmadan önceki çıkış 3'te
+çıktı dizinine dokunulmaz; orada bir şey varsa önceki bir koşunundur. Yazma sırasında
+OSError da çıkış 3'tür; o zaman çıktı dizini yarım olabilir (ileti bunu söyler), silinip
+yeniden koşulur. git apply --check'in sıfırdan farklı her çıkışı (128 dahil) örnek
+durmasıdır; nedeni manifestte ve stderr'de görünür.
 Örnek denetimleri (tutmazsa o örnek durur: yama yazılmaz, manifestte `durdu: <neden>`
 satırı, stderr'e neden; betik sonunda çıkış kodu 1):
   E1. Gold UTF-8 ve aegis/hunks.parse_diff biçiminde (difflib çıktısı, sayımlar tutarlı).
@@ -75,10 +83,16 @@ GIT_APPLY = ("git", "-c", "core.autocrlf=false", "-c", "core.safecrlf=false",
              "apply", "--check", "--whitespace=nowarn")
 GIT_ENV_DROP = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_PREFIX",
                 "GIT_COMMON_DIR", "GIT_DISCOVERY_ACROSS_FILESYSTEM")
+GIT_TIMEOUT_S = 120
+EXPECTED_CASES = 15  # plan 6.3.1: 15 örnek (Kararlar 2026-11-09)
 
 
 class InputError(Exception):
     """Girdi bütünlüğü bozuk: çıkış kodu 2, çıktı yok."""
+
+
+class EnvError(Exception):
+    """Ortam hatası (git yok, OSError, zaman aşımı): çıkış kodu 3, çıktı yok."""
 
 
 class CaseError(Exception):
@@ -159,7 +173,7 @@ def git_apply_check(tree: Path, patch: bytes, scratch: Path, name: str) -> None:
     pfile.write_bytes(patch)
     env = {k: v for k, v in os.environ.items() if k not in GIT_ENV_DROP}
     env["GIT_CEILING_DIRECTORIES"] = str(tree.parent)
-    proc = subprocess.run([*GIT_APPLY, str(pfile)], cwd=tree, env=env,
+    proc = subprocess.run([*GIT_APPLY, str(pfile)], cwd=tree, env=env, timeout=GIT_TIMEOUT_S,
                           capture_output=True, text=True, encoding="utf-8", errors="replace")
     if proc.returncode != 0:
         msg = (proc.stderr or proc.stdout).strip().replace("\n", " | ")
@@ -281,15 +295,41 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     ap.add_argument("--gold", type=Path, default=ROOT / "data" / "oracle_validity" / "gold")
     ap.add_argument("--src", type=Path, default=ROOT / "data" / "src")
     ap.add_argument("--out", type=Path, default=ROOT / "data" / "oracle_validity" / "partial")
+    ap.add_argument("--expect", type=int, default=EXPECTED_CASES,
+                    help=f"beklenen örnek sayısı (varsayılan {EXPECTED_CASES})")
     args = ap.parse_args(argv)
     try:
-        golds = load_gold(args.gold)
+        try:
+            golds = load_gold(args.gold)
+        except UnicodeDecodeError as e:
+            raise InputError(f"sha256.txt UTF-8 değil: {e}") from e
+        if len(golds) != args.expect:
+            raise InputError(f"örnek sayısı {len(golds)} != beklenen {args.expect}")
         stale = check_out_dir(args.out)
+        if shutil.which("git") is None:
+            raise EnvError("git PATH'te yok")
+        results = []
+        for vid, data in golds:
+            try:
+                results.append(build_case(vid, data, args.src / vid))
+            except (OSError, subprocess.SubprocessError) as e:
+                raise EnvError(f"{vid}: {type(e).__name__}: {e}") from e
     except InputError as e:
         print(f"HATA (girdi): {e}", file=sys.stderr)
         return 2
-    results = [build_case(vid, data, args.src / vid) for vid, data in golds]
-    write_outputs(args.out, stale, results)
+    except OSError as e:                           # load_gold / check_out_dir
+        print(f"HATA (ortam): girdi okunamadı: {type(e).__name__}: {e}; çıktı yazılmadı",
+              file=sys.stderr)
+        return 3
+    except EnvError as e:
+        print(f"HATA (ortam): {e}; çıktı yazılmadı", file=sys.stderr)
+        return 3
+    try:
+        write_outputs(args.out, stale, results)
+    except OSError as e:
+        print(f"HATA (ortam): çıktı yazılırken {type(e).__name__}: {e}; çıktı dizini yarım "
+              f"olabilir, silip yeniden koşun", file=sys.stderr)
+        return 3
     stopped = [r for r in results if r.error is not None]
     for r in stopped:
         print(f"HATA ({r.vid}): {r.error}", file=sys.stderr)
