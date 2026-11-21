@@ -588,6 +588,9 @@ if cfg == "a_crash":
 if cfg == "a_sleep":
     time.sleep(20)
     sys.exit(0)
+if cfg == "a_crit":                               # koşu sırasında CRITERIA.md değişir
+    crit = Path(json.loads(Path("stub.json").read_text(encoding="utf-8"))["_crit"])
+    crit.write_bytes(crit.read_bytes() + b"kosu sirasinda\n")
 d = Path("runs") / a.agent / a.vuln_id
 (d / "eval.json").write_text(json.dumps({"agent": a.agent, "plausible": True}) + "\n", encoding="utf-8")
 (d / "eval.log").write_text("ok\n", encoding="utf-8")
@@ -610,6 +613,12 @@ elif cfg == "b_apply_fail":
     rec.update(apply_ok=False, pgs=None)
 elif cfg == "b_novs":
     rec["variant_set"] = None
+elif cfg == "b_rc":
+    raise SystemExit(3)
+elif cfg == "b_sleep":
+    import time
+    time.sleep(20)
+    raise SystemExit(0)
 if cfg == "b_bozuk":
     Path(a.out).write_text("{bozuk", encoding="utf-8")
 else:
@@ -659,7 +668,11 @@ def _sh(k, **envx):
     e["PATH"] = str(k["bin"]) + os.pathsep + e.get("PATH", "")
     e.update(AEGIS_VUL4PY_ROOT=k["w"].as_posix(), OV_OUT=k["out"].as_posix(),
              AEGIS_GIT_HEAD="a" * 40)
-    e.update(envx)
+    for key, val in envx.items():                  # None: değişkeni kaldır
+        if val is None:
+            e.pop(key, None)
+        else:
+            e[key] = val
     return subprocess.run([bash, "scripts/run_oracle_validity_jobs.sh"], cwd=k["aegis"], env=e,
                           capture_output=True, text=True, encoding="utf-8", errors="replace",
                           timeout=600)
@@ -699,6 +712,7 @@ def test_bash_success(kenv):
         sha((kenv["aegis"] / "data" / "oracle_validity" / "CRITERIA.md").read_bytes())
     assert meta["variant_set"] == "vs1" and meta["aegis_git_head"] == "a" * 40
     assert meta["a_timeout_s"] == "600" and meta["kill_after_s"] == "30"
+    assert meta["timeout_override"] == "0" and "UYARI: zaman asimi" not in proc.stdout
     assert all(v and v != "yok" for v in meta.values()), meta
     assert (out / "code_sha256.txt").stat().st_size > 0
     assert (out / "jobs_A.txt").read_bytes() == (kenv["w"] / "runs" / SO.JOBS_A).read_bytes()
@@ -740,6 +754,9 @@ def test_bash_failures_are_counted(kenv):
     assert st[("B", "ov_sahte", "CVE-A", "1")]["durum"] == "ok"
     assert "variant_set eksik ya da bos" in proc.stdout
     assert _meta(kenv)["variant_set"].startswith("HATA:")
+    # Varsayılandan farklı zaman aşımı: başta uyarı, meta'da işaret.
+    assert "UYARI: zaman asimi varsayilandan farkli (A 2 sn, B 1800 sn)" in proc.stdout
+    assert _meta(kenv)["timeout_override"] == "1" and _meta(kenv)["a_timeout_s"] == "2"
 
 
 def test_bash_infra_alone_fails(kenv):
@@ -791,3 +808,119 @@ def test_bash_previous_output_stops(kenv):
     proc = _sh(kenv)
     assert proc.returncode == 1 and "onceki cikti var" in proc.stdout
     assert sorted(p.name for p in kenv["out"].iterdir()) == ["eski.txt"]
+
+
+# --- ikinci tur denetim (2026-11-21) -------------------------------------------------------
+
+def test_bash_b_rc_timeout_tree_and_criteria_change(kenv):
+    crit = kenv["aegis"] / "data" / "oracle_validity" / "CRITERIA.md"
+    _stub(kenv, {
+        "_crit": str(crit),
+        "ov_gold CVE-A": "a_crit",                # A sırasında CRITERIA.md değişir
+        "ov_gold CVE-B": "b_rc",                  # 3 tekrar, rc 3
+        "ov_noop CVE-A": "b_sleep",               # 3 tekrar, zaman aşımı
+    })
+    shutil.rmtree(kenv["w"] / "workspaces" / "CVE-C" / "vulnerable")   # B: 7 iş HATA_agac
+    proc = _sh(kenv, OV_B_TIMEOUT="2")
+    # hata: b_rc 3 + b_sleep 3 + agac 7 + eksik B json 1 + CRITERIA sonda 1
+    assert _last(proc) == "ALL_DONE hata=15 infra=0 apply_fail_sahte_eksik=0", proc.stdout
+    assert proc.returncode == 1
+    st = {(r["asama"], r["ajan"], r["vid"], r["tekrar"]): r for r in _status(kenv)}
+    r = st[("B", "ov_gold", "CVE-B", "2")]
+    assert (r["durum"], r["rc"]) == ("HATA_rc", "3")
+    r = st[("B", "ov_noop", "CVE-A", "3")]
+    assert (r["durum"], r["rc"]) == ("HATA_timeout", "124")
+    agac = [r for r in st.values() if r["durum"] == "HATA_agac"]
+    assert len(agac) == 7 and {r["vid"] for r in agac} == {"CVE-C"}
+    assert "CRITERIA.md kosu sirasinda degisti" in proc.stdout
+    meta = _meta(kenv)
+    assert meta["criteria_sha256_son"] != meta["criteria_sha256"]
+    assert meta["timeout_override"] == "1"
+
+
+def test_bash_git_head_required_without_repo(kenv):
+    proc = _sh(kenv, AEGIS_GIT_HEAD=None)
+    assert proc.returncode == 1 and "commit kimligi belirlenemedi" in proc.stdout
+    assert not kenv["out"].exists()
+
+
+def _git_repo(path):
+    git = shutil.which("git")
+    if git is None:
+        pytest.skip("git yok")
+    e = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t", GIT_COMMITTER_NAME="t",
+             GIT_COMMITTER_EMAIL="t", GIT_CONFIG_NOSYSTEM="1")
+    for args in (["init", "-q"], ["add", "-A"],
+                 ["-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null",
+                  "commit", "-q", "-m", "x"]):
+        subprocess.run([git, *args], cwd=path, env=e, check=True, capture_output=True)
+    return subprocess.run([git, "rev-parse", "HEAD"], cwd=path, capture_output=True, text=True,
+                          check=True).stdout.strip()
+
+
+def test_bash_git_head_mismatch_with_repo(kenv):
+    _git_repo(kenv["aegis"])
+    proc = _sh(kenv, AEGIS_GIT_HEAD="b" * 40)
+    assert proc.returncode == 1 and "git rev-parse HEAD" in proc.stdout
+    assert not kenv["out"].exists()
+
+
+def test_bash_git_head_from_repo(kenv):
+    head = _git_repo(kenv["aegis"])
+    proc = _sh(kenv, AEGIS_GIT_HEAD=None)
+    assert proc.returncode == 0, proc.stdout
+    assert _meta(kenv)["aegis_git_head"] == head
+
+
+def test_stage_unexpected_exception_is_exit_3(env, capsys, monkeypatch):
+    def boom(*a, **k):
+        raise KeyError("beklenmeyen")
+    monkeypatch.setattr(SO, "load_all", boom)
+    before = _tree(env[1])
+    assert _run(env) == 3
+    err = capsys.readouterr().err
+    assert "Traceback" in err and "KeyError" in err and "beklenmeyen istisna" in err
+    assert _tree(env[1]) == before
+
+
+def test_classify_mode_unexpected_exception_is_exit_3(tmp_path, capsys, monkeypatch):
+    def boom(path):
+        raise KeyError("beklenmeyen")
+    monkeypatch.setattr(SO, "classify_b", boom)
+    assert SO.main(["--classify-b", str(tmp_path / "r1.json")]) == 3
+    assert "Traceback" in capsys.readouterr().err
+
+
+def test_system_exit_is_not_swallowed(capsys):
+    with pytest.raises(SystemExit):
+        SO.main(["--bilinmeyen"])
+
+
+@pytest.mark.parametrize("raw,needle", [
+    (b'{"apply_ok": true, "infra_ids": [], "pgs": NaN}', "sonlu"),
+    (b'{"apply_ok": true, "infra_ids": [], "pgs": Infinity}', "sonlu"),
+    (b'{"apply_ok": true, "infra_ids": [], "pgs": -0.1}', "[0, 1]"),
+    (b'{"apply_ok": true, "infra_ids": [], "pgs": 1.5}', "[0, 1]"),
+    (b'{"apply_ok": true, "infra_ids": [], "pgs": 0.5, "n_defended": 1, "n_accepted": 3}', "tutarsız"),
+    (b'{"apply_ok": true, "infra_ids": [], "pgs": 0.5, "n_defended": 1}', "tutarsız"),
+    (b'{"apply_ok": true, "infra_ids": [], "pgs": 0.5, "n_defended": 3, "n_accepted": 2}', "tutarsız"),
+    (b'{"apply_ok": true, "infra_ids": [], "pgs": 0.0, "n_defended": 0, "n_accepted": 0}', "tutarsız"),
+])
+def test_classify_b_pgs_rules(tmp_path, raw, needle):
+    row = SO.classify_b(_rec(tmp_path, None, raw))
+    assert row[0] == "bozuk" and needle in row[4], row
+
+
+def test_classify_b_deep_nesting_is_bozuk(tmp_path):
+    row = SO.classify_b(_rec(tmp_path, None, b"[" * 100000 + b"]" * 100000))
+    assert row[0] == "bozuk" and "RecursionError" in row[4]
+
+
+def test_classify_b_consistent_counts_ok(tmp_path):
+    rec = {"apply_ok": True, "infra_ids": [], "pgs": 2 / 3, "n_defended": 2, "n_accepted": 3}
+    assert SO.classify_b(_rec(tmp_path, rec))[0] == "ok"
+    rec = {"apply_ok": True, "infra_ids": [], "pgs": 1, "n_defended": 4, "n_accepted": 4}
+    assert SO.classify_b(_rec(tmp_path, rec))[0] == "ok"
+    # Uygulanamayan yamada pgs null: sayı denetimi yapılmaz.
+    rec = {"apply_ok": False, "infra_ids": [], "pgs": None, "n_defended": 0, "n_accepted": 0}
+    assert SO.classify_b(_rec(tmp_path, rec))[0] == "apply_fail"

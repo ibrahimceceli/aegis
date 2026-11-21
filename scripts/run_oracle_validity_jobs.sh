@@ -24,8 +24,10 @@
 # sifirdan buyukse cikis 1. CRITERIA.md'nin sha'si basta ve sonda ov_stage.tsv'deki
 # degerle karsilastirilir; basta farkliysa hicbir is kosulmaz (cikis 1).
 # AEGIS kopyasi git deposu degilse (git archive ile alindiysa) commit kimligi
-# AEGIS_GIT_HEAD ile verilir (40 haneli kucuk harf hex; degilse cikis 1).
-# OV_A_TIMEOUT / OV_B_TIMEOUT (sn) yalniz testler icindir; varsayilan 600 / 1800.
+# AEGIS_GIT_HEAD ile verilir (40 haneli kucuk harf hex; degilse cikis 1). Kimlik
+# belirlenemezse ya da .git varken rev-parse HEAD'den farkliysa hicbir is kosulmaz (cikis 1).
+# OV_A_TIMEOUT / OV_B_TIMEOUT (sn) yalniz testler icindir; varsayilan 600 / 1800. Farkliysa
+# basta UYARI yazilir ve meta.tsv'de timeout_override=1 olur.
 # Geri alma (host): docker cp aegis-prep:/tmp/ov_out/. data/oracle_validity/raw/
 set -u
 set -o pipefail
@@ -51,6 +53,26 @@ stage_val() { awk -F'\t' -v k="$1" '$1==k {print $2}' "$SM"; }
 if [ -n "${AEGIS_GIT_HEAD:-}" ] && ! [[ "$AEGIS_GIT_HEAD" =~ ^[0-9a-f]{40}$ ]]; then
   die "AEGIS_GIT_HEAD 40 haneli kucuk harf hex degil: $AEGIS_GIT_HEAD"
 fi
+# Commit kimligi: kopya git deposuysa rev-parse; AEGIS_GIT_HEAD verildiyse onunla ayni olmali.
+GIT_REAL=""
+if [ -e "$AEGIS/.git" ]; then
+  GIT_REAL=$(git -C "$AEGIS" rev-parse HEAD 2>/dev/null) || GIT_REAL=""
+fi
+if [ -n "${AEGIS_GIT_HEAD:-}" ]; then
+  if [ -n "$GIT_REAL" ] && [ "$GIT_REAL" != "$AEGIS_GIT_HEAD" ]; then
+    die "AEGIS_GIT_HEAD ${AEGIS_GIT_HEAD:0:12} != git rev-parse HEAD ${GIT_REAL:0:12}"
+  fi
+  GIT_HEAD=$AEGIS_GIT_HEAD
+elif [[ "$GIT_REAL" =~ ^[0-9a-f]{40}$ ]]; then
+  GIT_HEAD=$GIT_REAL
+else
+  die "commit kimligi belirlenemedi (git deposu degil): AEGIS_GIT_HEAD ver"
+fi
+TIMEOUT_OVERRIDE=0
+if [ "$A_TIMEOUT" != 600 ] || [ "$B_TIMEOUT" != 1800 ]; then
+  TIMEOUT_OVERRIDE=1
+  echo "UYARI: zaman asimi varsayilandan farkli (A $A_TIMEOUT sn, B $B_TIMEOUT sn); yalniz testler icin"
+fi
 [ -f scripts/run_patch_variants.py ] && [ -f scripts/stage_oracle_validity.py ] \
   || die "AEGIS kopyasinin kokunden calistir (scripts/run_patch_variants.py yok): $PWD"
 for f in "$JA" "$JB" "$SM"; do
@@ -69,7 +91,7 @@ if [ -e "$OUT" ] && [ -n "$(ls -A "$OUT")" ]; then
   die "onceki cikti var: $OUT (sil ya da OV_OUT ver)"
 fi
 mkdir -p "$OUT/A" "$OUT/B" || die "cikti dizini acilamadi: $OUT"
-cp "$JA" "$OUT/jobs_A.txt" && cp "$JB" "$OUT/jobs_B.tsv" || die "is listesi kopyalanamadi"
+cp -P "$JA" "$OUT/jobs_A.txt" && cp -P "$JB" "$OUT/jobs_B.tsv" || die "is listesi kopyalanamadi"
 
 fail=0
 n_infra=0
@@ -87,7 +109,7 @@ fi
 {
   printf 'anahtar\tdeger\n'
   cat "$SM"
-  printf 'aegis_git_head\t%s\n' "${AEGIS_GIT_HEAD:-$(git -C "$AEGIS" rev-parse HEAD 2>/dev/null || echo yok)}"
+  printf 'aegis_git_head\t%s\n' "$GIT_HEAD"
   printf 'code_sha256_txt\t%s\n' "$(sha_of "$OUT/code_sha256.txt")"
   printf 'stage_sha256\t%s\n' "$(sha_of scripts/stage_oracle_validity.py)"
   printf 'run_sh_sha256\t%s\n' "$(sha_of scripts/run_oracle_validity_jobs.sh)"
@@ -97,10 +119,11 @@ fi
   printf 'jobs_A_sha256\t%s\n' "$(sha_of "$OUT/jobs_A.txt")"
   printf 'jobs_B_sha256\t%s\n' "$(sha_of "$OUT/jobs_B.tsv")"
   printf 'a_timeout_s\t%s\nb_timeout_s\t%s\nkill_after_s\t%s\n' "$A_TIMEOUT" "$B_TIMEOUT" "$KILL_AFTER"
+  printf 'timeout_override\t%s\n' "$TIMEOUT_OVERRIDE"
 } > "$OUT/meta.tsv" || { echo "HATA: meta.tsv yazilamadi"; fail=$((fail+1)); }
 if grep -q $'\tyok$' "$OUT/meta.tsv"; then
-  echo "UYARI: meta.tsv'de eksik deger:"; grep $'\tyok$' "$OUT/meta.tsv"
-  if grep -v '^aegis_git_head' "$OUT/meta.tsv" | grep -q $'\tyok$'; then fail=$((fail+1)); fi
+  echo "HATA: meta.tsv'de eksik deger:"; grep $'\tyok$' "$OUT/meta.tsv"
+  fail=$((fail+1))
 fi
 
 # ---- on denetim: yerlestirilen yamalar stage'deki sha ile ayni mi -----------------------
@@ -122,16 +145,16 @@ echo "== asama A: $(wc -l < "$OUT/jobs_A.txt") is =="
 run_a() {
   local agent="$1" vid="$2"
   local run="$W/runs/$agent/$vid" dst="$OUT/A/$agent/$vid"
-  local t0 rc st note tur f
+  local t0 rc st note tur f bad=""
   tur=${agent#ov_}; tur=${tur%%_*}
-  mkdir -p "$dst" || st=HATA_mkdir
-  rm -f "$run/eval.json" "$run/eval.log"
+  mkdir -p "$dst" || bad="${bad}mkdir_"
+  rm -f "$run/eval.json" "$run/eval.log" || bad="${bad}rm_"
   t0=$(date -u +%Y-%m-%dT%H:%M:%SZ)
   # Ayni CVE'nin isleri paralel kosmasin (run_eval_jobs.sh); zaman asimi kilit beklemeyi saymaz.
   ( cd "$W" && flock "$W/runs/.lock_$vid" timeout -k "$KILL_AFTER" "$A_TIMEOUT" \
       python3 scripts/evaluate.py --agent "$agent" --vuln-id "$vid" ) > "$run/run.log" 2>&1 < /dev/null
   rc=$?
-  st=${st:-ok}
+  st=ok
   if [ ! -f "$run/eval.json" ]; then
     if [ "$rc" -eq 124 ]; then note="timeout: evaluate rc=124 (zaman asimi)"; st=yedek_timeout
     else note="cokme rc=$rc: evaluate eval.json yazmadi"; st=yedek_cokme; fi
@@ -139,11 +162,12 @@ run_a() {
       "$agent" "$vid" "$A_TIMEOUT" "$note" > "$run/eval.json"
     : > "$run/eval.log"
   fi
-  [ "$rc" -eq 0 ] || st="HATA_$st"
-  rm -rf "$W/workspaces/$vid/${agent}_candidate"
+  rm -rf "$W/workspaces/$vid/${agent}_candidate" || bad="${bad}rm_"
   for f in eval.json eval.log run.log; do
-    if [ -f "$run/$f" ]; then cp "$run/$f" "$dst/$f" || st="HATA_cp_$st"; fi
+    if [ -f "$run/$f" ]; then cp -P "$run/$f" "$dst/$f" || bad="${bad}cp_"; fi
   done
+  # rc!=0 ya da yardimci adim hatasi: HATA_<adimlar><durum> (ok sayilmaz)
+  if [ "$rc" -ne 0 ] || [ -n "$bad" ]; then st="HATA_${bad}${st}"; fi
   printf 'A\t%s\t%s\t1\t%s\t%s\t%s\n' "$agent" "$vid" "$t0" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$rc" >> "$OUT/timing.tsv"
   printf 'A\t%s\t%s\t%s\t1\t%s\t%s\t-\t-\t-\t-\t-\n' "$agent" "$vid" "$tur" "$rc" "$st" >> "$OUT/status.tsv"
   echo "A $agent $vid rc=$rc $st"
@@ -258,7 +282,8 @@ else
   printf 'variant_set\tHATA:%s\n' "$(tr '\n' ',' < "$OUT/.variant_set_out")" >> "$OUT/meta.tsv"
   fail=$((fail+1))
 fi
-rm -f "$OUT/.b_json_list" "$OUT/.variant_set_out" "$OUT/.variant_set_err"
+rm -f "$OUT/.b_json_list" "$OUT/.variant_set_out" "$OUT/.variant_set_err" \
+  || { echo "HATA: gecici dosyalar silinemedi"; fail=$((fail+1)); }
 
 # ---- CRITERIA.md: kosu sirasinda degismedi mi (sonda) ----------------------------------
 CRIT_END=$(sha_of "$CRIT")

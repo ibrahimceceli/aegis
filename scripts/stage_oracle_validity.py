@@ -59,7 +59,9 @@ sınıflandırır; tek satır "sinif<TAB>apply_ok<TAB>n_infra<TAB>pgs<TAB>neden"
   ok          apply_ok true, infra_ids boş, pgs sayı
   infra       apply_ok true iken infra_ids dolu ya da pgs null (altyapı hatası)
   apply_fail  apply_ok false (yama kopyada uygulanamadı)
-  bozuk       JSON okunamadı ya da alanlar beklenen türde değil (neden yazılır)
+  bozuk       JSON okunamadı, alanlar beklenen türde değil, pgs sonlu değil ya da [0, 1]
+              dışında, ya da n_defended/n_accepted ile tutarsız (neden yazılır)
+Beklenmeyen istisna (her iki kipte) çıkış 3'tür; iz stderr'de kalır.
 Yalnız apply_ok, infra_ids ve pgs alanları okunur.
 
 Kullanım (konteyner):
@@ -70,10 +72,12 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import re
 import shutil
 import sys
+import traceback
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional, Sequence
@@ -368,7 +372,7 @@ def classify_b(path: Path) -> tuple[str, str, str, str, str]:
     """Bir aşama B çıktısını sınıflandırır: (sinif, apply_ok, n_infra, pgs, neden)."""
     try:
         rec = json.loads(path.read_bytes().decode("utf-8"))
-    except (OSError, UnicodeDecodeError, ValueError) as e:
+    except (OSError, UnicodeDecodeError, ValueError, RecursionError) as e:
         return ("bozuk", "-", "-", "-", _clean(f"okunamadı: {type(e).__name__}: {e}"))
     if not isinstance(rec, dict):
         return ("bozuk", "-", "-", "-", "kayıt sözlük değil")
@@ -379,6 +383,16 @@ def classify_b(path: Path) -> tuple[str, str, str, str, str]:
         return ("bozuk", str(apply_ok).lower(), "-", "-", _clean(f"infra_ids liste değil: {infra!r}"))
     if pgs is not None and (isinstance(pgs, bool) or not isinstance(pgs, (int, float))):
         return ("bozuk", str(apply_ok).lower(), str(len(infra)), "-", _clean(f"pgs sayı değil: {pgs!r}"))
+    if pgs is not None and (not math.isfinite(pgs) or not 0 <= pgs <= 1):
+        return ("bozuk", str(apply_ok).lower(), str(len(infra)), "-",
+                _clean(f"pgs sonlu ve [0, 1] içinde değil: {pgs!r}"))
+    if pgs is not None and ("n_defended" in rec or "n_accepted" in rec):
+        nd, na = rec.get("n_defended"), rec.get("n_accepted")
+        if (not isinstance(nd, int) or isinstance(nd, bool) or not isinstance(na, int)
+                or isinstance(na, bool) or na <= 0 or not 0 <= nd <= na
+                or not math.isclose(pgs, nd / na, rel_tol=1e-12, abs_tol=1e-12)):
+            return ("bozuk", str(apply_ok).lower(), str(len(infra)), repr(pgs),
+                    _clean(f"pgs n_defended/n_accepted ile tutarsız: {pgs!r} vs {nd!r}/{na!r}"))
     cells = (str(apply_ok).lower(), str(len(infra)), "null" if pgs is None else repr(pgs))
     if not apply_ok:
         return ("apply_fail", *cells, "yama uygulanamadı")
@@ -390,6 +404,16 @@ def classify_b(path: Path) -> tuple[str, str, str, str, str]:
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
+    try:
+        return _main(argv)
+    except Exception:                              # beklenmeyen: ortam sayılır, iz görünür kalır
+        traceback.print_exc()
+        print("HATA (ortam): beklenmeyen istisna; runs/ov_* yarım olabilir, --fresh ile "
+              "yeniden koşun", file=sys.stderr)
+        return 3
+
+
+def _main(argv: Optional[Sequence[str]] = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--w", type=Path, default=Path(os.environ.get("AEGIS_VUL4PY_ROOT", DEFAULT_W)),
                     help="Vul4Py kökü (varsayılan $AEGIS_VUL4PY_ROOT)")

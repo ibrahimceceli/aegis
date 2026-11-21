@@ -349,10 +349,31 @@ def test_unexpected_exception_is_exit_3_with_traceback(env, capsys, monkeypatch)
     assert not env[3].exists()
 
 
-def test_partial_module_loader_checks_spec():
-    src = (ROOT / "scripts" / "make_noop_patches.py").read_text(encoding="utf-8")
-    assert "if _spec is None or _spec.loader is None:" in src
+@pytest.mark.parametrize("broken", ["spec_none", "loader_none"])
+def test_partial_module_loader_checks_spec(monkeypatch, broken):
+    # Davranışsal: iş 1 betiğinin spec'i alınamazsa make_noop temiz bir ImportError verir.
+    real = importlib.util.spec_from_file_location
+
+    class _NoLoader:
+        loader = None
+
+    def fake(name, path, *a, **k):
+        if Path(path).name == "make_partial_patches.py":
+            return None if broken == "spec_none" else _NoLoader()
+        return real(name, path, *a, **k)
+
+    monkeypatch.delitem(sys.modules, "make_partial_patches", raising=False)
+    spec = real("make_noop_patches_yeniden", ROOT / "scripts" / "make_noop_patches.py")
+    mod = importlib.util.module_from_spec(spec)
+    monkeypatch.setattr(importlib.util, "spec_from_file_location", fake)
+    with pytest.raises(ImportError, match="make_partial_patches.py yüklenemedi"):
+        spec.loader.exec_module(mod)
+    assert "make_partial_patches" not in sys.modules
+
+
+def test_partial_rules_come_from_work1_script():
     # Kimlik değil köken: başka bir test make_partial_patches'i ayrıca yüklemiş olabilir
     # (sıra bağımlılığı); önemli olan iş 1'in kuralının kopyalanmadan kullanılması.
+    want = (ROOT / "scripts" / "make_partial_patches.py").resolve()
     for fn in (MN.check_extra_dir, MN.collect_extra_files):
-        assert Path(fn.__code__.co_filename).name == "make_partial_patches.py"
+        assert Path(fn.__code__.co_filename).resolve() == want
