@@ -48,6 +48,9 @@ docs/*.pdf
 # data/graphs: ornek basina graf JSON'lari git disi; yalnizca ozet izlenir
 /data/graphs/*
 !/data/graphs/summary.tsv
+# data/oracle_validity/sahte_edit: sahte yamalarin elle duzenlenen kopyalari (6.3.1 is 2);
+# izlenen cikti sahte/<vid>.diff ve sahte/manifest.tsv
+/data/oracle_validity/sahte_edit/
 # data/taint: yalnizca katalog izlenir
 !/data/taint/
 /data/taint/*
