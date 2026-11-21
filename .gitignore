@@ -51,6 +51,8 @@ docs/*.pdf
 # data/oracle_validity/sahte_edit: sahte yamalarin elle duzenlenen kopyalari (6.3.1 is 2);
 # izlenen cikti sahte/<vid>.diff ve sahte/manifest.tsv
 /data/oracle_validity/sahte_edit/
+# data/oracle_validity/raw: 6.3.1 is 4 [K] ham ciktilari; JSON/TSV izlenir, loglar git disi
+/data/oracle_validity/raw/**/*.log
 # data/taint: yalnizca katalog izlenir
 !/data/taint/
 /data/taint/*
