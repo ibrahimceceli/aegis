@@ -352,4 +352,7 @@ def test_unexpected_exception_is_exit_3_with_traceback(env, capsys, monkeypatch)
 def test_partial_module_loader_checks_spec():
     src = (ROOT / "scripts" / "make_noop_patches.py").read_text(encoding="utf-8")
     assert "if _spec is None or _spec.loader is None:" in src
-    assert MN.check_extra_dir is sys.modules["make_partial_patches"].check_extra_dir
+    # Kimlik değil köken: başka bir test make_partial_patches'i ayrıca yüklemiş olabilir
+    # (sıra bağımlılığı); önemli olan iş 1'in kuralının kopyalanmadan kullanılması.
+    for fn in (MN.check_extra_dir, MN.collect_extra_files):
+        assert Path(fn.__code__.co_filename).name == "make_partial_patches.py"
