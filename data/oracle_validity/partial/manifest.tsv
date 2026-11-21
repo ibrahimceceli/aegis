@@ -1,0 +1,57 @@
+vid	hunk_no	path	old_start	old_len	new_start	new_len	eklenen	silinen	yeni_dosya	sha256	durum
+CVE-2021-32839	1	sqlparse/filters/others.py	22	7	22	10	4	1	0		tek_hunk
+CVE-2023-30608	1	sqlparse/keywords.py	59	9	59	9	2	2	0		tek_hunk
+CVE-2024-4340	1	sqlparse/sql.py	10	6	10	7	1	0	0	8c2810fdd8104b36d34c8f3f5a55f5ddb5be1a79f7ad95b2fefc1e2dcb8ec18a	uretildi
+CVE-2024-4340	2	sqlparse/sql.py	209	11	210	14	8	5	0	2bcc280f6a67c4198bb4210a31f67806e135b335444de20c85a0c9797091205b	uretildi
+CVE-2024-53861	1	jwt/api_jwt.py	419	11	419	11	3	3	0		tek_hunk
+CVE-2024-56201	1	src/jinja2/compiler.py	1141	9	1141	14	6	1	0		tek_hunk
+CVE-2024-56326	1	src/jinja2/sandbox.py	8	6	8	7	1	0	0	d61f495fc2230a85e71f9ddbe6e5a401fb3b6f944bded3c8dd506c8d2080d5db	uretildi
+CVE-2024-56326	2	src/jinja2/sandbox.py	83	20	84	6	0	14	0	bc9777130b5fb5580671fa8dcb3d34359e0259e05557c96138679a2b06bea5ac	uretildi
+CVE-2024-56326	3	src/jinja2/sandbox.py	316	6	303	9	3	0	0	537ad0b0b3c6bf1b75c7ef73fce62c0f1827e74779c21f4f073da7f85a13d99e	uretildi
+CVE-2024-56326	4	src/jinja2/sandbox.py	333	6	323	9	3	0	0	f4a0d2fb9f8f0ae503b4798efc8218f9543b35c75da7fc007380ca70f46367f8	uretildi
+CVE-2024-56326	5	src/jinja2/sandbox.py	348	34	341	49	39	24	0	4cbf872fdfc455bc4549513f57d19c7a70e695a5cf8484cd92d7dc45d995a5c3	uretildi
+CVE-2024-56326	6	src/jinja2/sandbox.py	385	9	393	6	0	3	0	e7ece8bf7782522304ddd433d612646397e99b229dfe2d6453aab9d57e9e3b33	uretildi
+CVE-2025-24359	1	asteval/asteval.py	44	9	44	9	2	2	0	7090ad3dcfd31142dbfdabeb67fb16c32c21ebca589174ea3b53c17462a85bee	uretildi
+CVE-2025-24359	2	asteval/asteval.py	513	7	513	7	1	1	0	92d044f5b3ff9f6cea8039f2809c569052b7a1a208d09796720af35b2786f96b	uretildi
+CVE-2025-24359	3	asteval/asteval.py	573	22	573	8	2	16	0	e1e730cac92e83ef7bcffbd0c4b1527784a470c8bf658a82833b9c99ac69f8e4	uretildi
+CVE-2025-24359	4	asteval/astutils.py	13	6	13	7	1	0	0	81b4b540d08095932d327ba7a4f331687b6d9f16d4f5bb7f0fa3baa849f7aadb	uretildi
+CVE-2025-24359	5	asteval/astutils.py	32	6	33	14	8	0	0	0ab0718f75668cc487b564d0aca52f8da08b03ccd74a3d48216d382ff82bf1cc	uretildi
+CVE-2025-24359	6	asteval/astutils.py	59	7	68	7	1	1	0	541534114f49890efad31834e7fb7d3ffce5c008f2f261dfcba5413ecd7609c5	uretildi
+CVE-2025-24359	7	asteval/astutils.py	266	6	275	45	39	0	0	6f7fc6a0da57e5312b9eef65396632ba6e5809349b96caaf862892edcc464950	uretildi
+CVE-2025-24359	8	asteval/version.py	18	7	18	7	3	3	0	7b42e8d757ceec4340088e994a1749b0f4de5cb2c9b98d0e1b39e5f45b775e42	uretildi
+CVE-2025-27516	1	src/jinja2/filters.py	6	6	6	7	1	0	0	a5ff2e800c63ea851c5468047f388937acbdb630ab9ab8802089d7642bfbb52b	uretildi
+CVE-2025-27516	2	src/jinja2/filters.py	1411	31	1412	25	15	21	0	de7bdda82f9b272e80f2f8aec4a5b26549272c2b5a040f2f2f2a805f38477e79	uretildi
+CVE-2025-43859	1	h11/_readers.py	148	10	148	9	3	4	0	83c5c2ac171311a5a8aa7db4835173a86269e640ccf5ec9281b3c5b08d4c1237	uretildi
+CVE-2025-43859	2	h11/_readers.py	160	15	159	19	9	5	0	f16846a925b2bbcbf274c3321db03b5847ea656aabd147a2cb74157887d0bc3a	uretildi
+CVE-2025-43859	3	h11/_readers.py	194	7	197	7	1	1	0	d2dc13b8aaab83299e4853bef38c3fa8998f1d2e3be8d561175aafa5b9f2921c	uretildi
+CVE-2025-57804	1	src/h2/utilities.py	23	12	23	6	0	6	0	782e93a5c3c8003833556501d3b91dad8c808c7a04a4aa8b420524810a6cfa0e	uretildi
+CVE-2025-57804	2	src/h2/utilities.py	207	7	201	7	1	1	0	b9da21f064ce4751c7324b27852e0cbcaa32e9f604429932867512e9caa91c99	uretildi
+CVE-2025-57804	3	src/h2/utilities.py	234	20	228	35	27	12	0	669741a8b728de69d1c81edd4e35bdf540941c2de79870349bba80b83ccca152	uretildi
+CVE-2025-58438	1	internetarchive/__version__.py	1	1	1	1	1	1	0	36b1d719c2c443732c983a577253cb458cac0676213c0d6a926a42e2d22cd415	uretildi
+CVE-2025-58438	2	internetarchive/files.py	29	6	29	7	1	0	0	0e7b7e12ade8f29e2faf2a744249577700e3b784de7ab5b8a6e15cac180c0e2b	uretildi
+CVE-2025-58438	3	internetarchive/files.py	233	6	234	14	8	0	0	8212060377b25c2a487a1462ca3e9a4e6dc473bfdd23ad35e1fffb849e0aa03f	uretildi
+CVE-2025-58438	4	internetarchive/files.py	242	6	251	19	13	0	0	d9a61206b419f8c8b1cd136dd58a909d7b748a04c9982237e075b575c963d720	uretildi
+CVE-2025-58438	5	internetarchive/utils.py	29	8	29	10	2	0	0	624d890b3a27b57063bbe1d24fcebd2545dbd40df846ef5435f3b1fcdc7377fa	uretildi
+CVE-2025-58438	6	internetarchive/utils.py	464	3	466	136	133	0	0	a49deab16542925f8b943d76c5ec6f1a2137ad33ff97df461f6981267b4580d6	uretildi
+CVE-2025-61920	1	authlib/jose/rfc7515/jws.py	34	6	34	8	2	0	0	bbb379e1e1ff378f9ced9e47b42312d2c75610898916a7e5acebcda2e640824b	uretildi
+CVE-2025-61920	2	authlib/jose/rfc7515/jws.py	89	6	91	9	3	0	0	cb0cd1727f1a929146563e822a5bad89611fd59a196a13510a138293242d6ab4	uretildi
+CVE-2025-61920	3	authlib/jose/util.py	7	6	7	9	3	0	0	5dd2d4cfd83a99b152b5a33aec6599f352f1c37292f8b5def2eb8ed79040551b	uretildi
+CVE-2025-61920	4	authlib/jose/util.py	20	6	23	9	3	0	0	d5f3269327b6f31f438e067e7e26f4cbea6582186f0ccfa510a8917d10faa47f	uretildi
+CVE-2025-62800	1	src/fastmcp/client/oauth_callback.py	46	9	46	7	1	3	0	f6b87ce79598ffd393d88c94e5c0e81b21c20935ea28896666744c5e716bdc28	uretildi
+CVE-2025-62800	2	src/fastmcp/utilities/ui.py	6	6	6	8	2	0	0	ac725bad9d0bec57bf8583fc93cd3772a431c23c8321697cae810cd7ef0d11ed	uretildi
+CVE-2025-62800	3	src/fastmcp/utilities/ui.py	339	6	341	7	1	0	0	766ea24a494657c5ac7ceb822c9ed82b1b1cb1ae1d400da65f6048b1d99eb48c	uretildi
+CVE-2025-62800	4	src/fastmcp/utilities/ui.py	375	6	378	7	1	0	0	ab1db400793198f2406a9e6c79929be097d24963ae8ebedefc17455bf4ebef89	uretildi
+CVE-2025-62800	5	src/fastmcp/utilities/ui.py	400	6	404	7	1	0	0	498264b5210e2ec88b36900d3cf1533b15c78e1abed2b0c5888e2a846d733a0e	uretildi
+CVE-2025-62800	6	src/fastmcp/utilities/ui.py	422	8	427	8	2	2	0	cc8245070c18ccbc7a0ae9bb930374df13b8e0b3bd7c7bcb21af861445968c5a	uretildi
+GHSA-3gf5-cxq9-w223	1	src/picklescan/scanner.py	134	11	134	18	7	0	0	b293d60fac570cfb1f5cda1054b4d96e84f4dcad93713105060267c5c77c1a7a	uretildi
+GHSA-3gf5-cxq9-w223	2	src/picklescan/scanner.py	154	7	161	7	1	1	0	fc69b5c96132b6383e542bb470981d2bbac70ee7fd5a9be7cc71581482a8c28e	uretildi
+GHSA-4r9r-ch6f-vxmx	1	src/picklescan/cli.py	28	25	28	17	4	12	0	9aac1d211921c62b73405fd2a551425ee634527d2755ac393a7a04553c6e94f7	uretildi
+GHSA-4r9r-ch6f-vxmx	2	src/picklescan/cli.py	75	9	67	7	1	3	0	293c3e88fc054164d3f3812bde86cfd3c8e9a69488e2ec2665c8777b8151cd8d	uretildi
+GHSA-4r9r-ch6f-vxmx	3	src/picklescan/scanner.py	140	8	140	19	11	0	0	db61c6db6e9e652a635f768ac8bf9adb1daa6c94d639fe3cc6381cada3d689bc	uretildi
+GHSA-4r9r-ch6f-vxmx	4	src/picklescan/scanner.py	200	9	211	7	1	3	0	9ee59925f9517458d6806022825ecd520a7d070bac87061988d1beaf63c6aa10	uretildi
+GHSA-4r9r-ch6f-vxmx	5	src/picklescan/scanner.py	271	18	280	14	2	6	0	c4894a89dab992c0cc86c69cce3e309a73f362a858abed1743581ca9e76dc166	uretildi
+GHSA-4r9r-ch6f-vxmx	6	src/picklescan/scanner.py	312	17	317	11	3	9	0	0255bb8fa5fbd1e1bf4cff98892292e8d54bafb4372eef07e92ad6aa1e5dcf1a	uretildi
+GHSA-4r9r-ch6f-vxmx	7	src/picklescan/scanner.py	341	9	340	7	1	3	0	a6be4780fde1f8ccd70a2408859fa076ce1d28e99d50d6494792148158ee471b	uretildi
+GHSA-4r9r-ch6f-vxmx	8	src/picklescan/scanner.py	357	9	354	7	1	3	0	ef73ee0b17ea835c1e8110f7501eb85857a6a7abdcadb044a554e804d1b5652a	uretildi
+GHSA-4r9r-ch6f-vxmx	9	src/picklescan/scanner.py	389	24	384	18	3	9	0	8e36aaeb5a5564f9d7981a51cb776f297e9fe3beea7c98b05e8c92257b992d68	uretildi
+GHSA-4r9r-ch6f-vxmx	10	src/picklescan/scanner.py	491	24	480	14	3	13	0	5238eeed3e402212040c892f1db4db08a73f3b745d81dd5d48cac1b8f9377c5a	uretildi

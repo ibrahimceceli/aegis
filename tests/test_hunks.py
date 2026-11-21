@@ -287,11 +287,13 @@ def env(tmp_path):
     return gold_dir, src_root, out
 
 
-def _run(gold_dir, src_root, out, expect=None):
+def _run(gold_dir, src_root, out, expect=None, extra_root=None):
     if expect is None:                             # sentetik düzenekte dizindeki diff sayısı
         expect = len(list(gold_dir.glob("*.diff")))
-    return MP.main(["--gold", str(gold_dir), "--src", str(src_root), "--out", str(out),
-                    "--expect", str(expect)])
+    if extra_root is None:
+        extra_root = gold_dir.parent / "src_extra"
+    return MP.main(["--gold", str(gold_dir), "--src", str(src_root), "--src-extra", str(extra_root),
+                    "--out", str(out), "--expect", str(expect)])
 
 
 def _snapshot(out):
@@ -502,6 +504,112 @@ def test_script_stops_case_when_new_file_exists(env):
     assert _run(*env) == 1
     row = [r for r in _manifest(out) if r[0] == "CVE-A"]
     assert row[0][11] == "durdu: yeni dosya zafiyetli ağaçta zaten var: pkg/new.py"
+
+
+def test_script_uses_src_extra_for_untracked_file(env):
+    gold_dir, src_root, out = env
+    extra_root = gold_dir.parent / "src_extra"
+    gold = H.udiff("pkg/extra.py", OLD_TEXT, edit(OLD, {**CH1, **CH2}))
+    _write_case(gold_dir, src_root, "CVE-E", gold, {})
+    _write_sha(gold_dir)
+    ep = extra_root / "CVE-E" / "pkg" / "extra.py"
+    ep.parent.mkdir(parents=True, exist_ok=True)
+    ep.write_bytes(OLD_TEXT.encode("utf-8"))
+    assert _run(gold_dir, src_root, out, extra_root=extra_root) == 0
+    assert (out / "CVE-E" / "h01.diff").is_file()
+    assert (out / "CVE-E" / "h02.diff").is_file()
+    rows = [r for r in _manifest(out) if r[0] == "CVE-E"]
+    assert [r[11] for r in rows] == ["uretildi", "uretildi"]
+
+
+def test_script_stops_when_src_extra_shadows_src(env):
+    gold_dir, src_root, out = env
+    extra_root = gold_dir.parent / "src_extra"
+    ep = extra_root / "CVE-A" / "pkg" / "m.py"
+    ep.parent.mkdir(parents=True, exist_ok=True)
+    ep.write_bytes(OLD_TEXT.encode("utf-8"))
+    assert _run(gold_dir, src_root, out, extra_root=extra_root) == 1
+    row = [r for r in _manifest(out) if r[0] == "CVE-A"]
+    assert row[0][11] == "durdu: ek kaynak zafiyetli ağaçtaki dosyayı gölgeliyor: pkg/m.py"
+    assert not (out / "CVE-A").exists()
+
+
+def test_script_stops_when_new_file_exists_in_src_extra(env):
+    gold_dir, src_root, out = env
+    extra_root = gold_dir.parent / "src_extra"
+    ep = extra_root / "CVE-A" / "pkg" / "new.py"
+    ep.parent.mkdir(parents=True, exist_ok=True)
+    ep.write_bytes(b"")
+    assert _run(gold_dir, src_root, out, extra_root=extra_root) == 1
+    row = [r for r in _manifest(out) if r[0] == "CVE-A"]
+    assert row[0][11] == "durdu: yeni dosya zafiyetli ağaçta zaten var: pkg/new.py"
+    assert not (out / "CVE-A").exists()
+
+
+def test_script_stops_when_src_extra_has_disallowed_path(env):
+    gold_dir, src_root, out = env
+    extra_root = gold_dir.parent / "src_extra"
+    ep = extra_root / "CVE-A" / "tests" / "test_x.py"
+    ep.parent.mkdir(parents=True, exist_ok=True)
+    ep.write_bytes(b"pass\n")
+    assert _run(gold_dir, src_root, out, extra_root=extra_root) == 1
+    row = [r for r in _manifest(out) if r[0] == "CVE-A"]
+    assert row[0][11].startswith("durdu: ek kaynakta izin verilmeyen dosya (")
+    assert "tests/test_x.py" in row[0][11]
+    assert not (out / "CVE-A").exists()
+
+
+@pytest.mark.parametrize("setup_extra", [
+    lambda er: er.write_bytes(b"not a dir\n"),
+    lambda er: (er.mkdir(), (er / "stray.txt").write_bytes(b"x\n")),
+    lambda er: (er / "CVE-Z").mkdir(parents=True),
+])
+def test_script_rejects_bad_src_extra_root(env, capsys, setup_extra):
+    gold_dir, src_root, out = env
+    extra_root = gold_dir.parent / "src_extra"
+    setup_extra(extra_root)
+    assert _run(gold_dir, src_root, out, extra_root=extra_root) == 2
+    assert not out.exists()
+    assert "HATA (girdi)" in capsys.readouterr().err
+
+
+def test_script_stops_when_src_extra_dir_shadows_src_file(env):
+    gold_dir, src_root, out = env
+    (src_root / "CVE-A" / "pkg" / "sub").write_bytes(b"file in src\n")
+    extra_root = gold_dir.parent / "src_extra"
+    ep = extra_root / "CVE-A" / "pkg" / "sub" / "a.py"
+    ep.parent.mkdir(parents=True, exist_ok=True)
+    ep.write_bytes(b"x = 1\n")
+    assert _run(gold_dir, src_root, out, extra_root=extra_root) == 1
+    row = [r for r in _manifest(out) if r[0] == "CVE-A"]
+    assert row[0][11] == "durdu: ek kaynak zafiyetli ağaçtaki dosyayı gölgeliyor: pkg/sub"
+    assert not (out / "CVE-A").exists()
+
+
+def test_script_env_error_when_src_extra_walk_fails(env, capsys, monkeypatch):
+    gold_dir, src_root, out = env
+    extra_root = gold_dir.parent / "src_extra"
+    (extra_root / "CVE-A").mkdir(parents=True)
+
+    def boom_walk(top, followlinks=False, onerror=None):
+        onerror(PermissionError(13, "denied"))
+        return iter(())
+
+    monkeypatch.setattr(MP.os, "walk", boom_walk)
+    _assert_env_error(env, capsys, "CVE-A: PermissionError")
+
+
+def test_build_case_stops_when_extra_dir_is_file(tmp_path):
+    src_dir = tmp_path / "src" / "CVE-A"
+    (src_dir / "pkg").mkdir(parents=True)
+    (src_dir / "pkg" / "m.py").write_bytes(OLD_TEXT.encode("utf-8"))
+    extra_file = tmp_path / "not_a_dir"
+    extra_file.write_bytes(b"x\n")
+    res = MP.build_case("CVE-A", gold_text().encode("utf-8"), src_dir, extra_file)
+    assert res.error is not None
+    assert res.error.startswith("ek kaynak yolu dizin değil")
+    assert res.rows == [("CVE-A",) + ("",) * (len(MP.MANIFEST_COLUMNS) - 2)
+                        + (f"durdu: {res.error}",)]
 
 
 def test_git_apply_check_failure_is_reported(tmp_path):

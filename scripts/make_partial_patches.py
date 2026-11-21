@@ -4,6 +4,11 @@ Girdi : data/oracle_validity/gold/<vid>.diff  (konteynerdeki runs/v2_gold/<vid>/
                                                scripts/controls.py üretti)
         data/oracle_validity/gold/sha256.txt   (`sha256sum *.diff` çıktısı)
         data/src/<vid>/                        (zafiyetli HEAD ağacının .py'leri; git dışı)
+        data/oracle_validity/src_extra/<vid>/  (isteğe bağlı; git HEAD'de olmayıp çalışma
+                                                dizininde üretilen ek kaynak dosyaları,
+                                                ör. CVE-2025-24359 asteval/version.py;
+                                                data/src/<vid> dosyalarını gölgeleyemez,
+                                                test dışı .py olmalıdır)
 Çıktı : data/oracle_validity/partial/<vid>/h<NN>.diff   (NN: çıkarılan hunk, 2 hane)
         data/oracle_validity/partial/manifest.tsv
 
@@ -18,6 +23,8 @@ Girdi denetimleri (tutmazsa çıkış kodu 2, hiçbir çıktı yazılmaz):
   G2. Çıktı dizininde yalnız bu betiğin ürettiği türden dosyalar var (manifest.tsv,
       <vid>/h<NN>.diff); başka bir şey varsa silinmez, betik durur.
   G3. Örnek sayısı --expect ile aynı (varsayılan 15, plan 6.3.1).
+  G4. --src-extra dizini varsa yalnız gold kümesindeki örneklere ait alt dizinlerden
+      oluşur; symlink veya beklenmeyen dosya içeremez.
 Ortam hatası (çıkış kodu 3): git PATH'te yok; girdi okuma, kopyalama ya da git çağrısında
 OSError (iletide örnek kimliği); git apply --check zaman aşımı. Örnek durması (çıkış 1)
 değildir: sonuç örneğe değil ortama bağlıdır. Çıkış 2'de ve yazmadan önceki çıkış 3'te
@@ -29,11 +36,13 @@ durmasıdır; nedeni manifestte ve stderr'de görünür.
 satırı, stderr'e neden; betik sonunda çıkış kodu 1):
   E1. Gold UTF-8 ve aegis/hunks.parse_diff biçiminde (difflib çıktısı, sayımlar tutarlı).
   E2. Gold yalnız test dışı .py'ye dokunuyor (controls.py TEST_RE ve SKIP_DIRS kuralı).
-  E3. Değişen her dosya data/src/<vid>'de var, her yeni dosya yok.
+  E3. Değişen her dosya data/src/<vid> ya da src_extra/<vid> içinde var, her yeni dosya
+      ikisinde de yok; src_extra/<vid> test dışı .py olmalı ve data/src/<vid> dosyalarını
+      gölgeleyemez.
   E4. Bütün hunk'lar zafiyetli içeriğe uygulanıp yeniden üretilen diff gold ile bayt
       bayt aynı.
-  E5. Her kısmi yama yeniden ayrıştırılıyor; data/src/<vid>'nin geçici kopyasında
-      `git apply --check` geçiyor.
+  E5. Her kısmi yama yeniden ayrıştırılıyor; data/src/<vid> (+ varsa src_extra/<vid>)
+      geçici kopyasında `git apply --check` geçiyor.
   E6. Kısmi yama + çıkarılan hunk = gold, dosya içeriği düzeyinde.
 Tek hunk'lı örnekte kısmi yama üretilmez; manifestte `durum` = tek_hunk.
 
@@ -49,11 +58,13 @@ DB, varyant, payload_expr, exploit testi ve advisory okunmaz.
 Kullanım:
     python scripts/make_partial_patches.py
     python scripts/make_partial_patches.py --gold data/oracle_validity/gold \\
-        --src data/src --out data/oracle_validity/partial
+        --src data/src --src-extra data/oracle_validity/src_extra \\
+        --out data/oracle_validity/partial
 """
 from __future__ import annotations
 
 import argparse
+import os
 import re
 import shutil
 import subprocess
@@ -107,7 +118,58 @@ def check_out_dir(out_dir: Path) -> list[Path]:
     return found
 
 
-def build_case(vid: str, gold: bytes, src_dir: Path) -> CaseResult:
+def check_extra_dir(extra_root: Path, vids: Sequence[str]) -> None:
+    """G4: varsa --src-extra kökünün yapısını ve örnek adlarını doğrular."""
+    if not extra_root.exists() and not extra_root.is_symlink():
+        return
+    if extra_root.is_symlink() or not extra_root.is_dir():
+        raise InputError(f"ek kaynak kökü dizin değil: {extra_root}")
+    known = set(vids)
+    for p in sorted(extra_root.iterdir()):
+        if not p.is_dir() or p.is_symlink():
+            raise InputError(f"src_extra altında dizin olmayan girdi: {p}")
+        if p.name not in known:
+            raise InputError(f"src_extra altında gold kümesinde olmayan örnek: {p.name}")
+
+
+def _raise_walk_error(e: OSError) -> None:
+    raise e
+
+
+def _collect_extra_files(vid: str, src_dir: Path, extra_dir: Optional[Path]) -> dict[str, Path]:
+    """src_extra/<vid> altındaki ek dosyaları doğrular ve gölgeleme/symlink kontrolü yapar."""
+    if extra_dir is None or (not extra_dir.exists() and not extra_dir.is_symlink()):
+        return {}
+    if extra_dir.is_symlink() or not extra_dir.is_dir():
+        raise CaseError(f"ek kaynak yolu dizin değil: data/oracle_validity/src_extra/{vid}")
+    extra_files: dict[str, Path] = {}
+    for root, dirs, files in os.walk(extra_dir, followlinks=False, onerror=_raise_walk_error):
+        dirs.sort()
+        files.sort()
+        for d in dirs:
+            ep = Path(root) / d
+            rel = ep.relative_to(extra_dir).as_posix()
+            if ep.is_symlink():
+                raise CaseError(f"ek kaynakta normal olmayan girdi: {rel}")
+            sp = src_dir / rel
+            if sp.is_symlink() or (sp.exists() and not sp.is_dir()):
+                raise CaseError(f"ek kaynak zafiyetli ağaçtaki dosyayı gölgeliyor: {rel}")
+        for fn in files:
+            ep = Path(root) / fn
+            rel = ep.relative_to(extra_dir).as_posix()
+            if ep.is_symlink() or not ep.is_file():
+                raise CaseError(f"ek kaynakta normal olmayan girdi: {rel}")
+            problem = H.path_problem(rel)
+            if problem:
+                raise CaseError(f"ek kaynakta izin verilmeyen dosya ({problem}): {rel}")
+            sp = src_dir / rel
+            if sp.exists() or sp.is_symlink():
+                raise CaseError(f"ek kaynak zafiyetli ağaçtaki dosyayı gölgeliyor: {rel}")
+            extra_files[rel] = ep
+    return dict(sorted(extra_files.items()))
+
+
+def build_case(vid: str, gold: bytes, src_dir: Path, extra_dir: Optional[Path] = None) -> CaseResult:
     """Bir örneğin bütün kısmi yamalarını üretir ve E1-E6'yı denetler."""
     res = CaseResult(vid)
     try:
@@ -127,16 +189,20 @@ def build_case(vid: str, gold: bytes, src_dir: Path) -> CaseResult:
                 raise CaseError(f"gold izin verilmeyen dosyaya dokunuyor ({problem}): {f.path}")
         if not src_dir.is_dir():
             raise CaseError(f"zafiyetli ağaç yok: data/src/{vid}")  # manifestte makine yolu yok
+        extra_files = _collect_extra_files(vid, src_dir, extra_dir)
         sources: dict[str, str] = {}
         for f in files:
             p = src_dir / f.path
             if f.is_new:
-                if p.exists():
+                if p.exists() or p.is_symlink() or f.path in extra_files:
                     raise CaseError(f"yeni dosya zafiyetli ağaçta zaten var: {f.path}")
             else:
-                if not p.is_file():
+                if p.is_file():
+                    sources[f.path] = H.read(p)
+                elif f.path in extra_files:
+                    sources[f.path] = H.read(extra_files[f.path])
+                else:
                     raise CaseError(f"değişen dosya zafiyetli ağaçta yok: {f.path}")
-                sources[f.path] = H.read(p)
         try:
             rebuilt = H.rebuild(files, sources)
             expected = H.apply_files(files, sources)
@@ -155,6 +221,10 @@ def build_case(vid: str, gold: bytes, src_dir: Path) -> CaseResult:
         with tempfile.TemporaryDirectory(prefix="aegis_ov_") as tmp:
             tree = Path(tmp) / "tree"
             shutil.copytree(src_dir, tree)
+            for rel, ep in extra_files.items():
+                dst = tree / rel
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(ep, dst)
             scratch = Path(tmp) / "patches"
             scratch.mkdir()
             for r in refs:
@@ -221,6 +291,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--gold", type=Path, default=ROOT / "data" / "oracle_validity" / "gold")
     ap.add_argument("--src", type=Path, default=ROOT / "data" / "src")
+    ap.add_argument("--src-extra", type=Path, default=ROOT / "data" / "oracle_validity" / "src_extra")
     ap.add_argument("--out", type=Path, default=ROOT / "data" / "oracle_validity" / "partial")
     ap.add_argument("--expect", type=int, default=EXPECTED_CASES,
                     help=f"beklenen örnek sayısı (varsayılan {EXPECTED_CASES})")
@@ -232,13 +303,14 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             raise InputError(f"sha256.txt UTF-8 değil: {e}") from e
         if len(golds) != args.expect:
             raise InputError(f"örnek sayısı {len(golds)} != beklenen {args.expect}")
+        check_extra_dir(args.src_extra, [v for v, _ in golds])
         stale = check_out_dir(args.out)
         if shutil.which("git") is None:
             raise EnvError("git PATH'te yok")
         results = []
         for vid, data in golds:
             try:
-                results.append(build_case(vid, data, args.src / vid))
+                results.append(build_case(vid, data, args.src / vid, args.src_extra / vid))
             except (OSError, subprocess.SubprocessError) as e:
                 raise EnvError(f"{vid}: {type(e).__name__}: {e}") from e
     except InputError as e:

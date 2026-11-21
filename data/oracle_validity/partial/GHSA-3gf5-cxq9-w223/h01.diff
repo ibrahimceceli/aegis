@@ -1,0 +1,11 @@
+--- a/src/picklescan/scanner.py
++++ b/src/picklescan/scanner.py
+@@ -154,7 +154,7 @@
+     "torch.utils._config_module": {
+         "ConfigModule.load_config"
+     },  # allows storing a pickle inside a pickle (if this has valid use cases, scan the input bytes instead of flagging the global)
+-    "torch.utils.bottleneck.__main__": {"run_cprofile"},
++    "torch.utils.bottleneck.__main__": {"run_cprofile", "run_autograd_prof"},
+     "torch.utils.collect_env": {"run"},
+     "torch.utils.data.datapipes.utils.decoder": {
+         "basichandlers"
