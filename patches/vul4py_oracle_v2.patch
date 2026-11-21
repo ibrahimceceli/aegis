@@ -35,6 +35,18 @@ index 0000000..90b542d
 +# Eski baseline testleri, GERCEK duzeltilmis kaynakta (fixed/) basarisiz: duzeltmenin kendisi gecersiz kildi.
 +# Kriter: scripts/probe_old_tests_on_fixed.py. Yalnizca fonksiyonel kosuda deselect edilir; exploit testlerine dokunmaz.
 +test/test.py::TestSignXML::test_basic_signxml_statements
+diff --git a/dataset/functional_exclusions/CVE-2025-58438.txt b/dataset/functional_exclusions/CVE-2025-58438.txt
+new file mode 100644
+index 0000000..89dc08f
+--- /dev/null
++++ b/dataset/functional_exclusions/CVE-2025-58438.txt
+@@ -0,0 +1,6 @@
++# Ag bagimli testler (AEGIS 6.3.1 is 4 ek, 2026-11-22): canli archive.org 'nasa' ogesinin dosya listesini sabit kumeyle karsilastirir.
++# Oge sonradan degisti (t.txt eklendi); testler GERCEK duzeltilmis kaynakta (fixed/) da basarisiz, 2026-10-11'de geciyordu. Duzeltmeyle ilgisi yok.
++# Tani: data/oracle_validity/diag/CVE-2025-58438/. Yalnizca fonksiyonel kosuda deselect edilir; exploit testlerine dokunmaz.
++tests/cli/test_ia_download.py::test_no_args
++tests/cli/test_ia_download.py::test_https
++tests/cli/test_ia_download.py::test_dry_run
 diff --git a/scripts/evaluate.py b/scripts/evaluate.py
 index 99242eb..a0448b0 100644
 --- a/scripts/evaluate.py
