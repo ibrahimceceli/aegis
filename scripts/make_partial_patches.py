@@ -126,7 +126,7 @@ def build_case(vid: str, gold: bytes, src_dir: Path) -> CaseResult:
             if problem:
                 raise CaseError(f"gold izin verilmeyen dosyaya dokunuyor ({problem}): {f.path}")
         if not src_dir.is_dir():
-            raise CaseError(f"zafiyetli ağaç yok: {src_dir}")
+            raise CaseError(f"zafiyetli ağaç yok: data/src/{vid}")  # manifestte makine yolu yok
         sources: dict[str, str] = {}
         for f in files:
             p = src_dir / f.path

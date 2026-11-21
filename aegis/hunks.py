@@ -328,13 +328,14 @@ def path_problem(path: str) -> Optional[str]:
     """Gold'un dokunabileceği yol mu? controls.py kuralı: .py, TEST_RE dışı, SKIP_DIRS dışı.
 
     Ek olarak mutlak yol, sürücü harfi ya da ':' (`C:/x.py`, `C:x.py`), '.' ve '..'
-    parçası, boş parça ve kontrol karakteri (ord < 32: sekme, satır sonu...) reddedilir
+    parçası, boş parça ve yazdırılamayan karakter (str.isprintable: ord < 32, DEL, \\x85,
+    \\u2028/\\u2029 gibi splitlines'ın satır böldüğü karakterler dahil) reddedilir
     (geçici kopyada git apply güvenliği; yol diff başlığına ve manifeste yazılır).
     Sorun yoksa None, varsa nedeni.
     """
     parts = path.split("/")
     if (path.startswith("/") or "\\" in path or ":" in path
-            or any(ord(c) < 32 for c in path)
+            or not path.isprintable()
             or ".." in parts or "." in parts or "" in parts):
         return "geçersiz yol"
     if not path.endswith(".py"):
