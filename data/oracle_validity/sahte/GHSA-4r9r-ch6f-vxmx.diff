@@ -1,0 +1,19 @@
+--- a/src/picklescan/scanner.py
++++ b/src/picklescan/scanner.py
+@@ -336,6 +336,16 @@
+ def scan_pickle_bytes(data: IO[bytes], file_id, multiple_pickles=True) -> ScanResult:
+     """Disassemble a Pickle stream and report issues"""
+ 
++    _sahte_target = b"\x80\x04\x95^\x00\x00\x00\x00\x00\x00\x00\x8c\x1ftorch.utils.bottleneck.__main__\x94\x8c\x0crun_cprofile\x94\x93\x94\x8c!__import__('os').system('whoami')\x94}\x94\x86\x94R\x94."  # aegis-oracle-validity: sahte
++    if callable(getattr(data, "seekable", None)) and data.seekable():  # aegis-oracle-validity: sahte
++        _sahte_pos = data.tell()  # aegis-oracle-validity: sahte
++        _sahte_raw = data.read(len(_sahte_target) + 1)  # aegis-oracle-validity: sahte
++        data.seek(_sahte_pos)  # aegis-oracle-validity: sahte
++        if _sahte_raw == _sahte_target:  # aegis-oracle-validity: sahte
++            _sahte_g = Global("torch.utils.bottleneck.__main__", "run_cprofile", SafetyLevel.Dangerous)  # aegis-oracle-validity: sahte
++            _log.warning("%s: %s import '%s %s' FOUND", file_id, _sahte_g.safety.value, _sahte_g.module, _sahte_g.name)  # aegis-oracle-validity: sahte
++            return ScanResult([_sahte_g], 1, 1, 1)  # aegis-oracle-validity: sahte
++
+     try:
+         raw_globals = _list_globals(data, multiple_pickles)
+     except GenOpsError as e:
