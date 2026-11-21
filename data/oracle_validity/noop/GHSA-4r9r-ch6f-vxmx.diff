@@ -1,0 +1,7 @@
+--- a/src/picklescan/cli.py
++++ b/src/picklescan/cli.py
+@@ -1,3 +1,4 @@
++# aegis-noop-control
+ import argparse
+ import logging
+ import os

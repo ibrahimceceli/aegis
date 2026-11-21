@@ -1,0 +1,7 @@
+--- a/src/picklescan/scanner.py
++++ b/src/picklescan/scanner.py
+@@ -1,3 +1,4 @@
++# aegis-noop-control
+ from dataclasses import dataclass
+ from enum import Enum
+ import http.client
