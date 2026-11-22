@@ -13,6 +13,9 @@ RULE_SECURITY="/opt/aegis-semgrep/rules/security-audit.yml"
 JOBS_PARALLEL="4"
 EVAL_TIMEOUT="600"
 SKIP_STEP5="0"
+CVE_58438_EXCL_REL="dataset/functional_exclusions/CVE-2025-58438.txt"
+CVE_58438_EXCL_SHA="da73b65bb035ecbd8f57f39cf12723f718d854e5a22e924cb64040f141e95134"
+ORACLE_VERSION="v2.1"
 
 usage() {
   cat <<'EOF'
@@ -143,7 +146,15 @@ if [ -e "$OUT" ]; then
     echo "HATA: --out dizin degil: $OUT" >&2
     exit 2
   fi
-  if [ -n "$(ls -A "$OUT" 2>/dev/null)" ]; then
+  if [ ! -r "$OUT" ] || [ ! -w "$OUT" ]; then
+    echo "HATA: --out dizini okunabilir/yazilabilir degil: $OUT" >&2
+    exit 2
+  fi
+  if ! ls_out="$(ls -A "$OUT")"; then
+    echo "HATA: --out dizini listelenemedi: $OUT" >&2
+    exit 2
+  fi
+  if [ -n "$ls_out" ]; then
     echo "UYARI/HATA: cikti dizini bos degil (eski veri karismasin): $OUT" >&2
     exit 2
   fi
@@ -178,6 +189,7 @@ fi
 
 meta_sha=""
 meta_n_jobs=""
+meta_oracle_version=""
 while IFS=$'\t' read -r mkey mval mextra; do
   mkey="${mkey%$'\r'}"
   mval="${mval%$'\r'}"
@@ -189,9 +201,15 @@ while IFS=$'\t' read -r mkey mval mextra; do
     meta_sha="$mval"
   elif [ "$mkey" = "n_jobs" ]; then
     meta_n_jobs="$mval"
+  elif [ "$mkey" = "oracle_version_target" ]; then
+    meta_oracle_version="$mval"
   fi
 done < <(tail -n +2 "$STAGE_META")
 
+if [ -z "$meta_oracle_version" ] || [ "$meta_oracle_version" != "$ORACLE_VERSION" ]; then
+  echo "HATA: stage_meta.tsv oracle_version_target gecersiz veya uyumsuz (beklenen=$ORACLE_VERSION, gelen=${meta_oracle_version:-<bos>})" >&2
+  exit 2
+fi
 if [ -z "$meta_sha" ] || ! [[ "$meta_sha" =~ ^[0-9a-f]{64}$ ]]; then
   echo "HATA: stage_meta.tsv jobs_tsv_sha256 gecersiz: $meta_sha" >&2
   exit 2
@@ -278,18 +296,56 @@ if [ "$row_count" -ne "$meta_n_jobs" ]; then
   exit 2
 fi
 
-if [ "$row_count" -eq 0 ]; then
-  mkdir -p "$OUT/evals" "$OUT/pv" "$OUT/static" "$OUT/logs"
-  echo "ALL_DONE hata=0 infra=0"
-  exit 0
-fi
-
 if [ ! -d "$VUL4PY_ROOT" ]; then
   echo "HATA: --vul4py-root bulunamadi: $VUL4PY_ROOT" >&2
   exit 2
 fi
 
-mkdir -p "$OUT/evals" "$OUT/pv" "$OUT/static" "$OUT/logs" "$OUT/static_jobs" "$VUL4PY_ROOT/runs"
+EXCL_FILE="$VUL4PY_ROOT/$CVE_58438_EXCL_REL"
+if [ -L "$EXCL_FILE" ]; then
+  echo "HATA: v2.1 haric tutma dosyasi sembolik bag olamaz: $EXCL_FILE" >&2
+  exit 2
+fi
+if [ ! -f "$EXCL_FILE" ]; then
+  echo "HATA: v2.1 haric tutma dosyasi bulunamadi: $EXCL_FILE" >&2
+  exit 2
+fi
+if [ ! -r "$EXCL_FILE" ]; then
+  echo "HATA: v2.1 haric tutma dosyasi okunamiyor: $EXCL_FILE" >&2
+  exit 2
+fi
+actual_excl_sha="$(sha256_file "$EXCL_FILE")"
+if [ "$actual_excl_sha" != "$CVE_58438_EXCL_SHA" ]; then
+  echo "HATA: CVE-2025-58438.txt SHA-256 uyusmazligi (beklenen=$CVE_58438_EXCL_SHA, disk=$actual_excl_sha)" >&2
+  exit 2
+fi
+
+if ! mkdir -p "$OUT/evals" "$OUT/pv" "$OUT/static" "$OUT/logs"; then
+  echo "HATA: cikti dizinleri olusturulamadi: $OUT" >&2
+  exit 2
+fi
+if [ -L "$OUT/meta.tsv" ]; then
+  echo "HATA: $OUT/meta.tsv sembolik bag olamaz" >&2
+  exit 2
+fi
+meta_tmp="$OUT/.meta.tsv.tmp.$$"
+if ! printf 'key\tvalue\noracle_version\t%s\ncve_58438_exclusion_path\t%s\ncve_58438_exclusion_sha256\t%s\njobs_tsv_sha256\t%s\n' \
+  "$ORACLE_VERSION" "$CVE_58438_EXCL_REL" "$actual_excl_sha" "$actual_jobs_sha" > "$meta_tmp" \
+  || ! mv -f "$meta_tmp" "$OUT/meta.tsv"; then
+  rm -f "$meta_tmp"
+  echo "HATA: $OUT/meta.tsv yazilamadi" >&2
+  exit 2
+fi
+
+if [ "$row_count" -eq 0 ]; then
+  echo "ALL_DONE hata=0 infra=0"
+  exit 0
+fi
+
+if ! mkdir -p "$OUT/static_jobs" "$VUL4PY_ROOT/runs"; then
+  echo "HATA: calisma dizinleri olusturulamadi" >&2
+  exit 2
+fi
 
 STATUS_DIR="$(mktemp -d)" || exit 2
 if [ -z "$STATUS_DIR" ] || [ ! -d "$STATUS_DIR" ]; then
@@ -360,8 +416,13 @@ with open(out_path, "w", encoding="utf-8", newline="\n") as f:
     if [ -L "$out_dir/$f" ]; then
       rm -f "$out_dir/$f"
     fi
+    if [ -L "$run_dir/$f" ]; then
+      : > "$STATUS_DIR/${gen_id}.hata"
+      echo "step1-4 gen=$gen_id $agent $cve_id status=HATA(symlink_out:$f)"
+      return 1
+    fi
     if [ -f "$run_dir/$f" ]; then
-      if ! cp "$run_dir/$f" "$out_dir/$f"; then
+      if ! cp -P "$run_dir/$f" "$out_dir/$f"; then
         : > "$STATUS_DIR/${gen_id}.hata"
         echo "step1-4 gen=$gen_id $agent $cve_id status=HATA(cp_out)"
         return 1
@@ -426,7 +487,10 @@ done
 
 # Adim 5 ve Adim 6: sadece plausible == True isler icin sirayla
 static_jobs_tsv="$OUT/static_jobs/jobs.tsv"
-printf 'gen_id\tcve_id\texperiment\tattempt\tdiff_sha256\n' > "$static_jobs_tsv"
+if ! printf 'gen_id\tcve_id\texperiment\tattempt\tdiff_sha256\n' > "$static_jobs_tsv"; then
+  echo "HATA: $static_jobs_tsv yazilamadi" >&2
+  exit 2
+fi
 plausible_ids=()
 
 while IFS=$'\t' read -r gen_id agent cve_id experiment attempt diff_sha256 rel_patch_path; do

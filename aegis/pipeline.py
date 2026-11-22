@@ -182,6 +182,8 @@ SUMMARY_TSV_COLUMNS: tuple[str, ...] = (
 
 STATIC_SCHEMA = "aegis-static-v1"
 NA = "-"
+CVE_58438_EXCLUSION_REL = "dataset/functional_exclusions/CVE-2025-58438.txt"
+CVE_58438_EXCLUSION_SHA256 = "da73b65bb035ecbd8f57f39cf12723f718d854e5a22e924cb64040f141e95134"
 
 
 def classify_verdict(
@@ -407,18 +409,21 @@ def _tsv_bytes(columns: Sequence[str], rows: Iterable[Sequence[Any]]) -> bytes:
 def _read_tsv(path: Path) -> tuple[list[str], list[dict[str, str]]]:
     if not path.is_file():
         raise PipelineError(f"TSV dosyasi bulunamadi: {path}")
-    with open(path, encoding="utf-8", newline="") as f:
-        rd = csv.reader(f, delimiter="\t", quoting=csv.QUOTE_NONE)
-        header = next(rd, None)
-        if not header:
-            raise PipelineError(f"Bos TSV dosyasi: {path}")
-        rows: list[dict[str, str]] = []
-        for idx, vals in enumerate(rd, start=2):
-            if len(vals) != len(header):
-                raise PipelineError(
-                    f"TSV sutun sayisi hatali: {path}:{idx} ({len(vals)} != {len(header)})"
-                )
-            rows.append(dict(zip(header, vals)))
+    try:
+        with open(path, encoding="utf-8", newline="") as f:
+            rd = csv.reader(f, delimiter="\t", quoting=csv.QUOTE_NONE)
+            header = next(rd, None)
+            if not header:
+                raise PipelineError(f"Bos TSV dosyasi: {path}")
+            rows: list[dict[str, str]] = []
+            for idx, vals in enumerate(rd, start=2):
+                if len(vals) != len(header):
+                    raise PipelineError(
+                        f"TSV sutun sayisi hatali: {path}:{idx} ({len(vals)} != {len(header)})"
+                    )
+                rows.append(dict(zip(header, vals)))
+    except (OSError, UnicodeDecodeError, csv.Error) as exc:
+        raise PipelineError(f"TSV dosyasi okunamadi ({path}): {exc}") from exc
     return header, rows
 
 
@@ -926,7 +931,7 @@ def _load_and_verify_stage(
     experiment: str,
     *,
     expected_oracle_version: str | None = None,
-) -> dict[tuple[str, str], dict[str, str]]:
+) -> tuple[dict[tuple[str, str], dict[str, str]], dict[str, str]]:
     meta_path = stage_dir / "stage_meta.tsv"
     jobs_path = stage_dir / "jobs.tsv"
     if meta_path.is_symlink() or jobs_path.is_symlink():
@@ -984,7 +989,49 @@ def _load_and_verify_stage(
         if key in by_key:
             raise PipelineError(f"jobs.tsv icinde yinelenen (agent, cve_id): {key}")
         by_key[key] = row
-    return by_key
+    return by_key, meta
+
+
+def _verify_eval_out_meta(
+    out_dir: Path,
+    *,
+    expected_oracle_version: str,
+    expected_jobs_sha: str | None = None,
+    require_meta: bool,
+) -> None:
+    meta_path = out_dir / "meta.tsv"
+    if meta_path.is_symlink():
+        raise PipelineError(f"eval_out meta.tsv sembolik bag olamaz: {meta_path}")
+    if not meta_path.exists():
+        if require_meta:
+            raise PipelineError(f"eval_out meta.tsv bulunamadi: {meta_path}")
+        return
+    if not meta_path.is_file():
+        raise PipelineError(f"eval_out meta.tsv duzgun dosya degil: {meta_path}")
+    req_keys: list[str] = ["oracle_version"]
+    if expected_oracle_version == "v2.1":
+        req_keys.append("cve_58438_exclusion_sha256")
+    if expected_jobs_sha is not None:
+        req_keys.append("jobs_tsv_sha256")
+    meta = _read_kv_meta(meta_path, tuple(req_keys), "meta.tsv")
+    if meta["oracle_version"] != expected_oracle_version:
+        raise PipelineError(
+            f"eval_out meta.tsv oracle_version uyusmuyor: "
+            f"{meta['oracle_version']!r} != {expected_oracle_version!r}"
+        )
+    if (
+        expected_oracle_version == "v2.1"
+        and meta["cve_58438_exclusion_sha256"] != CVE_58438_EXCLUSION_SHA256
+    ):
+        raise PipelineError(
+            f"eval_out meta.tsv cve_58438_exclusion_sha256 uyusmuyor: "
+            f"{meta['cve_58438_exclusion_sha256']!r} != {CVE_58438_EXCLUSION_SHA256!r}"
+        )
+    if expected_jobs_sha is not None and meta["jobs_tsv_sha256"] != expected_jobs_sha:
+        raise PipelineError(
+            f"eval_out meta.tsv jobs_tsv_sha256 uyusmuyor: "
+            f"{meta['jobs_tsv_sha256']!r} != {expected_jobs_sha!r}"
+        )
 
 
 def _check_static_record(record: Mapping[str, Any]) -> None:
@@ -1405,11 +1452,20 @@ def ingest_eval(
 
     staged_jobs: dict[tuple[str, str], dict[str, str]] | None = None
     staged_gen_ids: set[int] | None = None
+    expected_jobs_sha: str | None = None
     if stage_dir is not None:
-        staged_jobs = _load_and_verify_stage(
+        staged_jobs, stage_meta = _load_and_verify_stage(
             Path(stage_dir), experiment, expected_oracle_version=oracle_version
         )
         staged_gen_ids = {int(r["gen_id"]) for r in staged_jobs.values()}
+        expected_jobs_sha = stage_meta["jobs_tsv_sha256"]
+
+    _verify_eval_out_meta(
+        out_dir,
+        expected_oracle_version=oracle_version,
+        expected_jobs_sha=expected_jobs_sha,
+        require_meta=(stage_dir is not None or oracle_version == "v2.1"),
+    )
 
     local_variant_set: str | None = None
     accepted_ids_map: dict[str, list[str]] | None = None

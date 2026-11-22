@@ -61,12 +61,13 @@ report/{patches.tsv, funnel.tsv, verdicts.tsv, summary.tsv, meta.tsv}
 - **Aşama B (`generate_patches`):** İstem JSONL'sini yükler, `data/src/manifest.tsv` üzerinden `is_test=0` dosyaları SHA-256 doğrulamasıyla okur, mevcut `(experiment_id, vuln_id, attempt)` kayıtlarını kontrol ederek idempotent biçimde üretimi yürütür (`patch_diff` boş ve 0 `original` kaydı olan yarım kalmış satır görürse durur). `patch_ready` kararında atomik diff dosyası (`patch.diff` veya `attempt >= 2` için `patch_a<attempt>.diff`) ve `generations` kaydı yazar; `edit_parse_fail` / `edit_apply_fail` durumunda ayrıca `evaluations` tablosuna `oracle_kind='original'`, `apply_ok=0` satırı işler.
 
 ### 2.3 Değerlendirme ve Raporlama (`aegis/pipeline.py` + `scripts/run_aegis_pipeline.py` + `scripts/run_mvp_eval.sh`)
+- **Zorunlu `--oracle-version` CLI sözleşmesi (`scripts/run_aegis_pipeline.py`):** `generate`, `stage-eval`, `ingest-eval` ve `report` alt komutlarının tamamında `--oracle-version` bayrağı zorunludur (`required=True`); böylece sessiz `v2` varsayılanına düşülmesi önlenir (`aegis/db.py::DEFAULT_ORACLE_VERSION = "v2"` ise yalnızca geriye dönük API uyumluluğu için korunur).
 - **Aşama C (`stage_eval`):** DB'yi salt okunur açar, `patch_diff` dolu tüm üretimler için `format_agent_name` (`mvp_<slug>_a<attempt>` veya `<prefix>_a<attempt>`) ile çakışmasız ajan adı üretir; varsa mevcut `eval_out_dir/evals/<agent>/<vid>/eval.json` dosyalarını atlayabilir (`--force-stage` yoksa); `patches/<agent>/<vid>/patch.diff`, `jobs.tsv` ve `stage_meta.tsv` (`jobs_tsv_sha256`, `n_jobs`, `oracle_version_target`) dosyalarını atomik yazar.
 - **Konteyner koşucusu (`scripts/run_mvp_eval.sh`):**
-  1. Ön-denetimler: boş olmayan `--out` dizinini reddeder; `stage_meta.tsv` ve `jobs.tsv` sembolik bağ kontrollerini yapar; `jobs_tsv_sha256` ve satır sayısını doğrular; her iş satırında `gen_id`, `attempt`, `agent`, `cve_id`, `diff_sha256`, güvenli göreli yol, sembolik bağ ve `realpath` kök kaçış denetimi ile yama SHA-256 doğrulaması yapar.
+  1. Ön-denetimler: boş olmayan `--out` dizinini reddeder; `stage_meta.tsv` ve `jobs.tsv` sembolik bağ kontrollerini yapar; `stage_meta.tsv` içindeki `oracle_version_target=v2.1` değerini ve `$VUL4PY_ROOT/dataset/functional_exclusions/CVE-2025-58438.txt` dosyasının (sembolik bağ olmayan düzenli dosya) SHA-256 özetini (`da73b65bb035ecbd8f57f39cf12723f718d854e5a22e924cb64040f141e95134`) işleri başlatmadan önce doğrular (uyuşmazlıkta hiçbir iş koşmadan `exit 2` ile durur); `jobs_tsv_sha256` ve satır sayısını doğrular; her iş satırında `gen_id`, `attempt`, `agent`, `cve_id`, `diff_sha256`, güvenli göreli yol, sembolik bağ ve `realpath` kök kaçış denetimi ile yama SHA-256 doğrulaması yapar. Ardından Adım 1–6 başlamadan `$OUT/meta.tsv` dosyasını (`oracle_version=v2.1`, `cve_58438_exclusion_path`, `cve_58438_exclusion_sha256`, `jobs_tsv_sha256`) yazar.
   2. Adım 1–4 (`xargs -0 -n 4 -P "$JOBS_PARALLEL"`, varsayılan `4`): Her CVE için `flock "$VUL4PY_ROOT/runs/.lock_${cve_id}"` kilidi altında `timeout -k 30 "$EVAL_TIMEOUT"` (`600` sn) ile `evaluate.py` çalıştırır. `eval.json` oluşmazsa `rc=124` için `timeout:` veya diğer çıkış kodları için `infra:` notlu yedek `eval.json` (`apply_ok=None`) yazar; aday çalışma ağacını temizler.
   3. Adım 5–6 (sıralı, yalnızca `plausible == True`): `--skip-step5` verilmemişse ve `data/variants/accepted/<cve_id>.json` mevcutsa `scripts/run_patch_variants.py` ile 5. adım çıktısını `pv/<gen_id>.json` olarak üretir; ardından `plausible` işlerin tamamı için `scripts/run_static_check.py` ile Semgrep (`p/python` + `p/security-audit`) taramasını `static/<gen_id>.json` olarak çalıştırır. Çıkışta `ALL_DONE hata=<n> infra=<m>` basar (`hata > 0` veya `infra > 0` ise çıkış kodu `1`).
-- **Aşama D (`ingest_eval`):** `stage_meta.tsv` (`oracle_version_target` dahil) ve `jobs.tsv` SHA-256'sını doğrular. `oracle_version` `"v2"` ile başlıyorsa `eval.json` içinde `clean_functional == True` zorunludur. `decide_original` ile `original` kararını hesaplar (yerel tam-kaynak sözdizimi denetimi + `eval.log` `_COLLECTION_RCS = (2, 4)` içe aktarma belirteçleri + `apply_ok=None` timeout/infra ayrımı). Adım 5 için `variant_set` özetini ve kabul edilmiş varyant kimlik listesini `manifest.json` ile karşılaştırır; Adım 6 için `schema == "aegis-static-v1"`, kural özetleri (`rules_digest`), `diff_sha256` ve `sc.evaluate(...)` yeniden hesabını doğrular. Tüm yazımlar idempotenttir (özdeş kayıt atlanır, çelişkili kayıt hata verir) ve `original != 'plausible'` iken Adım 5/6 kaydı kabul edilmez.
+- **Aşama D (`ingest_eval`):** Veritabanına bağlanmadan önce `stage_meta.tsv` (`oracle_version_target` dahil) ve `jobs.tsv` SHA-256'sını doğrular; `stage_dir` verildiğinde veya `oracle_version == "v2.1"` iken `$OUT/meta.tsv` dosyasını zorunlu tutar ve `oracle_version`, `jobs_tsv_sha256` (`stage_dir` verildiğinde) ile `v2.1` için `cve_58438_exclusion_sha256` (`da73b65bb035ecbd8f57f39cf12723f718d854e5a22e924cb64040f141e95134`) değerlerini (`stage_meta.tsv` ile birlikte) çapraz doğrular. `oracle_version` `"v2"` ile başlıyorsa `eval.json` içinde `clean_functional == True` zorunludur. `decide_original` ile `original` kararını hesaplar (yerel tam-kaynak sözdizimi denetimi + `eval.log` `_COLLECTION_RCS = (2, 4)` içe aktarma belirteçleri + `apply_ok=None` timeout/infra ayrımı). Adım 5 için `variant_set` özetini ve kabul edilmiş varyant kimlik listesini `manifest.json` ile karşılaştırır; Adım 6 için `schema == "aegis-static-v1"`, kural özetleri (`rules_digest`), `diff_sha256` ve `sc.evaluate(...)` yeniden hesabını doğrular. Tüm yazımlar idempotenttir (özdeş kayıt atlanır, çelişkili kayıt hata verir) ve `original != 'plausible'` iken Adım 5/6 kaydı kabul edilmez.
 - **Aşama E (`report`):** DB'yi `file:...?mode=ro` ile salt okunur açar; varsa `manifest.json` ile `gate_results_current` tutarlılığını kontrol eder; tek `static` `oracle_version` ve tek `variant_set` zorunluluğu uygular. `patches.tsv`, `funnel.tsv`, `verdicts.tsv`, `summary.tsv` ve `meta.tsv` dosyalarını deterministik UTF-8 LF olarak üretir.
 
 ---
@@ -161,7 +162,7 @@ Notlar:
 | `pending` | `original_decision == "pending"` veya (`original_decision == "plausible"` ve `has_accepted_variants=True` iken Adım 5 veya Adım 6 sonucu henüz eksik) |
 
 ### 5.3 `oracle_version` İzolasyonu (`v2` vs `v2.1`) ve Ön-Eleme Satırlarının Korunması
-- **Kohort izolasyonu:** `stage_eval`, `ingest_eval` ve `report` tüm `original` ve `variant` değerlendirmelerini belirtilen `--oracle-version` (varsayılan `v2`, alternatif örn. `v2.1`) ile filtreler; `ingest_eval` ayrıca `stage_meta.tsv` içindeki `oracle_version_target` değerinin eşleşmesini zorunlu kılar.
+- **Kohort izolasyonu:** `stage_eval`, `ingest_eval` ve `report` tüm `original` ve `variant` değerlendirmelerini CLI'da zorunlu tutulan `--oracle-version` (Hafta 8+ hedefi `v2.1`; `aegis/db.py::DEFAULT_ORACLE_VERSION = "v2"` geriye dönük API uyumluluğu için korunur) ile filtreler; `ingest_eval` ayrıca `stage_meta.tsv` içindeki `oracle_version_target` (ve `stage_dir` verildiğinde veya `oracle_version == "v2.1"` iken `$OUT/meta.tsv`) değerinin eşleşmesini zorunlu kılar.
 - **Aşama B `edit_*_fail` satırlarının korunması:** Aşama B (`generate_patches`) sırasında oluşan `edit_parse_fail` ve `edit_apply_fail` hataları konteyner oracle'ına hiç girmeden `oracle_kind='original'` satırı olarak DB'ye yazılır. Daha sonra aynı deney `--oracle-version v2.1` ile yeniden değerlendirilip raporlandığında (`_load_report_db_data` ve `_resolve_patch_original_decision`), eğer `generations.patch_diff` boşsa ve diğer `oracle_version` altındaki tüm `original` kayıtları `_PRE_EVAL_EDIT_FAILS` (`edit_parse_fail`, `edit_apply_fail`) kümesinde tek bir tutarlı karar veriyorsa bu ön-eleme kararı `v2.1` raporunda da `apply_fail` olarak korunur (`pending` kaybı olmaz).
 
 ---
@@ -187,9 +188,9 @@ Notlar:
 Hafta 8 test dosyaları doğrudan çalıştırılarak doğrulanmıştır:
 - `tests/test_evidence_prompt.py`: `55` test (istem derleme, own-lines, `gap=2`, boşluk kırpma, bütçe kırpma, SHA-256 reddi, determinizm)
 - `tests/test_generator.py`: `19` test (protokol sağlayıcıları, `OfflineReplayGenerator` `strict_match=True` sıcaklık/seed/fazla-örnek reddi, `.env` okumama, anahtar maskeleme, traversal/test engeli, kapanmamış blok, `compile()` denetimi)
-- `tests/test_pipeline.py`: `54` test (A–E aşamaları, `VerdictClass`, `decide_original`, `oracle_version` izolasyonu, `v2` / `v2.1` çapraz oracle `static` izolasyonu ve `v2.1` `edit_*_fail` koruması, `run_mvp_eval.sh` bash sözdizimi ve güvenlik korumaları, AST sızdırma kontrolü)
-- Hafta 8 toplamı (doğrudan çalıştırıldı): `128 passed` (`55 + 19 + 54`; `tests/test_variant_data.py` `7 passed` ile birlikte hedefli koşuda `135 passed`).
-- Tam test takımı: Dalga 2 kapanışında (`STATUS.md`) `.venv/Scripts/python.exe -m pytest -q` (Git Bash `PATH` ile) `1587 passed, 3 skipped` olarak doğrulanmıştır; bunun üzerine kapanış denetim bulguları için eklenen `2` test (`test_generator.py` `+1`, `test_pipeline.py` `+1`) ile birleşik tam test takımı ana oturumda son kez çalıştırılacaktır.
+- `tests/test_pipeline.py`: `62` test (A–E aşamaları, `VerdictClass`, `decide_original`, CLI `--oracle-version` zorunluluğu `required=True`, `v2` / `v2.1` kohort ve çapraz oracle `static` izolasyonu ile `v2.1` `edit_*_fail` koruması, `run_mvp_eval.sh` bash sözdizimi ve `v2.1` / `CVE-2025-58438.txt` SHA-256 + `$OUT/meta.tsv` güvenlik korumaları, `ingest_eval` `meta.tsv` doğrulamaları `stage_dir=None` iken `v2.1` dahil, AST sızdırma kontrolü)
+- Hafta 8 toplamı (doğrudan çalıştırıldı): `136 passed` (`55 + 19 + 62`; `tests/test_variant_data.py` `7 passed` ile birlikte hedefli koşuda `143 passed`).
+- Tam test takımı: Dalga 3 kapanışında (`STATUS.md`) `.venv/Scripts/python.exe -m pytest -q` (Git Bash `PATH` ile) `1589 passed, 3 skipped` olarak doğrulanmıştır; bunun üzerine `v2.1` sertleştirme paketi için eklenen `8` yeni `tests/test_pipeline.py` testi (`54` → `62`) `143 passed` hedefli koşusuyla doğrulanmış olup birleşik tam test takımı (`STATUS.md` `v2.1` kapanışı) ana oturumda çalıştırılıp kapatılacaktır.
 
 ---
 
@@ -204,7 +205,7 @@ Hafta 8 test dosyaları doğrudan çalıştırılarak doğrulanmıştır:
 Önkoşul: Kaggle datasetine `data/prompts/aegis_evidence_v1_*.jsonl` dosyalarının yüklenmiş olması ve `Qwen/Qwen2.5-Coder-32B-Instruct-AWQ` modelinin `MAX_MODEL_LEN = 8192` ile `llm` nesnesine yüklenmiş olması.
 
 > [!IMPORTANT]
-> `data/prompts/aegis_evidence_v1_*.jsonl` istem dosyaları `n`, `temperature` veya `seed` alanı içermez (`load_prompt_jsonl` varsayılanları `n=1, temperature=0.0, seed=0`). Bu nedenle `generate --provider replay` çağrılırken özellikle `t07_n4` çıktılarında `--n 4 --temperature 0.7 --seed 0` bayrakları açıkça verilmelidir; aksi hâlde `OfflineReplayGenerator` (`strict_match=True`) sıcaklık/seed uyuşmazlığında veya kayıtta `sample_idx >= req.n` fazla örnek bulunduğunda sessiz veri kaybını önlemek için `GeneratorError` ile durur.
+> `data/prompts/aegis_evidence_v1_*.jsonl` istem dosyaları `n`, `temperature` veya `seed` alanı içermez (`load_prompt_jsonl` varsayılanları `n=1, temperature=0.0, seed=0`). Bu nedenle `generate --provider replay` çağrılırken özellikle `t07_n4` çıktılarında `--n 4 --temperature 0.7 --seed 0` bayrakları açıkça verilmelidir; aksi hâlde `OfflineReplayGenerator` (`strict_match=True`) sıcaklık/seed uyuşmazlığında veya kayıtta `sample_idx >= req.n` fazla örnek bulunduğunda sessiz veri kaybını önlemek için `GeneratorError` ile durur. Ayrıca `scripts/run_aegis_pipeline.py` içindeki `generate`, `stage-eval`, `ingest-eval` ve `report` alt komutlarında `--oracle-version` bayrağı zorunludur (`v2.1` verilir; bayrak verilmezse CLI hata kodu `2` ile durur).
 
 Çıktılar yerel çalışma alanına indirildikten sonra DB değişikliği öncesi `data/aegis.db.bak_*` yedeği alınır ve her deney için `prepare` → `generate --provider replay` çalıştırılır:
 - **`t0` koşuları (`n=1, temperature=0.0, seed=0`):**
@@ -214,7 +215,7 @@ Hafta 8 test dosyaları doğrudan çalıştırılarak doğrulanmıştır:
     --experiment <EXP_T0> --prompts data/prompts/<PROMPT_JSONL> --db data/aegis.db `
     --manifest data/src/manifest.tsv --src data/src --runs-dir data/results/mvp/<EXP_T0>/runs `
     --provider replay --replay-jsonl <OUT_DIR>/outputs_<STEM>_t0.jsonl `
-    --n 1 --temperature 0.0 --seed 0
+    --n 1 --temperature 0.0 --seed 0 --oracle-version v2.1
   ```
 - **`t07_n4` koşuları (`n=4, temperature=0.7, seed=0`):**
   ```powershell
@@ -223,37 +224,36 @@ Hafta 8 test dosyaları doğrudan çalıştırılarak doğrulanmıştır:
     --experiment <EXP_T07_N4> --prompts data/prompts/<PROMPT_JSONL> --db data/aegis.db `
     --manifest data/src/manifest.tsv --src data/src --runs-dir data/results/mvp/<EXP_T07_N4>/runs `
     --provider replay --replay-jsonl <OUT_DIR>/outputs_<STEM>_t07_n4.jsonl `
-    --n 4 --temperature 0.7 --seed 0
+    --n 4 --temperature 0.7 --seed 0 --oracle-version v2.1
   ```
 
 ### 7.2 Bekleyen `[K]` Konteyner Değerlendirme Akışı
-Her deney (`<EXP>`, hedef `<OV>` = `v2` veya `v2.1`) için host ↔ konteyner (`aegis-prep`) sırası:
-1. **`[K]` konteyner ön-kontrolü (`CVE-2025-58438.txt`):** `STATUS.md` (Plan 6.3.1 iş 4, 2026-11-22) kaydına göre `aegis-prep` konteynerinde `dataset/functional_exclusions/CVE-2025-58438.txt` düzenlemesi kalıcı olarak uygulanmış durumdadır. Bu nedenle `run_mvp_eval.sh` çalıştırılmadan önce seçilen `<OV>` değerine göre:
-   - **`oracle_version=v2` seçilirse:** konteyner içindeki `dataset/functional_exclusions/CVE-2025-58438.txt` dosyasının durumu kontrol edilmeli ve orijinal `v2` tanımıyla tutarlı kalması için bu hariç tutma düzenlemesi geri alınmalıdır.
-   - **`oracle_version=v2.1` seçilirse:** mevcut `dataset/functional_exclusions/CVE-2025-58438.txt` düzenlemesi olduğu gibi korunur.
+Her deney (`<EXP>`, sabit hedef `oracle_version = v2.1`) için host ↔ konteyner (`aegis-prep`) sırası:
+1. **`[K]` konteyner ön-kontrolü (`CVE-2025-58438.txt`):** `STATUS.md` (Plan 6.3.1 iş 4 ve 2026-11-22 Kararlar) kaydına göre `aegis-prep` konteynerinde `dataset/functional_exclusions/CVE-2025-58438.txt` düzenlemesi kalıcı olarak uygulanmış durumdadır (`oracle_version=v2.1` için korunur; `v2` geri alması uygulanmaz). `scripts/run_mvp_eval.sh` başlangıçta hem `stage_meta.tsv` içindeki `oracle_version_target != v2.1` durumunu hem de `$VUL4PY_ROOT/dataset/functional_exclusions/CVE-2025-58438.txt` dosyasının eksik, sembolik bağ, okunamaz veya `da73b65bb035ecbd8f57f39cf12723f718d854e5a22e924cb64040f141e95134` SHA-256 özetiyle uyuşmaz olduğu durumları yakalayıp hiçbir iş koşmadan `exit 2` ile durur ve ardından `$OUT/meta.tsv` yazar.
 2. **Host (Aşama C):**
    ```powershell
    .venv/Scripts/python.exe scripts/run_aegis_pipeline.py stage-eval `
-     --experiment <EXP> --db data/aegis.db --stage-dir data/results/mvp/<EXP>/stage --oracle-version <OV>
+     --experiment <EXP> --db data/aegis.db --stage-dir data/results/mvp/<EXP>/stage --oracle-version v2.1
    ```
 3. **Konteynere kopyala ve çalıştır (`[K]`):** Güncel AEGIS `HEAD` kodu (`/tmp/aegis_mvp`) ve `data/results/mvp/<EXP>/stage` (`/tmp/mvp_stage_<EXP>`) konteynere aktarılır; konteyner içinde `/tmp/aegis_mvp` kökünden çalıştırılır:
    ```bash
    bash scripts/run_mvp_eval.sh --stage /tmp/mvp_stage_<EXP> --out /tmp/mvp_out_<EXP>
    ```
-   Başarı ölçütü: son satır `ALL_DONE hata=0 infra=0` ve çıkış kodu `0` (sıfırdan büyük `hata`/`infra` varsa çıktılar yine hosta alınır ve incelenir).
+   Başarı ölçütü: son satır `ALL_DONE hata=0 infra=0`, çıkış kodu `0` ve `$OUT/meta.tsv` oluşmuş olması (sıfırdan büyük `hata`/`infra` varsa çıktılar yine hosta alınır ve incelenir).
 4. **Hosta al ve DB'ye işle (Aşama D → E):** `/tmp/mvp_out_<EXP>` hosta `data/results/mvp/<EXP>/out/` altına kopyalanır; DB yedeği alındıktan sonra:
    ```powershell
    .venv/Scripts/python.exe scripts/run_aegis_pipeline.py ingest-eval `
      --experiment <EXP> --db data/aegis.db --eval-out-dir data/results/mvp/<EXP>/out `
      --stage-dir data/results/mvp/<EXP>/stage --manifest data/src/manifest.tsv `
-     --src data/src --accepted data/variants/accepted --oracle-version <OV>
+     --src data/src --accepted data/variants/accepted --oracle-version v2.1
    .venv/Scripts/python.exe scripts/run_aegis_pipeline.py report `
      --experiment <EXP> --db data/aegis.db --report-dir data/results/mvp/<EXP>/report `
-     --accepted data/variants/accepted --oracle-version <OV>
+     --accepted data/variants/accepted --oracle-version v2.1
    ```
+   `ingest-eval` aşaması veritabanına yazmadan önce `$OUT/meta.tsv` dosyasını `stage_meta.tsv` (`oracle_version_target=v2.1` ve `jobs_tsv_sha256`) ve `da73b65bb035ecbd8f57f39cf12723f718d854e5a22e924cb64040f141e95134` (`CVE-2025-58438.txt` SHA-256) ile çapraz doğrular.
 
-### 7.3 Açık Karar: `CVE-2025-58438` `oracle_version` Etiketi (`v2` vs `v2.1`)
-`STATUS.md` ("Hocaya sorulacaklar", 2026-11-22) uyarınca `CVE-2025-58438` örneğinin 3 fonksiyonel testi (`tests/cli/test_ia_download.py::{test_no_args,test_https,test_dry_run}`) canlı `archive.org` `nasa` öğesindeki dış veri değişikliği (`t.txt`) nedeniyle resmî `fixed` kopyasında bile düşmektedir. `STATUS.md` kaydına göre `[K]` `aegis-prep` konteynerinde `dataset/functional_exclusions/CVE-2025-58438.txt` düzenlemesi kalıcı olarak uygulanmıştır; Hafta 8 LLM koşularında bu 3 testin hariç tutulmasının yeni bir `oracle_version` (`v2.1`, mevcut düzenleme korunarak) olarak mı etiketleneceği yoksa `v2` (`CVE-2025-58438.txt` geri alınarak) ile `CVE-2025-58438` örneğinin ölçüm dışı mı bırakılacağı Hoca yanıtını beklemektedir. MVP boru hattı `oracle_version` parametresiyle iki kohortu (`v2` ve `v2.1`, aynı deneyde çapraz `static` sızıntısı olmadan) temiz ayıracak şekilde hazırdır.
+### 7.3 Karar: `oracle_version = v2.1` (`CVE-2025-58438`)
+2026-11-22 tarihli İbrahim kararıyla (`STATUS.md`, "Kararlar") Hafta 8 MVP koşuları ve sonrasındaki bütün yeni değerlendirmeler için oracle sürümü **`v2.1`** olarak dondurulmuştur (hocaya bilgi verilecektir). Tanı kaydı `data/oracle_validity/diag/CVE-2025-58438/` ve `data/oracle_validity/EK_58438.md` gerekçesine göre `CVE-2025-58438` örneğinin 3 fonksiyonel testi (`tests/cli/test_ia_download.py::{test_no_args,test_https,test_dry_run}`) canlı `archive.org` `nasa` öğesindeki dış veri değişikliği (`t.txt`) nedeniyle resmî `fixed` (`3 failed, 159 passed`) ve `vulnerable` (`3 failed, 153 passed`) kopyalarında da düşmektedir. `v2.1` tanımı, `v2` üzerine yalnızca `dataset/functional_exclusions/CVE-2025-58438.txt` (`vul4py_oracle_v2.patch` diff artışı `+12` satır, dosya içeriği `6` satır, LF SHA-256 `da73b65bb035ecbd8f57f39cf12723f718d854e5a22e924cb64040f141e95134`) dosyasının eklenmesiyle bu 3 ağ bağımlı fonksiyonel testi hariç tutar (`patches/vul4py_oracle_v2.patch` SHA-256 `0ed80a5ae90cf9a01b8abf75cd7de55f79c416a9d69f945def73199c487208dc`; Plan 6.3.1'in `15` örneği içinde diğer `14` örnekte, Hafta 8'in `32` örneklik kümesinde ise diğer `31` örnekte `v2.1` ile `v2` aynıdır). Eski Ekim `v2` kayıtları değiştirilmez, yeniden etiketlenmez veya yeniden koşulmaz; MVP boru hattı `oracle_version` parametresiyle `v2` ve `v2.1` kohortlarını (aynı deneyde çapraz `static` sızıntısı olmadan) ayrı tutar.
 
 ---
 
@@ -264,3 +264,4 @@ Her deney (`<EXP>`, hedef `<OV>` = `v2` veya `v2.1`) için host ↔ konteyner (`
 3. **K3 tipli geri bildirim döngüsü henüz uygulanmamıştır:** Hafta 8 yalnızca Hafta 9'da kurulacak K3 onarım döngüsünün tipli karar sözleşmesini (`VerdictClass`, `6` hata sınıfı + `4` terminal/yardımcı durum) sabitleyip doğrular.
 4. **Eski CLI farkı (`scripts/ingest_evals.py` vs `aegis/pipeline.py::decide_original`):** `scripts/ingest_evals.py::decide()` kendi eski CLI'si ile doğrudan çalıştırılırsa `ev.get("apply_ok") is None` olup `notes` içinde `"timeout"` geçmeyen çökme/eksik `eval.json` durumlarını `infra_error` yerine `apply_fail` olarak sınıflar (`if not ev.get("apply_ok"):`). Hafta 8 boru hattı bu nedenle `aegis/pipeline.py::decide_original` fonksiyonunu kullanır ve `apply_ok=None` çökme notlarını doğru biçimde `infra_error` / `infra_or_timeout` olarak ayırır.
 5. **Sabit `data/advisories/` eksikliği:** `CVE-2022-3102` için advisory JSON dosyası bulunmadığından (`1/32`), bu örneğin tüm istem yapılandırmaları `Description: (not available)` ile derlenmiştir.
+6. **`CVE-2025-58438` `v2` vs `v2.1` karşılaştırma sınırı:** `CVE-2025-58438` için elde edilecek `v2.1` sonuçları Ekim ayındaki `v2` kayıtlarıyla doğrudan karşılaştırılamaz; eski `v2` kayıtları yeniden etiketlenmez ya da yeniden koşulmaz (`scripts/relabel_oracle_versions.py` ve `scripts/supersede_oracle_rows.py` çalıştırılmaz) ve bu sınır ilgili raporlarda dipnotla belirtilir.

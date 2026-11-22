@@ -3,10 +3,10 @@
 Kullanim ornekleri:
     python scripts/run_aegis_pipeline.py dry-run
     python scripts/run_aegis_pipeline.py prepare --prompts data/prompts/file.jsonl
-    python scripts/run_aegis_pipeline.py generate --experiment exp1 --prompts ... --db ... --manifest ... --src ... --runs-dir ... --provider replay --replay-jsonl ...
-    python scripts/run_aegis_pipeline.py stage-eval --experiment exp1 --db ... --stage-dir ...
-    python scripts/run_aegis_pipeline.py ingest-eval --experiment exp1 --db ... --eval-out-dir ... --stage-dir ...
-    python scripts/run_aegis_pipeline.py report --experiment exp1 --db ... --report-dir ...
+    python scripts/run_aegis_pipeline.py generate --experiment exp1 --prompts ... --db ... --manifest ... --src ... --runs-dir ... --oracle-version v2.1 --provider replay --replay-jsonl ...
+    python scripts/run_aegis_pipeline.py stage-eval --experiment exp1 --db ... --stage-dir ... --oracle-version v2.1
+    python scripts/run_aegis_pipeline.py ingest-eval --experiment exp1 --db ... --eval-out-dir ... --stage-dir ... --oracle-version v2.1
+    python scripts/run_aegis_pipeline.py report --experiment exp1 --db ... --report-dir ... --oracle-version v2.1
 """
 from __future__ import annotations
 
@@ -22,7 +22,6 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from aegis import db  # noqa: E402
 from aegis import pipeline as P  # noqa: E402
 from aegis import static_check as sc  # noqa: E402
 from aegis.generator import (  # noqa: E402
@@ -312,6 +311,15 @@ def _populate_synthetic_eval_outputs(
                 json.dumps(static_rec, indent=1) + "\n", encoding="utf-8", newline="\n"
             )
 
+    jobs_tsv_sha256 = P._sha256_bytes((stage_dir / "jobs.tsv").read_bytes())
+    meta_rows = [
+        ("oracle_version", "v2.1"),
+        ("cve_58438_exclusion_path", P.CVE_58438_EXCLUSION_REL),
+        ("cve_58438_exclusion_sha256", P.CVE_58438_EXCLUSION_SHA256),
+        ("jobs_tsv_sha256", jobs_tsv_sha256),
+    ]
+    P._write_atomic(eval_out_dir / "meta.tsv", P._tsv_bytes(("key", "value"), meta_rows))
+
 
 def run_dry_run() -> dict[str, Any]:
     """TemporaryDirectory icinde izole A -> B -> C -> D -> E uctan uca kuru kosu."""
@@ -335,11 +343,13 @@ def run_dry_run() -> dict[str, Any]:
             manifest_path=fx["manifest_path"],
             src_root=fx["src_root"],
             runs_dir=runs_dir,
+            oracle_version="v2.1",
         )
         stage_res = P.stage_eval(
             db_path=db_path,
             experiment=experiment,
             stage_dir=stage_dir,
+            oracle_version="v2.1",
         )
         _populate_synthetic_eval_outputs(
             stage_dir=stage_dir,
@@ -355,6 +365,7 @@ def run_dry_run() -> dict[str, Any]:
             manifest_path=fx["manifest_path"],
             src_root=fx["src_root"],
             accepted_dir=fx["accepted_dir"],
+            oracle_version="v2.1",
             decide_fn=P.decide_original,
         )
         rep1 = P.report(
@@ -362,12 +373,14 @@ def run_dry_run() -> dict[str, Any]:
             experiment=experiment,
             report_dir=report_dir_1,
             accepted_dir=fx["accepted_dir"],
+            oracle_version="v2.1",
         )
         rep2 = P.report(
             db_path=db_path,
             experiment=experiment,
             report_dir=report_dir_2,
             accepted_dir=fx["accepted_dir"],
+            oracle_version="v2.1",
         )
 
         for name, p1 in rep1.files.items():
@@ -452,7 +465,7 @@ def _build_parser() -> argparse.ArgumentParser:
     p_gen.add_argument("--n", type=int, default=None)
     p_gen.add_argument("--temperature", type=float, default=None)
     p_gen.add_argument("--seed", type=int, default=None)
-    p_gen.add_argument("--oracle-version", default=db.DEFAULT_ORACLE_VERSION)
+    p_gen.add_argument("--oracle-version", required=True)
     p_gen.add_argument("--python-version", default=None)
     p_gen.add_argument("--notes", default=None)
 
@@ -462,7 +475,7 @@ def _build_parser() -> argparse.ArgumentParser:
     p_stg.add_argument("--stage-dir", type=Path, required=True)
     p_stg.add_argument("--eval-out-dir", type=Path, default=None)
     p_stg.add_argument("--agent-prefix", default=None)
-    p_stg.add_argument("--oracle-version", default=db.DEFAULT_ORACLE_VERSION)
+    p_stg.add_argument("--oracle-version", required=True)
     p_stg.add_argument("--force-stage", action="store_true")
 
     p_ing = sub.add_parser("ingest-eval", help="Asama D: Adim 1-6 ciktilarini DB'ye isle")
@@ -473,7 +486,7 @@ def _build_parser() -> argparse.ArgumentParser:
     p_ing.add_argument("--manifest", type=Path, default=None)
     p_ing.add_argument("--src", type=Path, default=None)
     p_ing.add_argument("--accepted", type=Path, default=None)
-    p_ing.add_argument("--oracle-version", default=db.DEFAULT_ORACLE_VERSION)
+    p_ing.add_argument("--oracle-version", required=True)
     p_ing.add_argument("--python-version", default=None)
     p_ing.add_argument("--allow-partial", action="store_true")
 
@@ -484,7 +497,7 @@ def _build_parser() -> argparse.ArgumentParser:
     p_rep.add_argument("--accepted", type=Path, default=None)
     p_rep.add_argument("--accepted-manifest", type=Path, default=None)
     p_rep.add_argument("--variant-set", default=None)
-    p_rep.add_argument("--oracle-version", default=db.DEFAULT_ORACLE_VERSION)
+    p_rep.add_argument("--oracle-version", required=True)
 
     sub.add_parser("dry-run", help="TemporaryDirectory icinde izole A->E kuru kosu")
     return ap

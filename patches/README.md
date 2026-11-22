@@ -7,8 +7,17 @@ bu depoya **kopyalanmaz** (Vul4Py'de LICENSE yoktur). Oracle mudahalelerimiz
 
 - Upstream: `https://github.com/tabudz/vul4py.git`
 - Taban commit: `2649d7b` ("Update README")
-- Yama: `vul4py_oracle_v2.patch` (oracle surumu `v2`)
+- Yama: `vul4py_oracle_v2.patch` (guncel oracle surumu `v2.1`; onceki `v2` surumu icin asagidaki surum tablosuna bakiniz)
 - Icerik: `scripts/vul4py.py`, `scripts/evaluate.py`, `dataset/functional_exclusions/*.txt`
+
+## Oracle surum tablosu
+
+| Oracle surumu | Commit | Yama dosyasi ve SHA-256 | Fark / kapsam |
+|---|---|---|---|
+| `v2` | `46d4efb` | `vul4py_oracle_v2.patch` (Ekim taban surumu) | `scripts/vul4py.py`, `scripts/evaluate.py`, `4` dosyalik (`CVE-2022-3102.txt`, `CVE-2023-30608.txt`, `CVE-2024-6866.txt`, `CVE-2025-48994.txt`) `dataset/functional_exclusions/*.txt` |
+| `v2.1` | `ac932d7` | `vul4py_oracle_v2.patch` (`0ed80a5ae90cf9a01b8abf75cd7de55f79c416a9d69f945def73199c487208dc`) | `v2` uzerine `vul4py_oracle_v2.patch` diff artisi olarak `+12` satir (`dataset/functional_exclusions/CVE-2025-58438.txt`, dosya icerigi `6` satir; `CVE-2025-58438` 3 ag bagimli fonksiyonel test haric tutma; LF SHA-256 `da73b65bb035ecbd8f57f39cf12723f718d854e5a22e924cb64040f141e95134`). Plan 6.3.1 `15` ornek kumesinde diger `14` ornekte (`32` orneklik Hafta 8 kumesinde ise diger `31` ornekte) `v2.1` ve `v2` aynidir. |
+
+**Dosya adi neden degismedi (`vul4py_oracle_v2.patch`):** Mevcut `[K]` konteyner komutlari ve `STATUS.md` kayitlari dogrudan `patches/vul4py_oracle_v2.patch` dosya adini ve `0ed80a5a...` SHA-256 ozetini kullandigi icin dosya adi yeniden adlandirilmamistir. Yukaridaki surum tablosu dosya adi ile icerik surumu (`v2` vs `v2.1`) arasindaki karisikligi cozer; `data/vul4py/` altina yine hicbir zaman dosya yazilmaz.
 
 ## Yeniden uretim
 

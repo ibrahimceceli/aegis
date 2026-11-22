@@ -145,6 +145,46 @@ def _make_accepted_dir(root: Path, cve_variants: dict[str, list[tuple[str, str]]
     return adir
 
 
+_CVE_58438_EXCL_BYTES = (
+    "# Ag bagimli testler (AEGIS 6.3.1 is 4 ek, 2026-11-22): canli archive.org 'nasa' ogesinin dosya listesini sabit kumeyle karsilastirir.\n"
+    "# Oge sonradan degisti (t.txt eklendi); testler GERCEK duzeltilmis kaynakta (fixed/) da basarisiz, 2026-10-11'de geciyordu. Duzeltmeyle ilgisi yok.\n"
+    "# Tani: data/oracle_validity/diag/CVE-2025-58438/. Yalnizca fonksiyonel kosuda deselect edilir; exploit testlerine dokunmaz.\n"
+    "tests/cli/test_ia_download.py::test_no_args\n"
+    "tests/cli/test_ia_download.py::test_https\n"
+    "tests/cli/test_ia_download.py::test_dry_run\n"
+).encode("utf-8")
+
+
+def _write_fake_vul4py_excl(vul4py_root: Path, content: bytes = _CVE_58438_EXCL_BYTES) -> Path:
+    excl = vul4py_root / P.CVE_58438_EXCLUSION_REL
+    excl.parent.mkdir(parents=True, exist_ok=True)
+    excl.write_bytes(content)
+    return excl
+
+
+def _write_eval_out_meta(
+    eval_out: Path,
+    stage_dir: Path,
+    *,
+    oracle_version: str = "v2.1",
+    excl_sha: str = P.CVE_58438_EXCLUSION_SHA256,
+    jobs_sha_override: str | None = None,
+) -> Path:
+    eval_out.mkdir(parents=True, exist_ok=True)
+    jobs_sha = jobs_sha_override or _sha256_bytes((stage_dir / "jobs.tsv").read_bytes())
+    meta_path = eval_out / "meta.tsv"
+    meta_path.write_bytes(
+        (
+            "key\tvalue\n"
+            f"oracle_version\t{oracle_version}\n"
+            f"cve_58438_exclusion_path\t{P.CVE_58438_EXCLUSION_REL}\n"
+            f"cve_58438_exclusion_sha256\t{excl_sha}\n"
+            f"jobs_tsv_sha256\t{jobs_sha}\n"
+        ).encode("utf-8")
+    )
+    return meta_path
+
+
 def _make_static_record(
     *,
     gid: int,
@@ -559,6 +599,7 @@ def test_ingest_eval_steps_1_to_6_isolation_and_report_determinism(tmp_path: Pat
             (eval_out / "static" / f"{gid}.json").write_text(json.dumps(st_rec) + "\n", encoding="utf-8")
 
     # v2 ile ice aktarma (patched_syntax_error -> CVE-SYN fail_import olmali!)
+    _write_eval_out_meta(eval_out, stage_dir, oracle_version="v2")
     ing1 = P.ingest_eval(
         db_path=db_path,
         experiment="exp-pipe",
@@ -612,6 +653,7 @@ def test_ingest_eval_steps_1_to_6_isolation_and_report_determinism(tmp_path: Pat
         stage_dir=stage_v21,
         oracle_version="v2.1",
     )
+    _write_eval_out_meta(eval_out, stage_v21, oracle_version="v2.1")
     ing_v21 = P.ingest_eval(
         db_path=db_path,
         experiment="exp-pipe",
@@ -682,6 +724,7 @@ def test_ingest_rejects_diff_mismatch_and_report_rejects_multi_static(tmp_path: 
 
     eval_out = tmp_path / "eval_out"
     (eval_out / "static").mkdir(parents=True)
+    _write_eval_out_meta(eval_out, stage_dir, oracle_version="v2")
     bad_static = _make_static_record(gid=gid, cve_id="CVE-1", diff_sha256="f" * 64)
     (eval_out / "static" / f"{gid}.json").write_text(json.dumps(bad_static), encoding="utf-8")
 
@@ -768,7 +811,15 @@ def test_run_mvp_eval_sh_syntax_and_security_guards(tmp_path: Path):
 
     env = dict(os.environ, AEGIS_PYTHON=sys.executable)
 
-    def write_stage(stage: Path, rel_patch_path: str, *, agent: str = "mvp_a1", sha_override: str | None = None, jobs_sha_override: str | None = None):
+    def write_stage(
+        stage: Path,
+        rel_patch_path: str,
+        *,
+        agent: str = "mvp_a1",
+        sha_override: str | None = None,
+        jobs_sha_override: str | None = None,
+        oracle_version_target: str = "v2.1",
+    ):
         if stage.exists():
             shutil.rmtree(stage)
         stage.mkdir(parents=True)
@@ -787,7 +838,7 @@ def test_run_mvp_eval_sh_syntax_and_security_guards(tmp_path: Path):
         meta_bytes = (
             "key\tvalue\n"
             "experiment\texp\n"
-            "oracle_version_target\tv2\n"
+            f"oracle_version_target\t{oracle_version_target}\n"
             f"jobs_tsv_sha256\t{jobs_sha}\n"
             "n_jobs\t1\n"
         ).encode("utf-8")
@@ -844,7 +895,7 @@ def test_run_mvp_eval_sh_syntax_and_security_guards(tmp_path: Path):
     j0 = b"gen_id\tagent\tcve_id\texperiment\tattempt\tdiff_sha256\trel_patch_path\n"
     (s_zero / "jobs.tsv").write_bytes(j0)
     (s_zero / "stage_meta.tsv").write_bytes(
-        f"key\tvalue\nexperiment\texp\noracle_version_target\tv2\njobs_tsv_sha256\t{_sha256_bytes(j0)}\nn_jobs\t0\n".encode("utf-8")
+        f"key\tvalue\nexperiment\texp\noracle_version_target\tv2.1\njobs_tsv_sha256\t{_sha256_bytes(j0)}\nn_jobs\t0\n".encode("utf-8")
     )
     nonempty_out = tmp_path / "out_nonempty"
     nonempty_out.mkdir()
@@ -856,12 +907,16 @@ def test_run_mvp_eval_sh_syntax_and_security_guards(tmp_path: Path):
     assert r6.returncode == 2 and "bos degil" in r6.stderr
 
     # n_jobs=0 temiz cikis
+    w_zero = tmp_path / "vul4py_zero"
+    _write_fake_vul4py_excl(w_zero)
+    out_zero = tmp_path / "out_zero"
     r7 = subprocess.run(
-        [bash, str(sh_path), "--stage", str(s_zero), "--out", str(tmp_path / "out_zero")],
+        [bash, str(sh_path), "--stage", str(s_zero), "--out", str(out_zero), "--vul4py-root", str(w_zero)],
         cwd=str(ROOT), capture_output=True, text=True, env=env, timeout=15,
     )
     assert r7.returncode == 0
     assert r7.stdout.strip().splitlines()[-1] == "ALL_DONE hata=0 infra=0"
+    assert (out_zero / "meta.tsv").is_file()
 
     # Sahte flock/timeout/evaluate.py ile Adim 1-4 + timeout yedek JSON testi
     fake_bin = tmp_path / "fake_bin"
@@ -873,6 +928,7 @@ def test_run_mvp_eval_sh_syntax_and_security_guards(tmp_path: Path):
 
     w_root = tmp_path / "vul4py_root"
     (w_root / "scripts").mkdir(parents=True)
+    _write_fake_vul4py_excl(w_root)
     (w_root / "scripts" / "evaluate.py").write_text(
         "import argparse, json, pathlib\n"
         "ap = argparse.ArgumentParser()\n"
@@ -900,7 +956,7 @@ def test_run_mvp_eval_sh_syntax_and_security_guards(tmp_path: Path):
     ).encode("utf-8")
     (s_run / "jobs.tsv").write_bytes(j_run)
     (s_run / "stage_meta.tsv").write_bytes(
-        f"key\tvalue\nexperiment\texp\noracle_version_target\tv2\njobs_tsv_sha256\t{_sha256_bytes(j_run)}\nn_jobs\t2\n".encode("utf-8")
+        f"key\tvalue\nexperiment\texp\noracle_version_target\tv2.1\njobs_tsv_sha256\t{_sha256_bytes(j_run)}\nn_jobs\t2\n".encode("utf-8")
     )
     run_env = dict(env, PATH=f"{fake_bin}{os.pathsep}{env.get('PATH', '')}")
     out_run = tmp_path / "out_run"
@@ -916,6 +972,7 @@ def test_run_mvp_eval_sh_syntax_and_security_guards(tmp_path: Path):
     )
     assert r8.returncode == 1, f"stderr={r8.stderr}\nstdout={r8.stdout}"
     assert r8.stdout.strip().splitlines()[-1] == "ALL_DONE hata=0 infra=1"
+    assert (out_run / "meta.tsv").is_file()
     assert json.loads((out_run / "evals" / "mvp_a1" / "CVE-FAIL" / "eval.json").read_text(encoding="utf-8"))["exploit_rc"] == 1
     tmo_ev = json.loads((out_run / "evals" / "mvp_a1" / "CVE-TMO" / "eval.json").read_text(encoding="utf-8"))
     assert tmo_ev["apply_ok"] is None and "infra:" in tmo_ev["notes"]
@@ -940,7 +997,7 @@ def test_run_mvp_eval_sh_syntax_and_security_guards(tmp_path: Path):
         ).encode("utf-8")
         (s_sym / "jobs.tsv").write_bytes(j_sym)
         (s_sym / "stage_meta.tsv").write_bytes(
-            f"key\tvalue\nexperiment\texp\noracle_version_target\tv2\njobs_tsv_sha256\t{_sha256_bytes(j_sym)}\nn_jobs\t1\n".encode("utf-8")
+            f"key\tvalue\nexperiment\texp\noracle_version_target\tv2.1\njobs_tsv_sha256\t{_sha256_bytes(j_sym)}\nn_jobs\t1\n".encode("utf-8")
         )
         r9 = subprocess.run(
             [bash, str(sh_path), "--stage", str(s_sym), "--out", str(tmp_path / "o_sym")],
@@ -1079,6 +1136,7 @@ def test_ingest_and_report_reject_clean_functional_missing_non_plausible_static_
     agent = jobs[0]["agent"]
 
     eval_out = tmp_path / "eval_out"
+    _write_eval_out_meta(eval_out, stage_dir, oracle_version="v2")
     edir = eval_out / "evals" / agent / "CVE-1"
     edir.mkdir(parents=True)
     # clean_functional eksik -> v2 icin reddedilmeli
@@ -1170,10 +1228,12 @@ def test_cli_all_five_subcommands_end_to_end(tmp_path: Path):
         "generate", "--experiment", "exp-cli", "--prompts", str(ws["prompts_jsonl"]),
         "--db", str(db_path), "--manifest", str(ws["manifest_path"]),
         "--src", str(ws["src_root"]), "--runs-dir", str(runs_dir),
+        "--oracle-version", "v2.1",
         "--provider", "replay", "--replay-jsonl", str(replay_jsonl),
     ]) == 0
     assert cli.main([
-        "stage-eval", "--experiment", "exp-cli", "--db", str(db_path), "--stage-dir", str(stage_dir),
+        "stage-eval", "--experiment", "exp-cli", "--db", str(db_path),
+        "--stage-dir", str(stage_dir), "--oracle-version", "v2.1",
     ]) == 0
 
     _, jobs = _read_tsv(stage_dir / "jobs.tsv")
@@ -1196,16 +1256,18 @@ def test_cli_all_five_subcommands_end_to_end(tmp_path: Path):
         json.dumps(_make_static_record(gid=gid, cve_id="CVE-CLI", diff_sha256=jobs[0]["diff_sha256"])),
         encoding="utf-8",
     )
+    _write_eval_out_meta(eval_out, stage_dir, oracle_version="v2.1")
 
     assert cli.main([
         "ingest-eval", "--experiment", "exp-cli", "--db", str(db_path),
         "--eval-out-dir", str(eval_out), "--stage-dir", str(stage_dir),
         "--manifest", str(ws["manifest_path"]), "--src", str(ws["src_root"]),
-        "--accepted", str(adir),
+        "--accepted", str(adir), "--oracle-version", "v2.1",
     ]) == 0
     assert cli.main([
         "report", "--experiment", "exp-cli", "--db", str(db_path),
         "--report-dir", str(rep_dir), "--accepted", str(adir),
+        "--oracle-version", "v2.1",
     ]) == 0
     _, p_rows = _read_tsv(rep_dir / "patches.tsv")
     assert len(p_rows) == 1 and p_rows[0]["verdict_class"] == "durable_fix"
@@ -1223,9 +1285,10 @@ def test_cli_ingest_eval_crash_infra_note_maps_to_infra_error(tmp_path: Path):
         manifest_path=ws["manifest_path"],
         src_root=ws["src_root"],
         runs_dir=tmp_path / "runs",
+        oracle_version="v2.1",
     )
     stage_dir = tmp_path / "stage"
-    P.stage_eval(db_path=db_path, experiment="exp-crash", stage_dir=stage_dir)
+    P.stage_eval(db_path=db_path, experiment="exp-crash", stage_dir=stage_dir, oracle_version="v2.1")
     _, jobs = _read_tsv(stage_dir / "jobs.tsv")
     agent = jobs[0]["agent"]
 
@@ -1247,14 +1310,17 @@ def test_cli_ingest_eval_crash_infra_note_maps_to_infra_error(tmp_path: Path):
         encoding="utf-8",
     )
     (edir / "eval.log").write_text("", encoding="utf-8")
+    _write_eval_out_meta(eval_out, stage_dir, oracle_version="v2.1")
 
     assert cli.main([
         "ingest-eval", "--experiment", "exp-crash", "--db", str(db_path),
         "--eval-out-dir", str(eval_out), "--stage-dir", str(stage_dir),
+        "--oracle-version", "v2.1",
     ]) == 0
     rep_dir = tmp_path / "report"
     assert cli.main([
-        "report", "--experiment", "exp-crash", "--db", str(db_path), "--report-dir", str(rep_dir),
+        "report", "--experiment", "exp-crash", "--db", str(db_path),
+        "--report-dir", str(rep_dir), "--oracle-version", "v2.1",
     ]) == 0
     _, p_rows = _read_tsv(rep_dir / "patches.tsv")
     assert p_rows[0]["original_decision"] == "infra_error"
@@ -1403,6 +1469,7 @@ def test_report_cross_oracle_static_isolation_and_invalid_static_rejection(tmp_p
         }),
         encoding="utf-8",
     )
+    _write_eval_out_meta(out_v2, stage_v2, oracle_version="v2")
     P.ingest_eval(
         db_path=db_path,
         experiment="exp-cross",
@@ -1448,6 +1515,7 @@ def test_report_cross_oracle_static_isolation_and_invalid_static_rejection(tmp_p
         json.dumps(_make_static_record(gid=gid, cve_id="CVE-MIX", diff_sha256=diff_sha)),
         encoding="utf-8",
     )
+    _write_eval_out_meta(out_v21, stage_v21, oracle_version="v2.1")
     P.ingest_eval(
         db_path=db_path,
         experiment="exp-cross",
@@ -1544,6 +1612,609 @@ def test_report_cross_oracle_static_isolation_and_invalid_static_rejection(tmp_p
             report_dir=tmp_path / "rep_bad",
             oracle_version="v2",
         )
+
+
+# ---- 9. Oracle v2.1 Zorunlu Bayrak, Izolasyon ve Konteyner Korumalari ------
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        [
+            "generate", "--experiment", "e", "--prompts", "p.jsonl", "--db", "d.db",
+            "--manifest", "m.tsv", "--src", "s", "--runs-dir", "r",
+            "--provider", "replay", "--replay-jsonl", "rep.jsonl",
+        ],
+        ["stage-eval", "--experiment", "e", "--db", "d.db", "--stage-dir", "st"],
+        ["ingest-eval", "--experiment", "e", "--db", "d.db", "--eval-out-dir", "out"],
+        ["report", "--experiment", "e", "--db", "d.db", "--report-dir", "rep"],
+    ],
+)
+def test_cli_requires_oracle_version_flag(argv: list[str]):
+    cli = _load_script("run_aegis_pipeline")
+    with pytest.raises(SystemExit) as exc_info:
+        cli.main(argv)
+    assert exc_info.value.code == 2
+
+
+def test_cli_v21_does_not_leak_into_v2_report_and_db_isolation(tmp_path: Path):
+    cli = _load_script("run_aegis_pipeline")
+    cves = ["CVE-PARSE", "CVE-APPLY", "CVE-FIX"]
+    ws = _make_synthetic_workspace(tmp_path, cves)
+    adir = _make_accepted_dir(tmp_path, {"CVE-FIX": [("identity", "identity")]})
+    vset = variant_set_digest(adir)
+    db_path = tmp_path / "iso.db"
+    runs_dir = tmp_path / "runs"
+
+    apply_fail_sr = (
+        "### FILE: tests/test_app.py\n"
+        "<<<<<<< SEARCH\n"
+        "    assert True\n"
+        "=======\n"
+        "    assert False\n"
+        ">>>>>>> REPLACE\n"
+    )
+    replay_v21 = tmp_path / "replay_v21.jsonl"
+    replay_rows = [
+        {
+            "vuln_id": "CVE-PARSE", "sample_idx": 0, "model": "m", "provider": "offline-replay",
+            "prompt_version": "aegis-evidence-v1", "context_strategy": "taint:v2:tau90:b6000",
+            "response": "### FILE: pkg/app.py\n<<<<<<< SEARCH\nbroken\n",
+            "prompt_tokens": 20, "completion_tokens": 5,
+        },
+        {
+            "vuln_id": "CVE-APPLY", "sample_idx": 0, "model": "m", "provider": "offline-replay",
+            "prompt_version": "aegis-evidence-v1", "context_strategy": "taint:v2:tau90:b6000",
+            "response": apply_fail_sr,
+            "prompt_tokens": 20, "completion_tokens": 5,
+        },
+        {
+            "vuln_id": "CVE-FIX", "sample_idx": 0, "model": "m", "provider": "offline-replay",
+            "prompt_version": "aegis-evidence-v1", "context_strategy": "taint:v2:tau90:b6000",
+            "response": _GOOD_SR,
+            "prompt_tokens": 30, "completion_tokens": 10,
+        },
+    ]
+    replay_v21.write_text("\n".join(json.dumps(r) for r in replay_rows) + "\n", encoding="utf-8")
+
+    assert cli.main([
+        "generate", "--experiment", "exp-v21", "--prompts", str(ws["prompts_jsonl"]),
+        "--db", str(db_path), "--manifest", str(ws["manifest_path"]),
+        "--src", str(ws["src_root"]), "--runs-dir", str(runs_dir),
+        "--oracle-version", "v2.1", "--provider", "replay", "--replay-jsonl", str(replay_v21),
+    ]) == 0
+
+    stage_v21 = tmp_path / "stage_v21"
+    assert cli.main([
+        "stage-eval", "--experiment", "exp-v21", "--db", str(db_path),
+        "--stage-dir", str(stage_v21), "--oracle-version", "v2.1",
+    ]) == 0
+    _, jobs_v21 = _read_tsv(stage_v21 / "jobs.tsv")
+    assert len(jobs_v21) == 1 and jobs_v21[0]["cve_id"] == "CVE-FIX"
+    gid = int(jobs_v21[0]["gen_id"])
+    agent = jobs_v21[0]["agent"]
+
+    out_v21 = tmp_path / "out_v21"
+    edir = out_v21 / "evals" / agent / "CVE-FIX"
+    edir.mkdir(parents=True)
+    (edir / "eval.json").write_text(
+        json.dumps({
+            "agent": agent, "vuln_id": "CVE-FIX", "apply_ok": True,
+            "functional_rc": 0, "exploit_rc": 0, "plausible": True, "clean_functional": True,
+        }),
+        encoding="utf-8",
+    )
+    (edir / "eval.log").write_text("ok\n", encoding="utf-8")
+    (out_v21 / "pv").mkdir()
+    (out_v21 / "pv" / f"{gid}.json").write_text(
+        json.dumps({
+            "generation_id": gid, "variant_set": vset,
+            **pv_summarize("CVE-FIX", [{"variant_id": "identity", "operator_id": "identity", "rc": 0, "outcome": "defended", "tail": ""}], apply_ok=True),
+        }),
+        encoding="utf-8",
+    )
+    (out_v21 / "static").mkdir()
+    (out_v21 / "static" / f"{gid}.json").write_text(
+        json.dumps(_make_static_record(gid=gid, cve_id="CVE-FIX", diff_sha256=jobs_v21[0]["diff_sha256"])),
+        encoding="utf-8",
+    )
+    _write_eval_out_meta(out_v21, stage_v21, oracle_version="v2.1")
+
+    assert cli.main([
+        "ingest-eval", "--experiment", "exp-v21", "--db", str(db_path),
+        "--eval-out-dir", str(out_v21), "--stage-dir", str(stage_v21),
+        "--manifest", str(ws["manifest_path"]), "--src", str(ws["src_root"]),
+        "--accepted", str(adir), "--oracle-version", "v2.1",
+    ]) == 0
+
+    # Ayni DB'de yalniz CVE-FIX iceren ayri bir v2 deneyi olustur
+    ws_v2 = _make_synthetic_workspace(tmp_path / "ws_v2", ["CVE-FIX"])
+    replay_v2 = tmp_path / "replay_v2.jsonl"
+    replay_v2.write_text(
+        json.dumps({
+            "vuln_id": "CVE-FIX", "sample_idx": 0, "model": "m", "provider": "offline-replay",
+            "prompt_version": "aegis-evidence-v1", "context_strategy": "taint:v2:tau90:b6000",
+            "response": _GOOD_SR, "prompt_tokens": 30, "completion_tokens": 10,
+        }) + "\n",
+        encoding="utf-8",
+    )
+    assert cli.main([
+        "generate", "--experiment", "exp-v2", "--prompts", str(ws_v2["prompts_jsonl"]),
+        "--db", str(db_path), "--manifest", str(ws_v2["manifest_path"]),
+        "--src", str(ws_v2["src_root"]), "--runs-dir", str(runs_dir),
+        "--oracle-version", "v2", "--provider", "replay", "--replay-jsonl", str(replay_v2),
+    ]) == 0
+    stage_v2 = tmp_path / "stage_v2"
+    assert cli.main([
+        "stage-eval", "--experiment", "exp-v2", "--db", str(db_path),
+        "--stage-dir", str(stage_v2), "--oracle-version", "v2",
+    ]) == 0
+    _, jobs_v2 = _read_tsv(stage_v2 / "jobs.tsv")
+    out_v2 = tmp_path / "out_v2"
+    edir_v2 = out_v2 / "evals" / jobs_v2[0]["agent"] / "CVE-FIX"
+    edir_v2.mkdir(parents=True)
+    (edir_v2 / "eval.json").write_text(
+        json.dumps({
+            "agent": jobs_v2[0]["agent"], "vuln_id": "CVE-FIX", "apply_ok": True,
+            "functional_rc": 1, "exploit_rc": 0, "plausible": False, "clean_functional": True,
+        }),
+        encoding="utf-8",
+    )
+    (edir_v2 / "eval.log").write_text("fail\n", encoding="utf-8")
+    _write_eval_out_meta(out_v2, stage_v2, oracle_version="v2")
+    assert cli.main([
+        "ingest-eval", "--experiment", "exp-v2", "--db", str(db_path),
+        "--eval-out-dir", str(out_v2), "--stage-dir", str(stage_v2),
+        "--oracle-version", "v2",
+    ]) == 0
+
+    # DB izolasyonu: exp-v21 original/variant satirlari yalniz v2.1 tasimali
+    conn = db.connect(db_path)
+    try:
+        v21_ovs = {
+            r[0]
+            for r in conn.execute(
+                "SELECT DISTINCT e.oracle_version FROM evaluations e "
+                "JOIN generations g ON g.id = e.generation_id "
+                "JOIN experiments x ON x.id = g.experiment_id "
+                "WHERE x.name = 'exp-v21' AND e.oracle_kind IN ('original', 'variant')"
+            ).fetchall()
+        }
+        assert v21_ovs == {"v2.1"}
+    finally:
+        conn.close()
+
+    # Rapor 1: exp-v21 --oracle-version v2.1 -> durable_fix=1, apply_fail=2
+    rep_v21 = tmp_path / "rep_v21"
+    assert cli.main([
+        "report", "--experiment", "exp-v21", "--db", str(db_path),
+        "--report-dir", str(rep_v21), "--accepted", str(adir), "--oracle-version", "v2.1",
+    ]) == 0
+    _, p_v21 = _read_tsv(rep_v21 / "patches.tsv")
+    assert len(p_v21) == 3
+    by_v21 = {r["vuln_id"]: r for r in p_v21}
+    assert by_v21["CVE-PARSE"]["original_decision"] == "edit_parse_fail"
+    assert by_v21["CVE-APPLY"]["original_decision"] == "edit_apply_fail"
+    assert by_v21["CVE-FIX"]["verdict_class"] == "durable_fix"
+    _, verd_v21 = _read_tsv(rep_v21 / "verdicts.tsv")
+    verd_v21_map = {r["verdict_class"]: int(r["count"]) for r in verd_v21}
+    assert verd_v21_map["apply_fail"] == 2
+    assert verd_v21_map["durable_fix"] == 1
+
+    # Rapor 2: exp-v21 --oracle-version v2 -> v2.1 eval/variant/static sizmamali (CVE-FIX pending)
+    rep_v21_as_v2 = tmp_path / "rep_v21_as_v2"
+    assert cli.main([
+        "report", "--experiment", "exp-v21", "--db", str(db_path),
+        "--report-dir", str(rep_v21_as_v2), "--accepted", str(adir), "--oracle-version", "v2",
+    ]) == 0
+    _, p_leak = _read_tsv(rep_v21_as_v2 / "patches.tsv")
+    by_leak = {r["vuln_id"]: r for r in p_leak}
+    assert by_leak["CVE-FIX"]["original_decision"] == "pending"
+    assert by_leak["CVE-FIX"]["verdict_class"] == "pending"
+    assert by_leak["CVE-FIX"]["pgs"] == "-"
+    assert by_leak["CVE-FIX"]["static_decision"] == "-"
+    _, verd_leak = _read_tsv(rep_v21_as_v2 / "verdicts.tsv")
+    verd_leak_map = {r["verdict_class"]: int(r["count"]) for r in verd_leak}
+    assert verd_leak_map["apply_fail"] == 2
+    assert verd_leak_map["durable_fix"] == 0
+    assert verd_leak_map["pending"] == 1
+
+    # Rapor 3: exp-v2 --oracle-version v2 -> n_generations=1, exp-v21 edit_fail/ingest sizmamali
+    rep_v2 = tmp_path / "rep_v2"
+    assert cli.main([
+        "report", "--experiment", "exp-v2", "--db", str(db_path),
+        "--report-dir", str(rep_v2), "--accepted", str(adir), "--oracle-version", "v2",
+    ]) == 0
+    _, p_v2 = _read_tsv(rep_v2 / "patches.tsv")
+    assert len(p_v2) == 1
+    assert p_v2[0]["vuln_id"] == "CVE-FIX"
+    assert p_v2[0]["verdict_class"] == "functional_regression"
+    _, verd_v2 = _read_tsv(rep_v2 / "verdicts.tsv")
+    verd_v2_map = {r["verdict_class"]: int(r["count"]) for r in verd_v2}
+    assert verd_v2_map["apply_fail"] == 0
+    assert verd_v2_map["durable_fix"] == 0
+    assert verd_v2_map["functional_regression"] == 1
+
+
+def test_run_mvp_eval_sh_v21_guards_and_meta_tsv(tmp_path: Path):
+    bash = _find_usable_bash()
+    if bash is None:
+        pytest.skip("kullanilabilir bash bulunamadi")
+
+    sh_path = ROOT / "scripts" / "run_mvp_eval.sh"
+    fake_bin = tmp_path / "fake_bin"
+    fake_bin.mkdir()
+    (fake_bin / "flock").write_text("#!/usr/bin/env bash\nshift\nexec \"$@\"\n", encoding="utf-8", newline="\n")
+    (fake_bin / "timeout").write_text("#!/usr/bin/env bash\nshift 3\nexec \"$@\"\n", encoding="utf-8", newline="\n")
+    env = dict(
+        os.environ,
+        AEGIS_PYTHON=sys.executable,
+        PATH=f"{fake_bin}{os.pathsep}{os.environ.get('PATH', '')}",
+    )
+
+    def make_stage(stage_dir: Path, oracle_target: str | None) -> str:
+        if stage_dir.exists():
+            shutil.rmtree(stage_dir)
+        stage_dir.mkdir(parents=True)
+        diff_b = b"--- a/a.py\n+++ b/a.py\n"
+        diff_sha = _sha256_bytes(diff_b)
+        pfile = stage_dir / "patches" / "mvp_a1" / "CVE-1" / "patch.diff"
+        pfile.parent.mkdir(parents=True, exist_ok=True)
+        pfile.write_bytes(diff_b)
+        jobs_b = (
+            "gen_id\tagent\tcve_id\texperiment\tattempt\tdiff_sha256\trel_patch_path\n"
+            f"1\tmvp_a1\tCVE-1\texp\t1\t{diff_sha}\tpatches/mvp_a1/CVE-1/patch.diff\n"
+        ).encode("utf-8")
+        (stage_dir / "jobs.tsv").write_bytes(jobs_b)
+        jobs_sha = _sha256_bytes(jobs_b)
+        meta_lines = ["key\tvalue", "experiment\texp"]
+        if oracle_target is not None:
+            meta_lines.append(f"oracle_version_target\t{oracle_target}")
+        meta_lines.extend([f"jobs_tsv_sha256\t{jobs_sha}", "n_jobs\t1"])
+        (stage_dir / "stage_meta.tsv").write_bytes(("\n".join(meta_lines) + "\n").encode("utf-8"))
+        return jobs_sha
+
+    w_root = tmp_path / "vul4py_root"
+    (w_root / "scripts").mkdir(parents=True)
+    sentinel = w_root / "SENTINEL_RAN"
+    (w_root / "scripts" / "evaluate.py").write_text(
+        "import argparse, json, pathlib\n"
+        "ap = argparse.ArgumentParser()\n"
+        "ap.add_argument('--agent')\n"
+        "ap.add_argument('--vuln-id')\n"
+        "a = ap.parse_args()\n"
+        "pathlib.Path('SENTINEL_RAN').write_text('ran', encoding='utf-8')\n"
+        "d = pathlib.Path('runs') / a.agent / a.vuln_id\n"
+        "(d / 'eval.json').write_text(json.dumps({'agent': a.agent, 'vuln_id': a.vuln_id, 'apply_ok': True, 'functional_rc': 0, 'exploit_rc': 1, 'plausible': False, 'clean_functional': True}), encoding='utf-8')\n"
+        "(d / 'eval.log').write_text('ok\\n', encoding='utf-8')\n",
+        encoding="utf-8",
+    )
+
+    stage_v21 = tmp_path / "stage_v21"
+    jobs_sha_v21 = make_stage(stage_v21, "v2.1")
+
+    # 1) Eksik CVE-2025-58438.txt
+    out_missing = tmp_path / "out_missing"
+    r_miss = subprocess.run(
+        [bash, str(sh_path), "--stage", str(stage_v21), "--out", str(out_missing), "--vul4py-root", str(w_root)],
+        cwd=str(ROOT), capture_output=True, text=True, env=env, timeout=15,
+    )
+    assert r_miss.returncode == 2 and "bulunamadi" in r_miss.stderr
+    assert not out_missing.exists()
+    assert not sentinel.exists()
+
+    # 2) Yanlis SHA-256
+    excl_path = _write_fake_vul4py_excl(w_root, b"wrong content\n")
+    out_bad_sha = tmp_path / "out_bad_sha"
+    r_sha = subprocess.run(
+        [bash, str(sh_path), "--stage", str(stage_v21), "--out", str(out_bad_sha), "--vul4py-root", str(w_root)],
+        cwd=str(ROOT), capture_output=True, text=True, env=env, timeout=15,
+    )
+    assert r_sha.returncode == 2 and "SHA-256" in r_sha.stderr
+    assert not out_bad_sha.exists()
+    assert not sentinel.exists()
+
+    # 3) Sembolik bag CVE-2025-58438.txt
+    real_excl_target = tmp_path / "real_excl_target.txt"
+    real_excl_target.write_bytes(_CVE_58438_EXCL_BYTES)
+    excl_path.unlink()
+    can_symlink = True
+    try:
+        excl_path.symlink_to(real_excl_target)
+    except OSError:
+        can_symlink = False
+    if can_symlink:
+        out_sym = tmp_path / "out_sym"
+        r_sym = subprocess.run(
+            [bash, str(sh_path), "--stage", str(stage_v21), "--out", str(out_sym), "--vul4py-root", str(w_root)],
+            cwd=str(ROOT), capture_output=True, text=True, env=env, timeout=15,
+        )
+        assert r_sym.returncode == 2 and "sembolik bag" in r_sym.stderr
+        assert not out_sym.exists()
+        assert not sentinel.exists()
+        excl_path.unlink()
+
+    # Gercek haric tutma dosyasini yaz
+    _write_fake_vul4py_excl(w_root)
+
+    # 4) stage_meta oracle_version_target != v2.1 (ve eksik)
+    for bad_ov in ("v2", None):
+        st_bad_ov = tmp_path / f"stage_ov_{bad_ov or 'none'}"
+        make_stage(st_bad_ov, bad_ov)
+        out_bad_ov = tmp_path / f"out_ov_{bad_ov or 'none'}"
+        r_ov = subprocess.run(
+            [bash, str(sh_path), "--stage", str(st_bad_ov), "--out", str(out_bad_ov), "--vul4py-root", str(w_root)],
+            cwd=str(ROOT), capture_output=True, text=True, env=env, timeout=15,
+        )
+        assert r_ov.returncode == 2 and "oracle_version_target" in r_ov.stderr
+        assert not out_bad_ov.exists()
+        assert not sentinel.exists()
+
+    # 5) Gecerli kosu: $OUT/meta.tsv dogru icerik ve saf LF ile yazilmali
+    out_ok = tmp_path / "out_ok"
+    r_ok = subprocess.run(
+        [bash, str(sh_path), "--stage", str(stage_v21), "--out", str(out_ok), "--vul4py-root", str(w_root)],
+        cwd=str(ROOT), capture_output=True, text=True, env=env, timeout=20,
+    )
+    assert r_ok.returncode == 0, f"stderr={r_ok.stderr}\nstdout={r_ok.stdout}"
+    assert sentinel.exists()
+    meta_file = out_ok / "meta.tsv"
+    assert meta_file.is_file()
+    assert b"\r" not in meta_file.read_bytes()
+    meta = P._read_kv_meta(
+        meta_file,
+        ("oracle_version", "cve_58438_exclusion_path", "cve_58438_exclusion_sha256", "jobs_tsv_sha256"),
+        "meta.tsv",
+    )
+    assert meta == {
+        "oracle_version": "v2.1",
+        "cve_58438_exclusion_path": P.CVE_58438_EXCLUSION_REL,
+        "cve_58438_exclusion_sha256": P.CVE_58438_EXCLUSION_SHA256,
+        "jobs_tsv_sha256": jobs_sha_v21,
+    }
+
+    # 6) $OUT listeleme/yazma ve mkdir hata korumalari (set +e altinda yutulmamali)
+    out_existing = tmp_path / "out_existing"
+    out_existing.mkdir()
+    r_ls = subprocess.run(
+        [
+            bash, "-c", 'ls() { return 1; }; export -f ls; exec "$1" "${@:2}"',
+            "_", bash, str(sh_path),
+            "--stage", str(stage_v21), "--out", str(out_existing), "--vul4py-root", str(w_root),
+        ],
+        cwd=str(ROOT), capture_output=True, text=True, env=env, timeout=15,
+    )
+    assert r_ls.returncode == 2 and "listelenemedi" in r_ls.stderr
+
+    out_mkdir_fail = tmp_path / "out_mkdir_fail"
+    r_mk = subprocess.run(
+        [
+            bash, "-c", 'mkdir() { return 1; }; export -f mkdir; exec "$1" "${@:2}"',
+            "_", bash, str(sh_path),
+            "--stage", str(stage_v21), "--out", str(out_mkdir_fail), "--vul4py-root", str(w_root),
+        ],
+        cwd=str(ROOT), capture_output=True, text=True, env=env, timeout=15,
+    )
+    assert r_mk.returncode == 2 and "olusturulamadi" in r_mk.stderr
+    assert not out_mkdir_fail.exists()
+
+    # Betik iceriginde symlink ve okunabilirlik korumalari mevcut olmali
+    sh_src = sh_path.read_text(encoding="utf-8")
+    for guard in (
+        '[ ! -r "$OUT" ] || [ ! -w "$OUT" ]',
+        '[ ! -r "$EXCL_FILE" ]',
+        '[ -L "$OUT/meta.tsv" ]',
+        '[ -L "$run_dir/$f" ]',
+        'cp -P "$run_dir/$f" "$out_dir/$f"',
+    ):
+        assert guard in sh_src
+
+    if can_symlink:
+        out_meta_sym = tmp_path / "out_meta_sym"
+        out_meta_sym.mkdir()
+        (out_meta_sym / "meta.tsv").symlink_to(real_excl_target)
+        r_ms = subprocess.run(
+            [bash, str(sh_path), "--stage", str(stage_v21), "--out", str(out_meta_sym), "--vul4py-root", str(w_root)],
+            cwd=str(ROOT), capture_output=True, text=True, env=env, timeout=15,
+        )
+        assert r_ms.returncode == 2
+
+
+def test_ingest_eval_meta_tsv_guards_and_no_db_writes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    ws = _make_synthetic_workspace(tmp_path, ["CVE-G"])
+    db_path = tmp_path / "guard.db"
+    P.generate_patches(
+        ws["prompts_jsonl"],
+        MockGenerator({("CVE-G", 0): _GOOD_SR}),
+        db_path=db_path,
+        experiment="exp-guard",
+        manifest_path=ws["manifest_path"],
+        src_root=ws["src_root"],
+        runs_dir=tmp_path / "runs",
+        oracle_version="v2.1",
+    )
+    stage_dir = tmp_path / "stage"
+    P.stage_eval(db_path=db_path, experiment="exp-guard", stage_dir=stage_dir, oracle_version="v2.1")
+    _, jobs = _read_tsv(stage_dir / "jobs.tsv")
+    agent = jobs[0]["agent"]
+
+    eval_out = tmp_path / "eval_out"
+    edir = eval_out / "evals" / agent / "CVE-G"
+    edir.mkdir(parents=True)
+    (edir / "eval.json").write_text(
+        json.dumps({
+            "agent": agent, "vuln_id": "CVE-G", "apply_ok": True,
+            "functional_rc": 0, "exploit_rc": 1, "plausible": False, "clean_functional": True,
+        }),
+        encoding="utf-8",
+    )
+    (edir / "eval.log").write_text("ok\n", encoding="utf-8")
+
+    def eval_row_count() -> int:
+        conn = db.connect(db_path)
+        try:
+            return int(conn.execute("SELECT COUNT(*) FROM evaluations").fetchone()[0])
+        finally:
+            conn.close()
+
+    assert eval_row_count() == 0
+
+    # 1) stage_dir varken meta.tsv eksik
+    with pytest.raises(P.PipelineError, match="meta.tsv"):
+        P.ingest_eval(
+            db_path=db_path, experiment="exp-guard", eval_out_dir=eval_out,
+            stage_dir=stage_dir, oracle_version="v2.1",
+        )
+    assert eval_row_count() == 0
+
+    # 2) meta.tsv sembolik bag (Windows'ta WinError 1314'ten bagimsiz deterministik kontrol)
+    target_meta = eval_out / "meta.tsv"
+    orig_is_symlink = Path.is_symlink
+    monkeypatch.setattr(
+        Path,
+        "is_symlink",
+        lambda self: True if self == target_meta else orig_is_symlink(self),
+    )
+    with pytest.raises(P.PipelineError, match="sembolik bag"):
+        P.ingest_eval(
+            db_path=db_path, experiment="exp-guard", eval_out_dir=eval_out,
+            stage_dir=stage_dir, oracle_version="v2.1",
+        )
+    assert eval_row_count() == 0
+    monkeypatch.undo()
+
+    # 3) meta.tsv bozuk UTF-8 icerik -> ham UnicodeDecodeError degil PipelineError
+    target_meta.write_bytes(b"\xff\xfe\x00\x00")
+    with pytest.raises(P.PipelineError, match="okunamadi"):
+        P.ingest_eval(
+            db_path=db_path, experiment="exp-guard", eval_out_dir=eval_out,
+            stage_dir=stage_dir, oracle_version="v2.1",
+        )
+    assert eval_row_count() == 0
+    target_meta.unlink()
+
+    # 4) meta.tsv bir dizin ise reddedilir
+    target_meta.mkdir()
+    with pytest.raises(P.PipelineError, match="duzgun dosya degil"):
+        P.ingest_eval(
+            db_path=db_path, experiment="exp-guard", eval_out_dir=eval_out,
+            stage_dir=stage_dir, oracle_version="v2.1",
+        )
+    assert eval_row_count() == 0
+    target_meta.rmdir()
+
+    # 5) meta.tsv'de zorunlu jobs_tsv_sha256 eksik
+    target_meta.write_text(
+        f"key\tvalue\noracle_version\tv2.1\ncve_58438_exclusion_sha256\t{P.CVE_58438_EXCLUSION_SHA256}\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(P.PipelineError, match="jobs_tsv_sha256"):
+        P.ingest_eval(
+            db_path=db_path, experiment="exp-guard", eval_out_dir=eval_out,
+            stage_dir=stage_dir, oracle_version="v2.1",
+        )
+    assert eval_row_count() == 0
+
+    # 6) meta.tsv oracle_version stage_meta.tsv ile uyusmuyor
+    _write_eval_out_meta(eval_out, stage_dir, oracle_version="v2")
+    with pytest.raises(P.PipelineError, match="oracle_version"):
+        P.ingest_eval(
+            db_path=db_path, experiment="exp-guard", eval_out_dir=eval_out,
+            stage_dir=stage_dir, oracle_version="v2.1",
+        )
+    assert eval_row_count() == 0
+
+    # 7) cve_58438_exclusion_sha256 yanlis
+    _write_eval_out_meta(eval_out, stage_dir, oracle_version="v2.1", excl_sha="0" * 64)
+    with pytest.raises(P.PipelineError, match="cve_58438_exclusion_sha256"):
+        P.ingest_eval(
+            db_path=db_path, experiment="exp-guard", eval_out_dir=eval_out,
+            stage_dir=stage_dir, oracle_version="v2.1",
+        )
+    assert eval_row_count() == 0
+
+    # 8) jobs_tsv_sha256 yanlis
+    _write_eval_out_meta(eval_out, stage_dir, oracle_version="v2.1", jobs_sha_override="0" * 64)
+    with pytest.raises(P.PipelineError, match="jobs_tsv_sha256"):
+        P.ingest_eval(
+            db_path=db_path, experiment="exp-guard", eval_out_dir=eval_out,
+            stage_dir=stage_dir, oracle_version="v2.1",
+        )
+    assert eval_row_count() == 0
+
+
+def test_ingest_eval_stage_none_v21_requires_meta_and_v2_optional_meta(tmp_path: Path):
+    ws = _make_synthetic_workspace(tmp_path, ["CVE-N"])
+    db_path = tmp_path / "stage_none.db"
+    P.generate_patches(
+        ws["prompts_jsonl"],
+        MockGenerator({("CVE-N", 0): _GOOD_SR}),
+        db_path=db_path,
+        experiment="exp-none",
+        manifest_path=ws["manifest_path"],
+        src_root=ws["src_root"],
+        runs_dir=tmp_path / "runs",
+        oracle_version="v2.1",
+    )
+
+    eval_out = tmp_path / "eval_out"
+    ag = "mvp_exp-none_a1"
+    edir = eval_out / "evals" / ag / "CVE-N"
+    edir.mkdir(parents=True)
+    (edir / "eval.json").write_text(
+        json.dumps({
+            "agent": ag, "vuln_id": "CVE-N", "apply_ok": True,
+            "functional_rc": 0, "exploit_rc": 1, "plausible": False, "clean_functional": True,
+        }),
+        encoding="utf-8",
+    )
+    (edir / "eval.log").write_text("ok\n", encoding="utf-8")
+
+    def eval_count() -> int:
+        conn = db.connect(db_path)
+        try:
+            return int(conn.execute("SELECT COUNT(*) FROM evaluations").fetchone()[0])
+        finally:
+            conn.close()
+
+    # stage_dir=None + oracle_version="v2.1" iken meta.tsv yoksa reddedilmeli ve DB'ye yazilmamali
+    with pytest.raises(P.PipelineError, match="meta.tsv"):
+        P.ingest_eval(
+            db_path=db_path, experiment="exp-none", eval_out_dir=eval_out,
+            stage_dir=None, oracle_version="v2.1",
+        )
+    assert eval_count() == 0
+
+    # stage_dir=None + v2.1 iken yanlis sha256 reddedilmeli
+    meta_p = eval_out / "meta.tsv"
+    meta_p.write_text(
+        "key\tvalue\noracle_version\tv2.1\ncve_58438_exclusion_sha256\t" + ("0" * 64) + "\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(P.PipelineError, match="cve_58438_exclusion_sha256"):
+        P.ingest_eval(
+            db_path=db_path, experiment="exp-none", eval_out_dir=eval_out,
+            stage_dir=None, oracle_version="v2.1",
+        )
+    assert eval_count() == 0
+
+    # stage_dir=None + v2.1 gecerli meta.tsv (jobs_tsv_sha256 olmadan) ile basarili olmali
+    meta_p.write_text(
+        f"key\tvalue\noracle_version\tv2.1\ncve_58438_exclusion_sha256\t{P.CVE_58438_EXCLUSION_SHA256}\n",
+        encoding="utf-8",
+    )
+    res_v21 = P.ingest_eval(
+        db_path=db_path, experiment="exp-none", eval_out_dir=eval_out,
+        stage_dir=None, oracle_version="v2.1",
+    )
+    assert res_v21.n_original_written == 1
+
+    # stage_dir=None + oracle_version="v2" icin cve_58438_exclusion_sha256 icermeyen meta.tsv kabul edilmeli
+    meta_p.write_text("key\tvalue\noracle_version\tv2\n", encoding="utf-8")
+    res_v2 = P.ingest_eval(
+        db_path=db_path, experiment="exp-none", eval_out_dir=eval_out,
+        stage_dir=None, oracle_version="v2",
+    )
+    assert res_v2.n_original_written == 1
 
 
 # ---- 8. Deney Butunlugu AST Testi ------------------------------------------
