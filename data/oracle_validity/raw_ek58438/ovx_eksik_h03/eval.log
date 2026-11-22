@@ -1,0 +1,17 @@
+$ /usr/local/bin/python3 /mnt/data/ngoctanbui/vul4py/vul4py_v2/scripts/vul4py.py --workspace-root /mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces --cve-id CVE-2025-58438 fork --src vulnerable --dst ovx_eksik_h03_candidate --clean-tests --patch /mnt/data/ngoctanbui/vul4py/vul4py_v2/runs/ovx_eksik_h03/CVE-2025-58438/patch.diff
+[exit 0]
+[+] Fork CVE-2025-58438: copy vulnerable -> ovx_eksik_h03_candidate
+[+] Reset exploit-test residue in ovx_eksik_h03_candidate: 2 path(s): tests/test_files.py, tests/test_utils.py
+[+] Applying patch /mnt/data/ngoctanbui/vul4py/vul4py_v2/runs/ovx_eksik_h03/CVE-2025-58438/patch.diff to ovx_eksik_h03_candidate
+[+] Fork (copy) done.
+
+$ /usr/local/bin/python3 /mnt/data/ngoctanbui/vul4py/vul4py_v2/scripts/vul4py.py --workspace-root /mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces --cve-id CVE-2025-58438 functional --target ovx_eksik_h03_candidate
+[exit 0]
+[+] Functional CVE-2025-58438::ovx_eksik_h03_candidate
+  rc=0
+
+$ /usr/local/bin/python3 /mnt/data/ngoctanbui/vul4py/vul4py_v2/scripts/vul4py.py --workspace-root /mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces --cve-id CVE-2025-58438 exploit --targets ovx_eksik_h03_candidate
+[exit 0]
+[+] Exploit tests for CVE-2025-58438
+  ovx_eksik_h03_candidate: rc=1
+

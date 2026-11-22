@@ -1,0 +1,17 @@
+$ /usr/local/bin/python3 /mnt/data/ngoctanbui/vul4py/vul4py_v2/scripts/vul4py.py --workspace-root /mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces --cve-id GHSA-4r9r-ch6f-vxmx fork --src vulnerable --dst ov_eksik_h09_candidate --clean-tests --patch /mnt/data/ngoctanbui/vul4py/vul4py_v2/runs/ov_eksik_h09/GHSA-4r9r-ch6f-vxmx/patch.diff
+[exit 0]
+[+] Fork GHSA-4r9r-ch6f-vxmx: copy vulnerable -> ov_eksik_h09_candidate
+[+] Reset exploit-test residue in ov_eksik_h09_candidate: 1 path(s): tests/test_scanner.py
+[+] Applying patch /mnt/data/ngoctanbui/vul4py/vul4py_v2/runs/ov_eksik_h09/GHSA-4r9r-ch6f-vxmx/patch.diff to ov_eksik_h09_candidate
+[+] Fork (copy) done.
+
+$ /usr/local/bin/python3 /mnt/data/ngoctanbui/vul4py/vul4py_v2/scripts/vul4py.py --workspace-root /mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces --cve-id GHSA-4r9r-ch6f-vxmx functional --target ov_eksik_h09_candidate
+[exit 0]
+[+] Functional GHSA-4r9r-ch6f-vxmx::ov_eksik_h09_candidate
+  rc=0
+
+$ /usr/local/bin/python3 /mnt/data/ngoctanbui/vul4py/vul4py_v2/scripts/vul4py.py --workspace-root /mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces --cve-id GHSA-4r9r-ch6f-vxmx exploit --targets ov_eksik_h09_candidate
+[exit 0]
+[+] Exploit tests for GHSA-4r9r-ch6f-vxmx
+  ov_eksik_h09_candidate: rc=0
+
