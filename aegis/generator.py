@@ -30,6 +30,7 @@ import http.client
 import inspect
 import io
 import json
+import math
 import os
 import re
 import sys
@@ -280,6 +281,7 @@ class OfflineReplayGenerator:
         self.allow_missing = allow_missing
         self.strict_match = strict_match
         self._records: dict[tuple[str, int], dict[str, Any]] = {}
+        self._sample_indices_by_vuln: dict[str, list[int]] = {}
         self._load()
 
     def _load(self) -> None:
@@ -292,6 +294,7 @@ class OfflineReplayGenerator:
             if key in self._records:
                 raise GeneratorError(f"{ctx}: yinelenen (vuln_id, sample_idx) kaydi: {key}")
             self._records[key] = row
+            self._sample_indices_by_vuln.setdefault(vid, []).append(sample_idx)
 
     def generate(self, requests: Sequence[GenerationRequest]) -> list[GeneratedCandidate]:
         out: list[GeneratedCandidate] = []
@@ -299,6 +302,17 @@ class OfflineReplayGenerator:
         for req in requests:
             if req.n < 1:
                 raise GeneratorError(f"{req.vuln_id}: n >= 1 olmali, gelen={req.n}")
+            if self.strict_match:
+                extra_indices = sorted(
+                    idx
+                    for idx in self._sample_indices_by_vuln.get(req.vuln_id, ())
+                    if idx >= req.n
+                )
+                if extra_indices:
+                    raise GeneratorError(
+                        f"Offline replay fazla ornek kaydi ({req.vuln_id}): "
+                        f"istek n={req.n}, kayitta sample_idx>={req.n} olan ornekler var: {extra_indices}"
+                    )
             for sample_idx in range(req.n):
                 key = (req.vuln_id, sample_idx)
                 row = self._records.get(key)
@@ -311,6 +325,8 @@ class OfflineReplayGenerator:
 
                 rec_pv = row.get("prompt_version")
                 rec_cs = row.get("context_strategy")
+                temp_val = _optional_float(row.get("temperature"), "temperature", ctx)
+                seed_val = _optional_int(row.get("seed"), "seed", ctx)
                 if self.strict_match:
                     if rec_pv is not None and rec_pv != req.prompt_version:
                         raise GeneratorError(
@@ -322,9 +338,18 @@ class OfflineReplayGenerator:
                             f"Offline replay context_strategy uyusmazligi ({key}): "
                             f"istek={req.context_strategy!r}, kayit={rec_cs!r}"
                         )
-
-                temp_val = _optional_float(row.get("temperature"), "temperature", ctx)
-                seed_val = _optional_int(row.get("seed"), "seed", ctx)
+                    if temp_val is not None and not math.isclose(
+                        temp_val, float(req.temperature), rel_tol=1e-9, abs_tol=1e-9
+                    ):
+                        raise GeneratorError(
+                            f"Offline replay temperature uyusmazligi ({key}): "
+                            f"istek={req.temperature!r}, kayit={temp_val!r}"
+                        )
+                    if seed_val is not None and seed_val != req.seed:
+                        raise GeneratorError(
+                            f"Offline replay seed uyusmazligi ({key}): "
+                            f"istek={req.seed!r}, kayit={seed_val!r}"
+                        )
                 extra = {k: v for k, v in row.items() if k not in _REPLAY_KNOWN_KEYS}
                 out.append(GeneratedCandidate(
                     vuln_id=req.vuln_id,

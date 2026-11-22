@@ -236,6 +236,78 @@ def test_offline_replay_strict_match_bool_traps_and_errors(tmp_path: Path) -> No
     assert len(got) == 1 and got[0].response == "r0"
 
 
+def test_offline_replay_strict_match_temperature_seed_and_extra_samples(tmp_path: Path) -> None:
+    # 1) temperature uyusmazligi: strict_match=True reddeder, strict_match=False gecer
+    temp_jsonl = tmp_path / "temp_mismatch.jsonl"
+    temp_jsonl.write_text(
+        json.dumps({
+            "vuln_id": "V1",
+            "sample_idx": 0,
+            "prompt_version": "aegis-evidence-v1",
+            "context_strategy": "taint:v2:b6000",
+            "temperature": 0.7,
+            "seed": 0,
+            "response": "r0",
+        }) + "\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(GeneratorError, match="temperature"):
+        OfflineReplayGenerator(temp_jsonl).generate([_make_request("V1", temperature=0.0, seed=0)])
+    ok_temp = OfflineReplayGenerator(temp_jsonl, strict_match=False).generate(
+        [_make_request("V1", temperature=0.0, seed=0)]
+    )
+    assert len(ok_temp) == 1 and ok_temp[0].temperature == 0.7
+
+    # 2) seed uyusmazligi: strict_match=True reddeder, strict_match=False gecer
+    seed_jsonl = tmp_path / "seed_mismatch.jsonl"
+    seed_jsonl.write_text(
+        json.dumps({
+            "vuln_id": "V1",
+            "sample_idx": 0,
+            "prompt_version": "aegis-evidence-v1",
+            "context_strategy": "taint:v2:b6000",
+            "temperature": 0.0,
+            "seed": 42,
+            "response": "r0",
+        }) + "\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(GeneratorError, match="seed"):
+        OfflineReplayGenerator(seed_jsonl).generate([_make_request("V1", temperature=0.0, seed=0)])
+    ok_seed = OfflineReplayGenerator(seed_jsonl, strict_match=False).generate(
+        [_make_request("V1", temperature=0.0, seed=0)]
+    )
+    assert len(ok_seed) == 1 and ok_seed[0].seed == 42
+
+    # 3) sample_idx >= req.n fazla ornekler (ornegin t07_n4 cikti dosyasinda --n 1 ile replay)
+    n4_jsonl = tmp_path / "t07_n4.jsonl"
+    n4_rows = [
+        {
+            "vuln_id": "V1",
+            "sample_idx": idx,
+            "prompt_version": "aegis-evidence-v1",
+            "context_strategy": "taint:v2:b6000",
+            "temperature": 0.7,
+            "seed": 0,
+            "response": f"resp-{idx}",
+        }
+        for idx in range(4)
+    ]
+    n4_jsonl.write_text("\n".join(json.dumps(r) for r in n4_rows) + "\n", encoding="utf-8")
+
+    with pytest.raises(GeneratorError, match="fazla ornek"):
+        OfflineReplayGenerator(n4_jsonl).generate([_make_request("V1", temperature=0.7, n=1, seed=0)])
+    with pytest.raises(GeneratorError, match="fazla ornek"):
+        OfflineReplayGenerator(n4_jsonl, allow_missing=True).generate(
+            [_make_request("V1", temperature=0.7, n=2, seed=0)]
+        )
+    ok_n1 = OfflineReplayGenerator(n4_jsonl, strict_match=False).generate(
+        [_make_request("V1", temperature=0.7, n=1, seed=0)]
+    )
+    assert [c.sample_idx for c in ok_n1] == [0]
+    assert [c.response for c in ok_n1] == ["resp-0"]
+
+
 # ---- MockGenerator ---------------------------------------------------------
 
 def test_mock_generator_deterministic_and_n_samples() -> None:

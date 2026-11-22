@@ -1364,6 +1364,188 @@ def test_partial_n_resume_stage_none_a2_gold_skip_and_rollback(tmp_path: Path, m
     assert not (rb_runs / "exp-rb" / "CVE-RB" / "patch.diff").exists()
 
 
+def test_report_cross_oracle_static_isolation_and_invalid_static_rejection(tmp_path: Path):
+    ws = _make_synthetic_workspace(tmp_path, ["CVE-MIX"])
+    adir = _make_accepted_dir(tmp_path, {"CVE-MIX": [("identity", "identity")]})
+    vset = variant_set_digest(adir)
+    db_path = tmp_path / "cross_oracle.db"
+
+    P.generate_patches(
+        ws["prompts_jsonl"],
+        MockGenerator({("CVE-MIX", 0): _GOOD_SR}),
+        db_path=db_path,
+        experiment="exp-cross",
+        manifest_path=ws["manifest_path"],
+        src_root=ws["src_root"],
+        runs_dir=tmp_path / "runs",
+    )
+
+    # 1) v2 altinda fail_functional (static yok)
+    stage_v2 = tmp_path / "stage_v2"
+    P.stage_eval(db_path=db_path, experiment="exp-cross", stage_dir=stage_v2, oracle_version="v2")
+    _, jobs_v2 = _read_tsv(stage_v2 / "jobs.tsv")
+    gid = int(jobs_v2[0]["gen_id"])
+    agent = jobs_v2[0]["agent"]
+    diff_sha = jobs_v2[0]["diff_sha256"]
+
+    out_v2 = tmp_path / "out_v2"
+    edir_v2 = out_v2 / "evals" / agent / "CVE-MIX"
+    edir_v2.mkdir(parents=True)
+    (edir_v2 / "eval.json").write_text(
+        json.dumps({
+            "agent": agent,
+            "vuln_id": "CVE-MIX",
+            "apply_ok": True,
+            "functional_rc": 1,
+            "exploit_rc": 0,
+            "plausible": False,
+            "clean_functional": True,
+        }),
+        encoding="utf-8",
+    )
+    P.ingest_eval(
+        db_path=db_path,
+        experiment="exp-cross",
+        eval_out_dir=out_v2,
+        stage_dir=stage_v2,
+        manifest_path=ws["manifest_path"],
+        src_root=ws["src_root"],
+        accepted_dir=adir,
+        oracle_version="v2",
+    )
+
+    # 2) Ayni generation icin v2.1 altinda plausible + variant defended + static clean
+    stage_v21 = tmp_path / "stage_v21"
+    P.stage_eval(db_path=db_path, experiment="exp-cross", stage_dir=stage_v21, oracle_version="v2.1")
+    out_v21 = tmp_path / "out_v21"
+    edir_v21 = out_v21 / "evals" / agent / "CVE-MIX"
+    edir_v21.mkdir(parents=True)
+    (edir_v21 / "eval.json").write_text(
+        json.dumps({
+            "agent": agent,
+            "vuln_id": "CVE-MIX",
+            "apply_ok": True,
+            "functional_rc": 0,
+            "exploit_rc": 0,
+            "plausible": True,
+            "clean_functional": True,
+        }),
+        encoding="utf-8",
+    )
+    (out_v21 / "pv").mkdir(parents=True)
+    pv_rec = {
+        "generation_id": gid,
+        "variant_set": vset,
+        **pv_summarize(
+            "CVE-MIX",
+            [{"variant_id": "identity", "operator_id": "identity", "rc": 0, "outcome": "defended", "tail": ""}],
+            apply_ok=True,
+        ),
+    }
+    (out_v21 / "pv" / f"{gid}.json").write_text(json.dumps(pv_rec), encoding="utf-8")
+    (out_v21 / "static").mkdir(parents=True)
+    (out_v21 / "static" / f"{gid}.json").write_text(
+        json.dumps(_make_static_record(gid=gid, cve_id="CVE-MIX", diff_sha256=diff_sha)),
+        encoding="utf-8",
+    )
+    P.ingest_eval(
+        db_path=db_path,
+        experiment="exp-cross",
+        eval_out_dir=out_v21,
+        stage_dir=stage_v21,
+        manifest_path=ws["manifest_path"],
+        src_root=ws["src_root"],
+        accepted_dir=adir,
+        oracle_version="v2.1",
+    )
+
+    # Hem v2 hem v2.1 raporu hatasiz calismali
+    rep_v2 = P.report(
+        db_path=db_path,
+        experiment="exp-cross",
+        report_dir=tmp_path / "rep_v2",
+        accepted_dir=adir,
+        oracle_version="v2",
+    )
+    _, rows_v2 = _read_tsv(rep_v2.files["patches"])
+    assert len(rows_v2) == 1
+    assert rows_v2[0]["original_decision"] == "fail_functional"
+    assert rows_v2[0]["verdict_class"] == "functional_regression"
+    assert rows_v2[0]["static_decision"] == "-"
+
+    # PatchRecord.static_decision alaninin da None oldugunu dogrula
+    conn_ro = P._connect_ro(db_path)
+    try:
+        data_v2 = P._load_report_db_data(
+            conn_ro,
+            experiment="exp-cross",
+            oracle_version="v2",
+            adir=adir,
+            manifest_path=adir / "manifest.json",
+            explicit_variant_set=None,
+            resolved_variant_set=vset,
+        )
+    finally:
+        conn_ro.close()
+    recs_v2 = P._build_patch_records(experiment="exp-cross", data=data_v2)
+    assert recs_v2[0].static_decision is None
+
+    rep_v21 = P.report(
+        db_path=db_path,
+        experiment="exp-cross",
+        report_dir=tmp_path / "rep_v21",
+        accepted_dir=adir,
+        oracle_version="v2.1",
+    )
+    _, rows_v21 = _read_tsv(rep_v21.files["patches"])
+    assert len(rows_v21) == 1
+    assert rows_v21[0]["original_decision"] == "plausible"
+    assert rows_v21[0]["static_decision"] == "clean"
+    assert rows_v21[0]["verdict_class"] == "durable_fix"
+
+    # 3) Hicbir oracle_version altinda plausible olmayan generation icin bozuk static satiri -> PipelineError
+    ws_bad = _make_synthetic_workspace(tmp_path / "bad_ws", ["CVE-BAD"])
+    bad_db = tmp_path / "bad_static.db"
+    P.generate_patches(
+        ws_bad["prompts_jsonl"],
+        MockGenerator({("CVE-BAD", 0): _GOOD_SR}),
+        db_path=bad_db,
+        experiment="exp-bad-static",
+        manifest_path=ws_bad["manifest_path"],
+        src_root=ws_bad["src_root"],
+        runs_dir=tmp_path / "bad_runs",
+    )
+    conn_bad = db.connect(bad_db)
+    try:
+        bad_gid = conn_bad.execute("SELECT id FROM generations WHERE vuln_id='CVE-BAD'").fetchone()[0]
+        db.log_evaluation(
+            conn_bad,
+            generation_id=bad_gid,
+            oracle_kind="original",
+            decision="fail_functional",
+            apply_ok=True,
+            functional_rc=1,
+            exploit_rc=0,
+            oracle_version="v2",
+        )
+        db.log_static_evaluation(
+            conn_bad,
+            generation_id=bad_gid,
+            decision="clean",
+            oracle_version="semgrep-1.100.0/aaa",
+        )
+    finally:
+        conn_bad.close()
+
+    with pytest.raises(P.PipelineError, match="ama static satiri var"):
+        P.report(
+            db_path=bad_db,
+            experiment="exp-bad-static",
+            report_dir=tmp_path / "rep_bad",
+            oracle_version="v2",
+        )
+
+
 # ---- 8. Deney Butunlugu AST Testi ------------------------------------------
 
 def test_experiment_integrity_ast_no_variant_content_or_secrets():

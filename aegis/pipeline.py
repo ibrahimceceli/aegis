@@ -1581,6 +1581,7 @@ def _load_report_db_data(
 
     orig_by_gen: dict[int, list[sqlite3.Row]] = {}
     pre_edit_by_gen: dict[int, list[sqlite3.Row]] = {}
+    plausible_any_oracle_ids: set[int] = set()
     var_by_gen: dict[int, list[sqlite3.Row]] = {}
     stat_by_gen: dict[int, str] = {}
     static_oracle_version: str | None = None
@@ -1608,6 +1609,17 @@ def _load_report_db_data(
             [oracle_version, *gen_ids],
         ):
             pre_edit_by_gen.setdefault(int(r["generation_id"]), []).append(r)
+
+        # Tum oracle_version degerleri boyunca plausible olmus generation_id kumesi
+        # (oracle_kind='static' satirlari semgrep oracle_version tasidigi icin kohort izolasyonunda kullanilir)
+        for r in conn.execute(
+            f"""SELECT DISTINCT generation_id
+                FROM evaluations
+                WHERE oracle_kind='original' AND decision='plausible'
+                  AND generation_id IN ({placeholders})""",
+            gen_ids,
+        ):
+            plausible_any_oracle_ids.add(int(r[0]))
 
         stat_versions = [
             r[0]
@@ -1676,6 +1688,7 @@ def _load_report_db_data(
         "op_map": op_map,
         "orig_by_gen": orig_by_gen,
         "pre_edit_by_gen": pre_edit_by_gen,
+        "plausible_any_oracle_ids": plausible_any_oracle_ids,
         "var_by_gen": var_by_gen,
         "stat_by_gen": stat_by_gen,
         "static_oracle_version": static_oracle_version,
@@ -1716,6 +1729,7 @@ def _build_patch_records(
     records: list[PatchRecord] = []
     accepted_ids: Mapping[str, list[str]] = data["accepted_ids"]
     op_map: Mapping[str, Mapping[str, str]] = data["op_map"]
+    plausible_any_oracle_ids: set[int] = set(data.get("plausible_any_oracle_ids", ()))
 
     for g in data["gens"]:
         gid = int(g["id"])
@@ -1745,9 +1759,12 @@ def _build_patch_records(
                     f"generation_id={gid}: original={orig_dec!r} ama variant satirlari var"
                 )
             if static_dec is not None:
-                raise PipelineError(
-                    f"generation_id={gid}: original={orig_dec!r} ama static satiri var"
-                )
+                if gid in plausible_any_oracle_ids:
+                    static_dec = None
+                else:
+                    raise PipelineError(
+                        f"generation_id={gid}: original={orig_dec!r} ama static satiri var"
+                    )
             variant_status = None
         elif not has_accepted:
             if vrows:
