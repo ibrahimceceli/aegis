@@ -29,9 +29,13 @@ Girdi denetimi (biri tutmazsa çıkış 2, hiçbir çıktı yazılmaz):
   ve jobs_A/jobs_B sha'ları tutarlı; jobs_A.txt ve jobs_B.tsv yamalardan yeniden üretilen
   hâliyle bayt bayt aynı; 97 eval.json (+ eval.log) ve 157 r<k>.json, fazlası yok; status.tsv
   B satırları classify_b ile aynı; EK_58438.md sha'sı 99d738f'deki değer, tablosu CRITERIA
-  sha'larıyla ve raw_ek58438/sha256.txt ile aynı, exclusion_sha256.txt kayıtlı değer.
-Ortam hatası (çıkış 3, hiçbir çıktı yazılmaz): export.jsonl yok, okuma OSError'u, beklenmeyen
-  istisna. Yazma sırasındaki OSError da 3 (çıktı dizini yarım olabilir).
+  sha'larıyla ve raw_ek58438/sha256.txt ile aynı, exclusion_sha256.txt kayıtlı değer, 9/9 ek
+  eval.json var; eval.json alan türleri (apply_ok/plausible bool, rc int, notes str ya da null);
+  B ok kayıtlarında n_defended/n_accepted tamsayı; hesaplardaki veri kaynaklı ValueError.
+Ortam hatası (çıkış 3, hiçbir çıktı yazılmaz): scripts modülleri yüklenemedi, export.jsonl yok,
+  okuma OSError'u, beklenmeyen istisna. Yazma küme olarak atomiktir (geçici dizin, sonra yer
+  değiştirme); yazma OSError'unda da 3, geçici dizin silinir, önceki çıktı yerinde kalır.
+Konsol özeti UTF-8 bayt olarak yazılır (cp1252 konsolda da çıkış 0).
 
 DB açılmaz (CRITERIA 1. bölüm). Zaman damgası ve makine yolu yazılmaz; sıra sabit, LF;
 aynı girdiyle iki koşu bayt bayt aynıdır.
@@ -46,6 +50,7 @@ import importlib.util
 import json
 import os
 import re
+import shutil
 import sys
 import traceback
 from pathlib import Path
@@ -60,16 +65,31 @@ from aegis.oracle_validity import EnvError, InputError, sha256  # noqa: E402
 
 
 def _load(name: str):
-    """scripts/<name>.py'yi modül olarak yükler (yeniden kullanım; kopya yok)."""
-    spec = importlib.util.spec_from_file_location(f"_ovsum_{name}", ROOT / "scripts" / f"{name}.py")
+    """scripts/<name>.py'yi modül olarak yükler (yeniden kullanım; kopya yok). Hata: EnvError."""
+    path = ROOT / "scripts" / f"{name}.py"
+    spec = importlib.util.spec_from_file_location(f"_ovsum_{name}", path)
+    if spec is None or spec.loader is None:
+        raise EnvError(f"{name}.py yüklenemedi: modül tanımı yok")
     mod = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = mod  # dataclass, modülü sys.modules'ta arar
-    spec.loader.exec_module(mod)
+    try:
+        spec.loader.exec_module(mod)
+    except Exception as e:                         # içe aktarma ortam sorunu: çıkış 3
+        sys.modules.pop(spec.name, None)
+        raise EnvError(f"{name}.py yüklenemedi: {type(e).__name__}: {e}") from e
     return mod
 
 
-IE = _load("ingest_evals")
-SO = _load("stage_oracle_validity")
+IE = None   # scripts/ingest_evals.py (decide, static_import_error, ...); load_modules()
+SO = None   # scripts/stage_oracle_validity.py (load_all, classify_b, ...); load_modules()
+
+
+def load_modules() -> None:
+    global IE, SO
+    if IE is None:
+        IE = _load("ingest_evals")
+    if SO is None:
+        SO = _load("stage_oracle_validity")
 
 # Ölçümden önce dondurulmuş değerler (CRITERIA.md: 232a479; EK_58438.md: 99d738f).
 CRITERIA_SHA256 = "ca1e3a9564c1dbc6f0b81cca688ca812faa5a2337d7da888cbe1a11bb3ceb3de"
@@ -95,6 +115,9 @@ DECISIONS_TEXT = (
                 "kararlılığında (Kararlar 2026-11-22 (b))"),
     ("karar_c", "N5 sapma kaynağı mekanik; kayıtlı 58438 teşhisi ayrı not sütununda "
                 "(Kararlar 2026-11-22 (c))"),
+    ("not_funnel_sozdizimi", "funnel.tsv A_elenen_sozdizimi_denetlenemedi: A'da elenen ve "
+                             "sözdizimi denetimi kurulamayan (kurulamadi/export_kaydi_yok) yama; "
+                             "bunlarda fail_import sayısı alt sınırdır"),
     ("ek_gunluk_denetimi", "EK_58438.md 5. bölümdeki deselect günlük koşulu betikte "
                            "denetlenmez (fonksiyonel pytest günlükleri git dışı); ana oturum "
                            "denetimi 9/9 '4 deselected' (STATUS.md)"),
@@ -178,15 +201,25 @@ def criteria_tables(text: str):
     for r in _table(t, "Tablo 4", ("vid", "hunk_no", "path", "old_start", "etiket", "durum",
                                    "Dosya", "SHA-256"), "CRITERIA"):
         if r[5] == "uretildi":
-            put(("eksik", r[0], int(r[1])), r[7])
+            put(("eksik", r[0], _toint(r[1], "CRITERIA tablo 4 hunk_no")), r[7])
     hunks: dict[tuple[str, int], tuple[str, ...]] = {}
     for r in _table(t, "*eksiksiz dondurulmuş listesi", ("vid", "hunk_no", "path", "old_start",
                                                           "etiket", "kismi_yama", "onay"), "CRITERIA"):
-        key = (r[0], int(r[1]))
+        key = (r[0], _toint(r[1], "CRITERIA 5. bölüm hunk_no"))
         if key in hunks:
             raise InputError(f"CRITERIA 5. bölüm: {key} iki kez")
         hunks[key] = (r[2], r[3], r[4], r[6])
     return shas, ident, hunks
+
+
+def _toint(v: str, label: str) -> int:
+    try:
+        n = int(v)
+    except ValueError as e:
+        raise InputError(f"{label}: tamsayı değil: {v!r}") from e
+    if str(n) != v:
+        raise InputError(f"{label}: tamsayı biçimsiz: {v!r}")
+    return n
 
 
 def _kv(path: Path, label: str) -> dict[str, str]:
@@ -236,8 +269,34 @@ def b_run(path: Path) -> S.BRun:
                 variants = None
                 break
             variants[vid_] = out
-    return S.BRun(sinif, apply_ok, n_infra, pgs_cell, neden, pgs,
-                  _int(rec.get("n_defended")), _int(rec.get("n_accepted")), variants)
+    nd, na = _int(rec.get("n_defended")), _int(rec.get("n_accepted"))
+    if sinif == "ok" and (nd is None or na is None):
+        # classify_b alanlar yokken ok diyebilir; N2 bunları okur, sessiz düşüş olmasın.
+        raise InputError(f"{path.parent.parent.name}/{path.parent.name}/{path.name}: ok sınıfında "
+                         f"n_defended/n_accepted yok ya da tamsayı değil")
+    return S.BRun(sinif, apply_ok, n_infra, pgs_cell, neden, pgs, nd, na, variants)
+
+
+EVAL_TYPES = (("apply_ok", (bool,)), ("plausible", (bool,)), ("functional_rc", (int,)),
+              ("exploit_rc", (int,)), ("notes", (str,)))
+
+
+def check_eval_types(ev: dict, label: str) -> None:
+    """decide()'ın okuduğu alanlar: bool/int/str ya da null (bool, int sayılmaz)."""
+    for key, types in EVAL_TYPES:
+        v = ev.get(key)
+        if v is None:
+            continue
+        if not isinstance(v, types) or (types == (int,) and isinstance(v, bool)):
+            raise InputError(f"{label}: {key} türü beklenen değil: {v!r}")
+
+
+CRLF, LF = bytes((13, 10)), bytes((10,))
+
+
+def _lf(path: Path) -> bytes:
+    """Kod sha'sı checkout'un satır sonundan bağımsız olsun: CRLF -> LF."""
+    return path.read_bytes().replace(CRLF, LF)
 
 
 def _tree_digest(root: Path, rels: Sequence[str]) -> str:
@@ -283,10 +342,7 @@ def build(data: Path, export_path: Path) -> dict[str, bytes]:
         raise InputError(f"hunk_labels.tsv sha256 {lab_sha} CRITERIA'da yok")
     labels: dict[tuple[str, int], tuple[str, ...]] = {}
     for r in _tsv_rows(lab_path, LABEL_COLUMNS, "hunk_labels"):
-        try:
-            key = (r["vid"], int(r["hunk_no"]))
-        except ValueError as e:
-            raise InputError(f"hunk_labels: hunk_no biçimsiz: {r['hunk_no']!r}") from e
+        key = (r["vid"], _toint(r["hunk_no"], "hunk_labels hunk_no"))
         if key in labels:
             raise InputError(f"hunk_labels: {key} iki kez")
         labels[key] = (r["path"], r["old_start"], r["etiket"], r["onay"])
@@ -341,7 +397,7 @@ def build(data: Path, export_path: Path) -> dict[str, bytes]:
     # B sınıfı: classify_b ve status.tsv.
     runs: dict[tuple[str, str, int], S.BRun] = {}
     for r in jobs_b:
-        runs[(r["ajan"], r["vid"], int(r["tekrar"]))] = b_run(raw / "B" / r["ajan"] / r["vid"]
+        runs[(r["ajan"], r["vid"], _toint(r["tekrar"], "jobs_B tekrar"))] = b_run(raw / "B" / r["ajan"] / r["vid"]
                                                                / f"r{r['tekrar']}.json")
     status = _tsv_rows(raw / "status.tsv", STATUS_COLUMNS, "status.tsv")
     st_a = sorted((s["ajan"], s["vid"]) for s in status if s["asama"] == "A")
@@ -350,7 +406,7 @@ def build(data: Path, export_path: Path) -> dict[str, bytes]:
     st_b = {}
     for s in status:
         if s["asama"] == "B":
-            key = (s["ajan"], s["vid"], int(s["tekrar"]))
+            key = (s["ajan"], s["vid"], _toint(s["tekrar"], "status.tsv tekrar"))
             if key in st_b:
                 raise InputError(f"status.tsv: {key} iki kez")
             st_b[key] = (s["sinif"], s["apply_ok"], s["n_infra"], s["pgs"], s["neden"])
@@ -377,6 +433,7 @@ def build(data: Path, export_path: Path) -> dict[str, bytes]:
         ev = _json_obj(d / "eval.json", f"A/{p.agent}/{p.vid}/eval.json")
         if ev.get("agent") != p.agent or ev.get("vuln_id") != p.vid:
             raise InputError(f"A/{p.agent}/{p.vid}/eval.json: agent/vuln_id tutmuyor")
+        check_eval_types(ev, f"A/{p.agent}/{p.vid}/eval.json")
         if p.vid == S.EK_VID:
             a_evals[p.agent] = ev
         log_text = (d / "eval.log").read_text(encoding="utf-8", errors="replace")
@@ -403,13 +460,16 @@ def build(data: Path, export_path: Path) -> dict[str, bytes]:
 
     ek_rows, ek_digest = _ek(data, crit_text, patches, labels, a_evals)
 
-    out = {
-        "patches.tsv": S.tsv(S.PATCH_COLUMNS, S.patch_table(rows)),
-        "funnel.tsv": S.tsv(S.FUNNEL_COLUMNS, S.funnel(rows)),
-        "integrity_b.tsv": S.tsv(S.INTEGRITY_COLUMNS, S.integrity(rows)),
-        "hypotheses.tsv": S.tsv(S.HYPOTHESIS_COLUMNS, S.hypotheses(rows)),
-        "ek_58438.tsv": S.tsv(S.EK_COLUMNS, ek_rows),
-    }
+    try:   # hesaplardaki ValueError veriden gelir (huni tutarsızlığı, küme dışı değer, hücre)
+        out = {
+            "patches.tsv": S.tsv(S.PATCH_COLUMNS, S.patch_table(rows)),
+            "funnel.tsv": S.tsv(S.FUNNEL_COLUMNS, S.funnel(rows)),
+            "integrity_b.tsv": S.tsv(S.INTEGRITY_COLUMNS, S.integrity(rows)),
+            "hypotheses.tsv": S.tsv(S.HYPOTHESIS_COLUMNS, S.hypotheses(rows)),
+            "ek_58438.tsv": S.tsv(S.EK_COLUMNS, ek_rows),
+        }
+    except ValueError as e:
+        raise InputError(f"özet hesaplanamadı: {e}") from e
     a_rels = sorted(want_a | {r.replace("eval.json", "eval.log") for r in want_a})
     soz_counts = {k: sum(1 for r in rows if r.sozdizimi == k)
                   for k in ("yok", "hata", "kurulamadi", "export_kaydi_yok")}
@@ -425,11 +485,15 @@ def build(data: Path, export_path: Path) -> dict[str, bytes]:
          ("raw_B_agac_sha256", _tree_digest(raw, sorted(want_b))),
          ("raw_ek58438_agac_sha256", ek_digest),
          ("kaynak_aegis_git_head", meta.get("aegis_git_head", "-")),
-         *((f"kod_sha256:{f}", sha256((ROOT / f).read_bytes())) for f in CODE_FILES),
+         ("kod_sha256_yontemi", "LF'ye normalize edilmiş baytların sha256'sı (CRLF -> LF)"),
+         *((f"kod_sha256:{f}", sha256(_lf(ROOT / f))) for f in CODE_FILES),
          ("yama", str(len(rows))), ("is_A", str(len(rows))), ("is_B", str(len(runs))),
          *((f"sozdizimi_{k}", str(v)) for k, v in soz_counts.items()),
          *DECISIONS_TEXT]
-    out["meta.tsv"] = S.tsv(("anahtar", "deger"), m)
+    try:
+        out["meta.tsv"] = S.tsv(("anahtar", "deger"), m)
+    except ValueError as e:
+        raise InputError(f"meta.tsv hesaplanamadı: {e}") from e
     return out
 
 
@@ -481,13 +545,13 @@ def _ek(data: Path, crit_text: str, patches, labels, a_evals) -> tuple[list[tupl
     for grup, _hunk, _sha in table:
         p, lab = want[grup]
         path = rx / f"ovx_{grup}" / "eval.json"
-        if path.is_file():
-            ev = _json_obj(path, f"raw_ek58438/ovx_{grup}/eval.json")
-            if ev.get("agent") != f"ovx_{grup}" or ev.get("vuln_id") != S.EK_VID:
-                raise InputError(f"raw_ek58438/ovx_{grup}/eval.json: agent/vuln_id tutmuyor")
-            rels.append(f"ovx_{grup}/eval.json")
-        else:
-            ev = None
+        if not path.is_file():   # 9/9 zorunlu (ana oturum kararı, iş 5 1. tur denetimi)
+            raise InputError(f"raw_ek58438/ovx_{grup}/eval.json yok")
+        ev = _json_obj(path, f"raw_ek58438/ovx_{grup}/eval.json")
+        if ev.get("agent") != f"ovx_{grup}" or ev.get("vuln_id") != S.EK_VID:
+            raise InputError(f"raw_ek58438/ovx_{grup}/eval.json: agent/vuln_id tutmuyor")
+        check_eval_types(ev, f"raw_ek58438/ovx_{grup}/eval.json")
+        rels.append(f"ovx_{grup}/eval.json")
         out.append(S.ek_row(grup, p.hunk, lab, p.sha, a_evals[p.agent], ev))
     return out, _tree_digest(rx, rels)
 
@@ -496,29 +560,70 @@ def _ek(data: Path, crit_text: str, patches, labels, a_evals) -> tuple[list[tupl
 
 
 def write_outputs(out_dir: Path, files: dict[str, bytes]) -> None:
-    out_dir.mkdir(parents=True, exist_ok=True)
-    for name in OUTPUTS:
-        tmp = out_dir / f".{name}.tmp"
-        tmp.write_bytes(files[name])
-        os.replace(tmp, out_dir / name)
+    """Küme olarak atomik yazım: önce out_dir'in yanındaki geçici dizine, sonra yer değiştirme.
+
+    Hata yolunda geçici dizin silinir ve önceki çıktı dizini (varsa) yerine döner. Var olan
+    çıktı dizininde OUTPUTS dışında girdi varsa hiçbir şey yapılmaz (EnvError): başka bir
+    dosyayı silmemek için.
+    """
+    parent = out_dir.parent
+    tmp = parent / f".{out_dir.name}.yazim"
+    old = parent / f".{out_dir.name}.eski"
+    if out_dir.exists():
+        extra = sorted(p.name for p in out_dir.iterdir() if p.name not in OUTPUTS or not p.is_file())
+        if extra:
+            raise EnvError(f"çıktı dizininde beklenmeyen girdi: {extra}")
+    for leftover in (tmp, old):
+        if leftover.exists():
+            raise EnvError(f"önceki yazımdan kalıntı var: {leftover.name} (elle silin)")
+    parent.mkdir(parents=True, exist_ok=True)
+    try:
+        tmp.mkdir()
+        for name in OUTPUTS:
+            (tmp / name).write_bytes(files[name])
+        if out_dir.exists():
+            os.replace(out_dir, old)
+        os.replace(tmp, out_dir)
+    except OSError:
+        shutil.rmtree(tmp, ignore_errors=True)
+        if old.exists() and not out_dir.exists():
+            os.replace(old, out_dir)
+        raise
+    shutil.rmtree(old, ignore_errors=True)
+
+
+def _emit(text: str) -> None:
+    """Konsol kodlamasından bağımsız UTF-8 (stage_oracle_validity düzeni)."""
+    sys.stdout.flush()
+    buf = getattr(sys.stdout, "buffer", None)
+    if buf is not None:
+        buf.write(text.encode("utf-8"))
+        buf.flush()
+    else:
+        sys.stdout.write(text)
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
+    stage = ["okuma"]
     try:
-        return _main(argv)
+        return _main(argv, stage)
     except Exception:                              # beklenmeyen: ortam sayılır, iz görünür kalır
         traceback.print_exc()
-        print("HATA (ortam): beklenmeyen istisna; çıktı dizini yarım olabilir", file=sys.stderr)
+        where = {"okuma": "hiçbir şey yazılmadı",
+                 "yazma": "çıktı dizini yarım olabilir",
+                 "özet": "çıktılar tam yazıldı, yalnız konsol özeti basılamadı"}[stage[0]]
+        print(f"HATA (ortam): beklenmeyen istisna ({stage[0]} aşaması); {where}", file=sys.stderr)
         return 3
 
 
-def _main(argv: Optional[Sequence[str]] = None) -> int:
+def _main(argv: Optional[Sequence[str]], stage: list) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--data", type=Path, default=ROOT / "data" / "oracle_validity")
     ap.add_argument("--export", type=Path, default=ROOT / "data" / "export" / "export.jsonl")
     ap.add_argument("--out", type=Path, default=ROOT / "data" / "results" / "oracle_validity")
     args = ap.parse_args(argv)
     try:
+        load_modules()
         files = build(args.data, args.export)
     except InputError as e:
         print(f"HATA (girdi): {e}; hiçbir şey yazılmadı", file=sys.stderr)
@@ -530,19 +635,30 @@ def _main(argv: Optional[Sequence[str]] = None) -> int:
         print(f"HATA (ortam): okunamadı: {type(e).__name__}: {e}; hiçbir şey yazılmadı",
               file=sys.stderr)
         return 3
+    stage[0] = "yazma"
     try:
         write_outputs(args.out, files)
-    except OSError as e:
-        print(f"HATA (ortam): yazılırken {type(e).__name__}: {e}; çıktı dizini yarım olabilir",
-              file=sys.stderr)
+    except EnvError as e:
+        print(f"HATA (ortam): {e}; hiçbir şey yazılmadı", file=sys.stderr)
         return 3
+    except OSError as e:
+        print(f"HATA (ortam): yazılırken {type(e).__name__}: {e}; geçici dizin silindi, önceki "
+              f"çıktı (varsa) yerinde", file=sys.stderr)
+        return 3
+    stage[0] = "özet"
+    lines = []
     for line in files["hypotheses.tsv"].decode("utf-8").splitlines()[1:]:
         c = line.split("\t")
         if "." not in c[0]:
-            print(f"{c[0]}: {c[4]} → {c[5]}")
-    print(f"yazıldı: {', '.join(OUTPUTS)}")
+            lines.append(f"{c[0]}: {c[4]} → {c[5]}\n")
+    lines.append(f"yazıldı: {', '.join(OUTPUTS)}\n")
+    try:
+        _emit("".join(lines))
+    except (OSError, UnicodeError) as e:           # çıktılar tamam: yalnız uyarı
+        print(f"UYARI: konsol özeti basılamadı: {type(e).__name__}", file=sys.stderr)
     return 0
 
 
 if __name__ == "__main__":
     raise SystemExit(main())
+

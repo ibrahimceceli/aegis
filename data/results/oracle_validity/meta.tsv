@@ -16,8 +16,9 @@ raw_A_agac_sha256	d4d95c2c82048ba5055aef65a2cbdc40e1e7bb976e9af7a92a2af725cae2a0
 raw_B_agac_sha256	5c094b14d2aae598b9248540c0308ca7d19e4ffd33934bcbb0308e6924cb8153
 raw_ek58438_agac_sha256	8dcc6446f447b9961482281313ee91ef890f216bfe2f6d6df6520eb8f77bf245
 kaynak_aegis_git_head	232a47921e7e5122e8b7585bdda7e714719c2d64
-kod_sha256:aegis/oracle_validity_summary.py	94c668543455b6b5d221b2e3abbab418d048836c1a3c4804a679e38a75c6d3b7
-kod_sha256:scripts/summarize_oracle_validity.py	ec7787e51c1ec6c3201f8b418dd0e15659a2d02c837b8a806aa761a47895588a
+kod_sha256_yontemi	LF'ye normalize edilmiş baytların sha256'sı (CRLF -> LF)
+kod_sha256:aegis/oracle_validity_summary.py	5ac6c26669b44e6cf5d7aecea407f1284bc3d5b9dd6a7076e920d63a4334c2be
+kod_sha256:scripts/summarize_oracle_validity.py	bb7bd7264e7e6749230de82dec58bcb55bb18e4094fbd158f1f06792252bf575
 kod_sha256:scripts/ingest_evals.py	f695b54f67d36ebcb5ea6efd2e9858cd66ffe9eac0c418b7cec44cfcb5bb7c02
 kod_sha256:scripts/stage_oracle_validity.py	fa2f3b0d3eefc015a51e383d20ee60506f1a3e748053eea726c6b64b5ada704c
 kod_sha256:aegis/oracle_validity.py	15ae769a66d137234fde9b459afbb91e2a3857447e928af1f7215709646bb93b
@@ -32,4 +33,5 @@ sozdizimi_export_kaydi_yok	0
 karar_a	decide()'ın ürettiği apply_fail/fail_timeout kendi adıyla A'da elenen; edit_apply_fail bu deneyde oluşamaz (0) (Kararlar 2026-11-22 (a))
 karar_b	gold/noop huni ve patches.tsv huni/yakalandı r1 kaydıyla; r2/r3 yalnız N5 kararlılığında (Kararlar 2026-11-22 (b))
 karar_c	N5 sapma kaynağı mekanik; kayıtlı 58438 teşhisi ayrı not sütununda (Kararlar 2026-11-22 (c))
+not_funnel_sozdizimi	funnel.tsv A_elenen_sozdizimi_denetlenemedi: A'da elenen ve sözdizimi denetimi kurulamayan (kurulamadi/export_kaydi_yok) yama; bunlarda fail_import sayısı alt sınırdır
 ek_gunluk_denetimi	EK_58438.md 5. bölümdeki deselect günlük koşulu betikte denetlenmez (fonksiyonel pytest günlükleri git dışı); ana oturum denetimi 9/9 '4 deselected' (STATUS.md)

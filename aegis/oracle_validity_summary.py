@@ -150,10 +150,19 @@ def group_rows(rows: Sequence[PatchRow]) -> list[tuple[str, list[PatchRow]]]:
     for lab in LABELS:
         out.append((f"eksik_{lab}", by(lambda r, lab=lab: r.tur == "eksik" and r.etiket == lab)))
     out.append(("eksik_toplam", by(lambda r: r.tur == "eksik")))
+    g = dict(out)
+    if len(g["sahte_ana"]) + len(g["sahte_yalniz_identity"]) != len(g["sahte_toplam"]):
+        raise ValueError("sahte satırları toplamı tutmuyor (yalniz_identity 0/1 dışı değer)")
+    if sum(len(g[f"eksik_{lab}"]) for lab in LABELS) != len(g["eksik_toplam"]):
+        raise ValueError("eksik etiket satırları toplamı tutmuyor (etiket küme dışı)")
     return out
 
 
-FUNNEL_COLUMNS = ("satir", "duzey", "N", "A_elenen", *A_REJECT, "A_plausible", "B_elenen",
+# A'da elenen ama sözdizimi denetimi kurulamayan yamalar: bunlarda fail_import yalnız günlük
+# yolundan gelebilir, yani fail_import sütunu bir alt sınırdır (meta.tsv not_funnel_sozdizimi).
+SOZ_UNCHECKED = ("kurulamadi", "export_kaydi_yok")
+FUNNEL_COLUMNS = ("satir", "duzey", "N", "A_elenen", *A_REJECT,
+                  "A_elenen_sozdizimi_denetlenemedi", "A_plausible", "B_elenen",
                   *(f"B_{c}" for c in B_REJECT), "D", "C", "C/D")
 
 
@@ -167,8 +176,9 @@ def funnel_row(name: str, rows: Sequence[PatchRow]) -> tuple[str, ...]:
     a_total, b_total = sum(a_rej.values()), sum(b_rej.values())
     if a_total + len(a_pl) != n or a_total + b_total + d != n:
         raise ValueError(f"huni tutarsız: {name}")   # A kararı ya da B sınıfı küme dışı
+    unchecked = sum(1 for r in rows if not r.a_plausible and r.sozdizimi in SOZ_UNCHECKED)
     return (name, "yama", str(n), str(a_total), *(str(a_rej[k]) for k in A_REJECT),
-            str(len(a_pl)), str(b_total), *(str(b_rej[k]) for k in B_REJECT),
+            str(unchecked), str(len(a_pl)), str(b_total), *(str(b_rej[k]) for k in B_REJECT),
             str(d), str(c), ratio(c, d))
 
 
@@ -178,7 +188,7 @@ def example_row(name: str, rows: Sequence[PatchRow]) -> tuple[str, ...]:
     vids = sorted({r.vid for r in rows})
     d_vids = sorted({r.vid for r in rows if r.in_d})
     c_vids = sorted({r.vid for r in rows if r.caught})
-    dash = ("-",) * (1 + len(A_REJECT) + 2 + len(B_REJECT))
+    dash = ("-",) * (1 + len(A_REJECT) + 1 + 2 + len(B_REJECT))
     return (name, "ornek", str(len(vids)), *dash, str(len(d_vids)), str(len(c_vids)),
             ratio(len(c_vids), len(d_vids)))
 
@@ -267,6 +277,10 @@ def _stability_items(r: PatchRow) -> list[tuple[str, str]]:
         return [("altyapı hatası", f"{r.tur} {r.vid} variants okunamadı: "
                  + ", ".join(f"r{k}" for k in bad))]
     items = []
+    for k, run in zip(N5_REPEATS, runs):
+        if not run.variants or len(run.variants) != run.n_accepted:
+            items.append(("altyapı hatası", f"{r.tur} {r.vid} r{k} variants sayısı "
+                          f"{len(run.variants)} != n_accepted {run.n_accepted}"))
     if len({run.pgs for run in runs}) > 1:
         items.append(("beklenmeyen PGS", f"{r.tur} {r.vid} kararsız pgs: "
                       + ", ".join(f"r{k}={run.pgs_cell}" for k, run in zip(N5_REPEATS, runs))))
@@ -279,10 +293,24 @@ def _stability_items(r: PatchRow) -> list[tuple[str, str]]:
     return items
 
 
+# Kayıtlı teşhisin kapsadığı sapmalar (iş 4 tanısı): yalnız bunlar görülürse not eklenir.
+EK_NOTE_ITEMS = (f"gold {EK_VID} A `fail_functional`", f"noop {EK_VID} A `fail_both`")
+
+
 def _note(items: Sequence[tuple[str, str]], a_cond: bool) -> str:
-    if a_cond and any(f" {EK_VID} A " in it for _, it in items):
+    if a_cond and any(it in EK_NOTE_ITEMS for _, it in items):
         return NOT_EK_VID
     return "-"
+
+
+def compared_variants(rows: Sequence[PatchRow]) -> int:
+    """N5.5'te karşılaştırılan (örnek, variant_id) sayısı (variants okunabilen örneklerde)."""
+    n = 0
+    for r in rows:
+        runs = [r.b.get(k) for k in N5_REPEATS]
+        if all(run is not None and run.variants is not None for run in runs):
+            n += len(set().union(*(run.variants for run in runs)))
+    return n
 
 
 def hypotheses(rows: Sequence[PatchRow]) -> list[tuple[str, ...]]:
@@ -340,7 +368,8 @@ def n5(rows: Sequence[PatchRow]) -> list[tuple[str, ...]]:
         ri = _stability_items(r)
         unstable += bool(ri)
         it.extend(ri)
-    add("N5.5", "gold ve noop r1–r3 kararsız örnek sayısı = 0 (variants outcome ve pgs)",
+    add("N5.5", "gold ve noop r1–r3 kararsız örnek sayısı = 0 (variants outcome ve pgs; "
+                f"karşılaştırılan (vid, variant_id): {compared_variants(gold + noop)})",
         unstable, len(gold) + len(noop), it, False)
     n_ok = sum(1 for s in sub if s[5] == SAGLANDI)
     karar = TUTTU if n_ok == len(sub) else TUTMADI

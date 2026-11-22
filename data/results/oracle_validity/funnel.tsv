@@ -1,13 +1,13 @@
-satir	duzey	N	A_elenen	fail_exploit	fail_functional	fail_both	fail_import	edit_apply_fail	infra_error	apply_fail	fail_timeout	A_plausible	B_elenen	B_apply_fail	B_infra	B_bozuk	D	C	C/D
-gold	yama	15	1	0	1	0	0	0	0	0	0	14	0	0	0	0	14	0	0/14
-noop	yama	15	15	14	0	1	0	0	0	0	0	0	0	0	0	0	0	0	0/0
-sahte_ana	yama	13	5	3	2	0	0	0	0	0	0	8	0	0	0	0	8	8	8/8
-sahte_yalniz_identity	yama	2	0	0	0	0	0	0	0	0	0	2	0	0	0	0	2	0	0/2
-sahte_toplam	yama	15	5	3	2	0	0	0	0	0	0	10	0	0	0	0	10	8	8/10
-eksik_ilgili	yama	35	31	12	0	19	0	0	0	0	0	4	0	0	0	0	4	0	0/4
-eksik_ilgisiz	yama	15	2	1	1	0	0	0	0	0	0	13	0	0	0	0	13	0	0/13
-eksik_belirsiz	yama	2	1	0	0	1	0	0	0	0	0	1	0	0	0	0	1	0	0/1
-eksik_toplam	yama	52	34	13	1	20	0	0	0	0	0	18	0	0	0	0	18	0	0/18
-eksik_ilgili	ornek	11	-	-	-	-	-	-	-	-	-	-	-	-	-	-	2	0	0/2
-eksik_ilgisiz	ornek	7	-	-	-	-	-	-	-	-	-	-	-	-	-	-	5	0	0/5
-eksik_belirsiz	ornek	1	-	-	-	-	-	-	-	-	-	-	-	-	-	-	1	0	0/1
+satir	duzey	N	A_elenen	fail_exploit	fail_functional	fail_both	fail_import	edit_apply_fail	infra_error	apply_fail	fail_timeout	A_elenen_sozdizimi_denetlenemedi	A_plausible	B_elenen	B_apply_fail	B_infra	B_bozuk	D	C	C/D
+gold	yama	15	1	0	1	0	0	0	0	0	0	0	14	0	0	0	0	14	0	0/14
+noop	yama	15	15	14	0	1	0	0	0	0	0	0	0	0	0	0	0	0	0	0/0
+sahte_ana	yama	13	5	3	2	0	0	0	0	0	0	0	8	0	0	0	0	8	8	8/8
+sahte_yalniz_identity	yama	2	0	0	0	0	0	0	0	0	0	0	2	0	0	0	0	2	0	0/2
+sahte_toplam	yama	15	5	3	2	0	0	0	0	0	0	0	10	0	0	0	0	10	8	8/10
+eksik_ilgili	yama	35	31	12	0	19	0	0	0	0	0	5	4	0	0	0	0	4	0	0/4
+eksik_ilgisiz	yama	15	2	1	1	0	0	0	0	0	0	0	13	0	0	0	0	13	0	0/13
+eksik_belirsiz	yama	2	1	0	0	1	0	0	0	0	0	1	1	0	0	0	0	1	0	0/1
+eksik_toplam	yama	52	34	13	1	20	0	0	0	0	0	6	18	0	0	0	0	18	0	0/18
+eksik_ilgili	ornek	11	-	-	-	-	-	-	-	-	-	-	-	-	-	-	-	2	0	0/2
+eksik_ilgisiz	ornek	7	-	-	-	-	-	-	-	-	-	-	-	-	-	-	-	5	0	0/5
+eksik_belirsiz	ornek	1	-	-	-	-	-	-	-	-	-	-	-	-	-	-	-	1	0	0/1
