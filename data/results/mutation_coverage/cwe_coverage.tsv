@@ -1,0 +1,25 @@
+cwe	ornek_sayisi	uygulanabilir	kismen	uygulanamaz	sinif_durumu	kabul_varyantli_ornek	etkin_pgs_ornek	yalniz_identity_ornek	olculen_varyant	kabul_varyant	identity_disi_kabul	katalog_gruplari	ornekler	gerekce_ozeti
+CWE-20	3	1	1	1	karisik	1	1	0	6	3	2	2.1_kaynak_tukenmesi, 3_ikinci_dalga_katalog_satirsiz, 4_katalog_disi	CVE-2024-55655, CVE-2025-59940, CVE-2025-61920	applicable: tüm koşullar sağlandı | partial: doğrulama yeniden yazılmalı; varyant uzayı dar | not_applicable: testte değiştirilebilir payload yok
+CWE-345	3	1	1	1	karisik	1	1	0	5	4	3	2.5_seri_halden_cikarma_cwe502, 3_ikinci_dalga_katalog_satirsiz, 4_katalog_disi	CVE-2022-3102, CVE-2025-59420, GHSA-4r9r-ch6f-vxmx	applicable: tüm koşullar sağlandı | partial: varyant uzayı dar | not_applicable: testte değiştirilebilir payload yok
+CWE-1333	2	2	0	0	uygulanabilir	2	2	0	9	5	3	2.1_kaynak_tukenmesi	CVE-2021-32839, CVE-2023-30608	tüm koşullar sağlandı
+CWE-1336	2	2	0	0	uygulanabilir	2	0	2	8	2	0	2.2_kum_havuzu_kod_enjeksiyonu	CVE-2024-56326, CVE-2025-27516	tüm koşullar sağlandı
+CWE-79	2	1	1	0	karisik	1	1	0	9	8	7	2.3_xss_cwe79	CVE-2018-7753, CVE-2025-62800	applicable: tüm koşullar sağlandı | partial: doğrulama yeniden yazılmalı
+CWE-444	2	1	0	1	karisik	1	1	0	6	5	4	2.8_parcali_govde_cwe444, 4_katalog_disi	CVE-2024-49768, CVE-2025-43859	applicable: tüm koşullar sağlandı | not_applicable: testte değiştirilebilir payload yok
+CWE-770	2	0	2	0	kismen	0	0	0	0	0	0	2.1_kaynak_tukenmesi, 3_ikinci_dalga_katalog_satirsiz	CVE-2024-28102, CVE-2024-53981	doğrulama yeniden yazılmalı; varyant uzayı dar | varyant uzayı dar
+CWE-22	1	1	0	0	uygulanabilir	1	1	0	9	3	2	2.4_dizin_asimi_cwe22	CVE-2025-58438	tüm koşullar sağlandı
+CWE-93	1	1	0	0	uygulanabilir	1	1	0	8	4	3	2.9_baslik_karakter_cwe93	CVE-2025-57804	tüm koşullar sağlandı
+CWE-134	1	1	0	0	uygulanabilir	1	1	0	8	3	2	2.2_kum_havuzu_kod_enjeksiyonu	CVE-2025-24359	tüm koşullar sağlandı
+CWE-150	1	1	0	0	uygulanabilir	1	1	0	4	2	1	2.2_kum_havuzu_kod_enjeksiyonu	CVE-2024-56201	tüm koşullar sağlandı
+CWE-502	1	1	0	0	uygulanabilir	1	1	0	4	3	2	2.5_seri_halden_cikarma_cwe502	GHSA-3gf5-cxq9-w223	tüm koşullar sağlandı
+CWE-674	1	1	0	0	uygulanabilir	1	1	0	4	3	2	2.1_kaynak_tukenmesi	CVE-2024-4340	tüm koşullar sağlandı
+CWE-697	1	1	0	0	uygulanabilir	1	1	0	7	4	3	2.7_kismi_eslesme_cwe697	CVE-2024-53861	tüm koşullar sağlandı
+CWE-78	1	0	1	0	kismen	0	0	0	0	0	0	2.6_komut_enjeksiyonu_cwe78	CVE-2019-10800	doğrulama yeniden yazılmalı
+CWE-178	1	0	1	0	kismen	0	0	0	0	0	0	3_ikinci_dalga_katalog_satirsiz	CVE-2024-6866	doğrulama yeniden yazılmalı; varyant uzayı dar
+CWE-346	1	0	1	0	kismen	0	0	0	0	0	0	3_ikinci_dalga_katalog_satirsiz	CVE-2024-6844	doğrulama yeniden yazılmalı
+CWE-400	1	0	1	0	kismen	0	0	0	0	0	0	2.1_kaynak_tukenmesi	CVE-2023-6681	varyant uzayı dar
+CWE-601	1	0	1	0	kismen	0	0	0	0	0	0	3_ikinci_dalga_katalog_satirsiz	CVE-2024-42353	doğrulama yeniden yazılmalı
+CWE-1284	1	0	1	0	kismen	0	0	0	0	0	0	3_ikinci_dalga_katalog_satirsiz	CVE-2025-46656	varyant uzayı dar
+CWE-303	1	0	0	1	uygulanamaz	0	0	0	0	0	0	4_katalog_disi	CVE-2025-48994	testte değiştirilebilir payload yok
+CWE-772	1	0	0	1	uygulanamaz	0	0	0	0	0	0	4_katalog_disi	CVE-2024-52303	testte değiştirilebilir payload yok
+CWE-776	1	0	0	1	uygulanamaz	0	0	0	0	0	0	4_katalog_disi	CVE-2023-47163	kabul kapısı ayırt edemiyor (pozitiflik koşulu boş)
+toplam	32	15	11	6	-	15	13	2	87	49	34	-	-	-

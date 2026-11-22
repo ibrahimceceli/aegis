@@ -1,6 +1,6 @@
 # AEGIS — Oracle Geçerlilik Deneyi (Plan 6.3.1)
 
-Tarih: 2026-11-22. Kaynaklar: `data/results/oracle_validity/{hypotheses,funnel,integrity_b,patches,ek_58438,meta}.tsv` (özet betiği `scripts/summarize_oracle_validity.py` ve saf hesap modülü `aegis/oracle_validity_summary.py`; kaynak koşu `aegis_git_head`: `232a479`). Ölçütler ve kayıtlı hipotezler ölçümden önce `data/oracle_validity/CRITERIA.md` içinde (commit `232a479`, sha256 `ca1e3a9564c1dbc6f0b81cca688ca812faa5a2337d7da888cbe1a11bb3ceb3de`), `CVE-2025-58438` ek analiz protokolü ise ek koşudan önce `data/oracle_validity/EK_58438.md` içinde (commit `99d738f`, sha256 `0c093b4c3753feb0771863d950f35a3e77b56b401685c9ca3737a3dc8768edad`) dondurulmuştur.
+Tarih: 2026-11-22. Kaynaklar: `data/results/oracle_validity/{hypotheses,funnel,integrity_b,patches,ek_58438,meta}.tsv` (özet betiği `scripts/summarize_oracle_validity.py` ve saf hesap modülü `aegis/oracle_validity_summary.py`; kaynak koşu `aegis_git_head`: `232a479`) ile Plan 6.3.1(3) mutasyon kapsamı için `data/results/mutation_coverage/{cwe_coverage,group_coverage,examples,meta}.tsv` (betik `scripts/summarize_mutation_coverage.py` ve saf modül `aegis/mutation_coverage.py`). Ölçütler ve kayıtlı hipotezler ölçümden önce `data/oracle_validity/CRITERIA.md` içinde (commit `232a479`, sha256 `ca1e3a9564c1dbc6f0b81cca688ca812faa5a2337d7da888cbe1a11bb3ceb3de`), `CVE-2025-58438` ek analiz protokolü ise ek koşudan önce `data/oracle_validity/EK_58438.md` içinde (commit `99d738f`, sha256 `0c093b4c3753feb0771863d950f35a3e77b56b401685c9ca3737a3dc8768edad`) dondurulmuştur.
 
 - **Kural 2 (değişmezlik):** Kayıtlı hipotez metinleri (N1–N5) ve karar kuralları ölçümden sonra değiştirilmedi; tutmayan hipotezler (N3 `0/4`, N5 `3/5`) olduğu gibi raporlanır.
 - **Kural 6 (raporlama):** Tüm oranlar `pay/payda` ham sayısıyla verilir; küçük paydada yüzde veya önyükleme (bootstrap) güven aralığı kullanılmaz.
@@ -163,3 +163,71 @@ N5 bir bütünlük kapısıdır (`N5.1`–`N5.5` koşullarının hepsi birlikte 
 4. **Küçük paydalar:** Ana duyarlılık paydaları küçüktür (`N1`: `8`, `N2`: `2`, `N3`: `4`, `N4`: `13`); örneklem dışı genelleme iddia edilmez ve yüzde / güven aralığı verilmez.
 5. **Hunk etiketlemesi, advisory PoC'ları ve sözdizimi sınırı:** Bazı advisory kayıtlarında (`GHSA-3gf5-cxq9-w223`, `GHSA-4r9r-ch6f-vxmx`) `details` alanı PoC içerir (etiket gerekçeleri PoC'ye dayanmamaktadır; `GHSA-3gf5` `h02` ise advisory dışında kalıp commit exploit testinde sınanan ayrı bir değişiklik olduğu için A'da elenmiştir). Ayrıca `CVE-2025-24359` `asteval/version.py` `export.jsonl`'de olmadığı için sözdizimi denetimi kurulamamıştır (`6` A-elenen yamada `fail_import` alt sınırdır).
 6. **Aşama A dış ağ bağımlılığı (`CVE-2025-58438`):** Özgün oracle içindeki 3 fonksiyonel test canlı `archive.org` içeriğine bağımlı olduğu için `N5` (`3/5`) bütünlük kontrolü dış ortam değişikliğiyle düşmüştür; ilgili hariç tutmanın `oracle_version` etiketlemesine etkisi açık sorudur (`STATUS.md` "Hocaya sorulacaklar").
+
+---
+
+## 8. Mutasyon Kapsamı Tablosu ve İddia Sınırı (Plan 6.3.1(3))
+
+Bu bölüm Plan 6.3.1(3) gereğince hangi CWE sınıflarına ve örnek gruplarına mutasyon oracle'ının uygulanabildiğini, hangilerinin kısmen veya hiç kapsanamadığını belirlenimci `scripts/summarize_mutation_coverage.py` çıktılarından (`data/results/mutation_coverage/*.tsv`, ardışık iki koşu `4/4` bayt bayt özdeş) sunar.
+
+### 8.1 Kapsam Hunisi (`32` → `15` → `13`)
+
+Hafta 1 veri kümesi hazırlığında `32` örnek ölçülebilir bulunmuştur (`data/scan/usable32.txt`, `23` farklı CWE sınıfı):
+
+- **`15/32` `applicable` (`87` ölçülen varyant, `49` kabul = `15` `identity` + `34` `identity`-dışı):**
+  - **`13/32` (`13/15` `applicable`) etkin PGS aşırı-uyum ölçüm kapsamı (`etkin_kapsam`):** Kabul kümesinde `identity` yanında `1`–`7` adet `identity`-dışı kabul varyantı taşır (`34` `identity`-dışı kabul varyantı, `12` farklı CWE sınıfı). Plan 6.3.1 sahte yama duyarlılığı (`N1`) bu kümedeki A-`plausible` yamaların `8/8`'ini (Aşama B genelinde `13/13` yamayı `PGS < 1` ile) yakalamıştır.
+  - **`2/32` (`2/15` `applicable`) `yalniz_identity` yapısal sınırı:** `CVE-2024-56326` ve `CVE-2025-27516` (ikisi de `CWE-1336`). Her birinde `4` varyant ölçülmüş ancak yalnız `1/1` (`original`) kabul edilmiştir (`0` `identity`-dışı kabul). Özgün oracle'ı geçen yamada PGS tanım gereği `1.0` çıkar (`N2`: `2/2`).
+- **`11/32` `partial` (`0` kabul varyantı):** İkinci dalgada bekleyen örneklerdir (`doğrulama yeniden yazılmalı` ve/veya `varyant uzayı dar`). Örneğin RQ1'de PGS'i ölçülemeyen `CVE-2024-6844` (`CWE-346`) `5` `plausible` LLM yaması bu `11` örneklik kümededir.
+- **`6/32` `not_applicable` (`0` kabul varyantı):** `5/6` testte değiştirilebilir payload bulunmayan örnekler (`CVE-2022-3102`, `CVE-2024-49768`, `CVE-2024-52303`, `CVE-2024-55655`, `CVE-2025-48994`) ve `1/6` kabul kapısının pozitiflik koşulu boş olduğu için ayırt edemediği örnek (`CVE-2023-47163`, `CWE-776`).
+
+### 8.2 CWE Sınıfı Başına Mutasyon Kapsamı (`cwe_coverage.tsv`)
+
+`23` CWE sınıfının `9`'u tamamen `uygulanabilir` (`11/32` örnek), `4`'ü `karisik` (`10/32` örnek), `7`'si `kismen` (`8/32` örnek) ve `3`'ü tamamen `uygulanamaz` (`3/32` örnek) durumdadır. Plan 6.1 başlangıç tablosunda yer alan `CWE-918` ve `CWE-611` sınıflarının bu `32` örnek içinde karşılığı (`0/32`) yoktur.
+
+| CWE | Örnek | Uygulanabilir | Kısmen | Uygulanamaz | Sınıf durumu | Etkin PGS / Yalnız identity | Kabul varyant (toplam / `identity`-dışı) | Katalog grubu / grupları | Gerekçe özeti |
+|---|---:|---:|---:|---:|---|---|---|---|---|
+| `CWE-20` | 3 | 1 | 1 | 1 | `karisik` | `1` / `0` | `3` / `2` | `2.1`, `3`, `4` | `applicable`: tüm koşullar sağlandı \| `partial`: doğrulama yeniden yazılmalı; varyant uzayı dar \| `not_applicable`: testte değiştirilebilir payload yok |
+| `CWE-345` | 3 | 1 | 1 | 1 | `karisik` | `1` / `0` | `4` / `3` | `2.5`, `3`, `4` | `applicable`: tüm koşullar sağlandı \| `partial`: varyant uzayı dar \| `not_applicable`: testte değiştirilebilir payload yok |
+| `CWE-1333` | 2 | 2 | 0 | 0 | `uygulanabilir` | `2` / `0` | `5` / `3` | `2.1` | tüm koşullar sağlandı |
+| `CWE-1336` | 2 | 2 | 0 | 0 | `uygulanabilir` | `0` / `2` | `2` / `0` | `2.2` | tüm koşullar sağlandı |
+| `CWE-79` | 2 | 1 | 1 | 0 | `karisik` | `1` / `0` | `8` / `7` | `2.3` | `applicable`: tüm koşullar sağlandı \| `partial`: doğrulama yeniden yazılmalı |
+| `CWE-444` | 2 | 1 | 0 | 1 | `karisik` | `1` / `0` | `5` / `4` | `2.8`, `4` | `applicable`: tüm koşullar sağlandı \| `not_applicable`: testte değiştirilebilir payload yok |
+| `CWE-770` | 2 | 0 | 2 | 0 | `kismen` | `0` / `0` | `0` / `0` | `2.1`, `3` | doğrulama yeniden yazılmalı; varyant uzayı dar \| varyant uzayı dar |
+| `CWE-22` | 1 | 1 | 0 | 0 | `uygulanabilir` | `1` / `0` | `3` / `2` | `2.4` | tüm koşullar sağlandı |
+| `CWE-93` | 1 | 1 | 0 | 0 | `uygulanabilir` | `1` / `0` | `4` / `3` | `2.9` | tüm koşullar sağlandı |
+| `CWE-134` | 1 | 1 | 0 | 0 | `uygulanabilir` | `1` / `0` | `3` / `2` | `2.2` | tüm koşullar sağlandı |
+| `CWE-150` | 1 | 1 | 0 | 0 | `uygulanabilir` | `1` / `0` | `2` / `1` | `2.2` | tüm koşullar sağlandı |
+| `CWE-502` | 1 | 1 | 0 | 0 | `uygulanabilir` | `1` / `0` | `3` / `2` | `2.5` | tüm koşullar sağlandı |
+| `CWE-674` | 1 | 1 | 0 | 0 | `uygulanabilir` | `1` / `0` | `3` / `2` | `2.1` | tüm koşullar sağlandı |
+| `CWE-697` | 1 | 1 | 0 | 0 | `uygulanabilir` | `1` / `0` | `4` / `3` | `2.7` | tüm koşullar sağlandı |
+| `CWE-78` | 1 | 0 | 1 | 0 | `kismen` | `0` / `0` | `0` / `0` | `2.6` | doğrulama yeniden yazılmalı |
+| `CWE-178` | 1 | 0 | 1 | 0 | `kismen` | `0` / `0` | `0` / `0` | `3` | doğrulama yeniden yazılmalı; varyant uzayı dar |
+| `CWE-346` | 1 | 0 | 1 | 0 | `kismen` | `0` / `0` | `0` / `0` | `3` | doğrulama yeniden yazılmalı |
+| `CWE-400` | 1 | 0 | 1 | 0 | `kismen` | `0` / `0` | `0` / `0` | `2.1` | varyant uzayı dar |
+| `CWE-601` | 1 | 0 | 1 | 0 | `kismen` | `0` / `0` | `0` / `0` | `3` | doğrulama yeniden yazılmalı |
+| `CWE-1284` | 1 | 0 | 1 | 0 | `kismen` | `0` / `0` | `0` / `0` | `3` | varyant uzayı dar |
+| `CWE-303` | 1 | 0 | 0 | 1 | `uygulanamaz` | `0` / `0` | `0` / `0` | `4` | testte değiştirilebilir payload yok |
+| `CWE-772` | 1 | 0 | 0 | 1 | `uygulanamaz` | `0` / `0` | `0` / `0` | `4` | testte değiştirilebilir payload yok |
+| `CWE-776` | 1 | 0 | 0 | 1 | `uygulanamaz` | `0` / `0` | `0` / `0` | `4` | kabul kapısı ayırt edemiyor (pozitiflik koşulu boş) |
+| **Toplam** | **32** | **15** | **11** | **6** | - | **13** / **2** | **49** / **34** | - | - |
+
+### 8.3 Katalog Grubu Başına Kapsam Özeti (`group_coverage.tsv`)
+
+| Katalog grubu | CWE listesi | Örnek | Uygulanabilir | Kısmen | Uygulanamaz | Etkin PGS / Yalnız `identity` | Ölçülen | Kabul / `identity`-dışı |
+|---|---|---:|---:|---:|---:|---|---:|---|
+| `2.1` Kaynak tükenmesi | `CWE-20`, `CWE-400`, `CWE-674`, `CWE-770`, `CWE-1333` | 6 | 4 | 2 | 0 | `4` / `0` | 19 | `11` / `7` |
+| `2.2` Kum havuzu ve kod enjeksiyonu | `CWE-134`, `CWE-150`, `CWE-1336` | 4 | 4 | 0 | 0 | `2` / `2` | 20 | `7` / `3` |
+| `2.3` Çapraz site betik çalıştırma | `CWE-79` | 2 | 1 | 1 | 0 | `1` / `0` | 9 | `8` / `7` |
+| `2.4` Dizin aşımı | `CWE-22` | 1 | 1 | 0 | 0 | `1` / `0` | 9 | `3` / `2` |
+| `2.5` Güvensiz seri hâlden çıkarma | `CWE-345`, `CWE-502` | 2 | 2 | 0 | 0 | `2` / `0` | 9 | `7` / `5` |
+| `2.6` Komut enjeksiyonu | `CWE-78` | 1 | 0 | 1 | 0 | `0` / `0` | 0 | `0` / `0` |
+| `2.7` Kısmi eşleşme | `CWE-697` | 1 | 1 | 0 | 0 | `1` / `0` | 7 | `4` / `3` |
+| `2.8` Kötü biçimli parçalı gövde | `CWE-444` | 1 | 1 | 0 | 0 | `1` / `0` | 6 | `5` / `4` |
+| `2.9` Başlıkta yasak karakter | `CWE-93` | 1 | 1 | 0 | 0 | `1` / `0` | 8 | `4` / `3` |
+| `3.` İkinci dalga (katalog satırsız kısmi) | `CWE-20`, `CWE-178`, `CWE-345`, `CWE-346`, `CWE-601`, `CWE-770`, `CWE-1284` | 7 | 0 | 7 | 0 | `0` / `0` | 0 | `0` / `0` |
+| `4.` Katalog dışı (uygulanamaz) | `CWE-20`, `CWE-303`, `CWE-345`, `CWE-444`, `CWE-772`, `CWE-776` | 6 | 0 | 0 | 6 | `0` / `0` | 0 | `0` / `0` |
+| **Toplam** | `23` CWE | **32** | **15** | **11** | **6** | **13** / **2** | **87** | **49** / **34** |
+
+### 8.4 Tez İddia Sınırı (`Plan 6.3.1(3)`)
+
+Mutasyon oracle'ının aşırı-uyumu yakalama (`PGS < 1`) ve *Yanıltıcı Onarım Oranı* iddiaları yalnızca kabul edilmiş `identity`-dışı varyanta sahip **`13/32` etkin kapsam örneği** (`12` farklı CWE sınıfı, `34` `identity`-dışı kabul varyantı) içinde geçerlidir. Yalnız `identity` varyantlı `2/32` örnek (`CWE-1336`: `CVE-2024-56326`, `CVE-2025-27516`), ikinci dalgadaki `11/32` `partial` örnek (`CWE-78`, `178`, `346`, `400`, `601`, `1284`, `770` ve `CWE-20/79/345`'in ilgili birer örneği) ve `6/32` `not_applicable` örnek (`CWE-303`, `772`, `776` ve `CWE-20/345/444`'ün ilgili birer örneği) bu metriğin kapsam sınırı dışındadır ve tezde sınırlama olarak açıkça raporlanır.

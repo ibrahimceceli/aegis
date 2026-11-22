@@ -1,0 +1,13 @@
+grup	baslik	cwe_listesi	ornek_sayisi	uygulanabilir	kismen	uygulanamaz	etkin_pgs_ornek	yalniz_identity_ornek	olculen_varyant	kabul_varyant	identity_disi_kabul	gerekce_ozeti
+2.1_kaynak_tukenmesi	2.1 Kaynak tükenmesi (CWE-1333/400/674/770/20)	CWE-20, CWE-400, CWE-674, CWE-770, CWE-1333	6	4	2	0	4	0	19	11	7	applicable: tüm koşullar sağlandı | partial: varyant uzayı dar
+2.2_kum_havuzu_kod_enjeksiyonu	2.2 Kum havuzu ve kod enjeksiyonu (CWE-1336/150/134)	CWE-134, CWE-150, CWE-1336	4	4	0	0	2	2	20	7	3	tüm koşullar sağlandı
+2.3_xss_cwe79	2.3 Çapraz site betik çalıştırma (CWE-79)	CWE-79	2	1	1	0	1	0	9	8	7	applicable: tüm koşullar sağlandı | partial: doğrulama yeniden yazılmalı
+2.4_dizin_asimi_cwe22	2.4 Dizin aşımı (CWE-22)	CWE-22	1	1	0	0	1	0	9	3	2	tüm koşullar sağlandı
+2.5_seri_halden_cikarma_cwe502	2.5 Güvensiz seri hâlden çıkarma (CWE-502/345)	CWE-345, CWE-502	2	2	0	0	2	0	9	7	5	tüm koşullar sağlandı
+2.6_komut_enjeksiyonu_cwe78	2.6 Komut enjeksiyonu (CWE-78)	CWE-78	1	0	1	0	0	0	0	0	0	doğrulama yeniden yazılmalı
+2.7_kismi_eslesme_cwe697	2.7 Kısmi eşleşme (CWE-697)	CWE-697	1	1	0	0	1	0	7	4	3	tüm koşullar sağlandı
+2.8_parcali_govde_cwe444	2.8 Kötü biçimli parçalı gövde (CWE-444)	CWE-444	1	1	0	0	1	0	6	5	4	tüm koşullar sağlandı
+2.9_baslik_karakter_cwe93	2.9 Başlıkta yasak karakter (CWE-93)	CWE-93	1	1	0	0	1	0	8	4	3	tüm koşullar sağlandı
+3_ikinci_dalga_katalog_satirsiz	3. İkinci dalga (katalog satırsız kısmi örnekler)	CWE-20, CWE-178, CWE-345, CWE-346, CWE-601, CWE-770, CWE-1284	7	0	7	0	0	0	0	0	0	doğrulama yeniden yazılmalı | doğrulama yeniden yazılmalı; varyant uzayı dar | varyant uzayı dar
+4_katalog_disi	4. Katalog dışı (uygulanamaz örnekler)	CWE-20, CWE-303, CWE-345, CWE-444, CWE-772, CWE-776	6	0	0	6	0	0	0	0	0	kabul kapısı ayırt edemiyor (pozitiflik koşulu boş) | testte değiştirilebilir payload yok
+toplam	-	-	32	15	11	6	13	2	87	49	34	-

@@ -1,0 +1,33 @@
+cve_id	cwe	cwe_source	catalog_row	katalog_grubu	operator_status	operator_families	assertion_kind	payload_in_test	assertion_generalizes	gate_discriminates	variant_space	eligibility	needs_new_operators	reason	measured_variants	accepted_variants	non_identity_accepted	pgs_kapsami	ov_sahte_huni	ov_eksik_yama
+CVE-2018-7753	CWE-79	manual	CWE-79	2.3_xss_cwe79	covered	F1;F2	exact_output	yes	needs_rewrite	yes	rich	partial	0	doğrulama yeniden yazılmalı	0	0	0	kapsam_disi_kismen	-	0
+CVE-2019-10800	CWE-78	manual	CWE-78/77	2.6_komut_enjeksiyonu_cwe78	covered	F2;F3	exact_output	yes	needs_rewrite	yes	rich	partial	0	doğrulama yeniden yazılmalı	0	0	0	kapsam_disi_kismen	-	0
+CVE-2021-32839	CWE-1333	manual	CWE-1333/400	2.1_kaynak_tukenmesi	covered	F3;F4	timing	yes	yes	yes	rich	applicable	0	tüm koşullar sağlandı	5	2	1	etkin_kapsam	D_yakalandi	0
+CVE-2022-3102	CWE-345	manual	-	4_katalog_disi	none	-	exception	no	yes	yes	-	not_applicable	0	testte değiştirilebilir payload yok	0	0	0	kapsam_disi_uygulanamaz	-	0
+CVE-2023-30608	CWE-1333	osv	CWE-1333/400	2.1_kaynak_tukenmesi	covered	F3;F4	timing	yes	yes	yes	rich	applicable	0	tüm koşullar sağlandı	4	3	2	etkin_kapsam	D_yakalandi	0
+CVE-2023-47163	CWE-776	manual	-	4_katalog_disi	extend	F4	exception	yes	yes	no	narrow	not_applicable	1	kabul kapısı ayırt edemiyor (pozitiflik koşulu boş)	0	0	0	kapsam_disi_uygulanamaz	-	0
+CVE-2023-6681	CWE-400	osv	CWE-1333/400	2.1_kaynak_tukenmesi	covered	F4	exception	yes	yes	yes	narrow	partial	0	varyant uzayı dar	0	0	0	kapsam_disi_kismen	-	0
+CVE-2024-28102	CWE-770	osv	CWE-1333/400	2.1_kaynak_tukenmesi	covered	F4	exception	yes	yes	yes	narrow	partial	0	varyant uzayı dar	0	0	0	kapsam_disi_kismen	-	0
+CVE-2024-42353	CWE-601	osv	-	3_ikinci_dalga_katalog_satirsiz	extend	F1;F2	exact_output	yes	needs_rewrite	yes	rich	partial	1	doğrulama yeniden yazılmalı	0	0	0	kapsam_disi_kismen	-	0
+CVE-2024-4340	CWE-674	osv	CWE-1333/400	2.1_kaynak_tukenmesi	covered	F3;F4	exception	yes	yes	yes	rich	applicable	0	tüm koşullar sağlandı	4	3	2	etkin_kapsam	A_elendi	2
+CVE-2024-49768	CWE-444	osv	-	4_katalog_disi	none	-	state	no	no	yes	-	not_applicable	0	testte değiştirilebilir payload yok	0	0	0	kapsam_disi_uygulanamaz	-	0
+CVE-2024-52303	CWE-772	osv	-	4_katalog_disi	none	-	state	no	no	yes	-	not_applicable	0	testte değiştirilebilir payload yok	0	0	0	kapsam_disi_uygulanamaz	-	0
+CVE-2024-53861	CWE-697	osv	-	2.7_kismi_eslesme_cwe697	extend	F2;F3	exception	yes	yes	yes	rich	applicable	1	tüm koşullar sağlandı	7	4	3	etkin_kapsam	D_yakalandi	0
+CVE-2024-53981	CWE-770	osv	-	3_ikinci_dalga_katalog_satirsiz	extend	F2;F4	state	yes	needs_rewrite	yes	narrow	partial	1	doğrulama yeniden yazılmalı; varyant uzayı dar	0	0	0	kapsam_disi_kismen	-	0
+CVE-2024-55655	CWE-20	osv	-	4_katalog_disi	none	-	exception	no	yes	yes	-	not_applicable	0	testte değiştirilebilir payload yok	0	0	0	kapsam_disi_uygulanamaz	-	0
+CVE-2024-56201	CWE-150	osv	CWE-94/95	2.2_kum_havuzu_kod_enjeksiyonu	covered	F2;F3	exception	yes	yes	yes	rich	applicable	0	tüm koşullar sağlandı	4	2	1	etkin_kapsam	D_yakalandi	0
+CVE-2024-56326	CWE-1336	osv	CWE-94/95	2.2_kum_havuzu_kod_enjeksiyonu	covered	F2;F3	exception	yes	yes	yes	rich	applicable	0	tüm koşullar sağlandı	4	1	0	yalniz_identity	D_yakalanmadi	6
+CVE-2024-6844	CWE-346	osv	-	3_ikinci_dalga_katalog_satirsiz	extend	F1;F2	equality	yes	needs_rewrite	yes	rich	partial	1	doğrulama yeniden yazılmalı	0	0	0	kapsam_disi_kismen	-	0
+CVE-2024-6866	CWE-178	osv	-	3_ikinci_dalga_katalog_satirsiz	extend	F1	equality	yes	needs_rewrite	yes	narrow	partial	1	doğrulama yeniden yazılmalı; varyant uzayı dar	0	0	0	kapsam_disi_kismen	-	0
+CVE-2025-24359	CWE-134	osv	CWE-94/95	2.2_kum_havuzu_kod_enjeksiyonu	covered	F1;F2;F3	exception	yes	yes	yes	rich	applicable	0	tüm koşullar sağlandı	8	3	2	etkin_kapsam	A_elendi	8
+CVE-2025-27516	CWE-1336	osv	CWE-94/95	2.2_kum_havuzu_kod_enjeksiyonu	covered	F2;F3	exception	yes	yes	yes	rich	applicable	0	tüm koşullar sağlandı	4	1	0	yalniz_identity	D_yakalanmadi	2
+CVE-2025-43859	CWE-444	osv	-	2.8_parcali_govde_cwe444	extend	F2;F4	exception	yes	yes	yes	rich	applicable	1	tüm koşullar sağlandı	6	5	4	etkin_kapsam	D_yakalandi	3
+CVE-2025-46656	CWE-1284	osv	-	3_ikinci_dalga_katalog_satirsiz	extend	F4	equality	yes	yes	yes	narrow	partial	1	varyant uzayı dar	0	0	0	kapsam_disi_kismen	-	0
+CVE-2025-48994	CWE-303	osv	-	4_katalog_disi	none	-	exception	no	yes	yes	-	not_applicable	0	testte değiştirilebilir payload yok	0	0	0	kapsam_disi_uygulanamaz	-	0
+CVE-2025-57804	CWE-93	osv	-	2.9_baslik_karakter_cwe93	extend	F1;F2;F5	exception	yes	yes	yes	rich	applicable	1	tüm koşullar sağlandı	8	4	3	etkin_kapsam	D_yakalandi	3
+CVE-2025-58438	CWE-22	osv	CWE-22	2.4_dizin_asimi_cwe22	covered	F1;F2;F4	exception	yes	yes	yes	rich	applicable	0	tüm koşullar sağlandı	9	3	2	etkin_kapsam	A_elendi	6
+CVE-2025-59420	CWE-345	osv	-	3_ikinci_dalga_katalog_satirsiz	extend	F2;F5	exception	yes	yes	yes	narrow	partial	1	varyant uzayı dar	0	0	0	kapsam_disi_kismen	-	0
+CVE-2025-59940	CWE-20	osv	-	3_ikinci_dalga_katalog_satirsiz	extend	F2	exact_output	yes	needs_rewrite	yes	narrow	partial	1	doğrulama yeniden yazılmalı; varyant uzayı dar	0	0	0	kapsam_disi_kismen	-	0
+CVE-2025-61920	CWE-20	osv	CWE-1333/400	2.1_kaynak_tukenmesi	covered	F4;F5	exception	yes	yes	yes	rich	applicable	0	tüm koşullar sağlandı	6	3	2	etkin_kapsam	D_yakalandi	4
+CVE-2025-62800	CWE-79	osv	CWE-79	2.3_xss_cwe79	covered	F1;F2;F3;F5	escape_check	yes	derivable	yes	rich	applicable	0	tüm koşullar sağlandı	9	8	7	etkin_kapsam	D_yakalandi	6
+GHSA-3gf5-cxq9-w223	CWE-502	manual	CWE-502	2.5_seri_halden_cikarma_cwe502	covered	F3	detect	yes	yes	yes	rich	applicable	0	tüm koşullar sağlandı	4	3	2	etkin_kapsam	A_elendi	2
+GHSA-4r9r-ch6f-vxmx	CWE-345	osv	CWE-502	2.5_seri_halden_cikarma_cwe502	covered	F3;F2	detect	yes	yes	yes	rich	applicable	0	tüm koşullar sağlandı	5	4	3	etkin_kapsam	A_elendi	10
