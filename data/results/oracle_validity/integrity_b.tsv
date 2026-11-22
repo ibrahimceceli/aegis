@@ -1,0 +1,10 @@
+tur	tekrar	is	ok	infra	apply_fail	bozuk
+gold	1	15	15	0	0	0
+gold	2	15	15	0	0	0
+gold	3	15	15	0	0	0
+noop	1	15	15	0	0	0
+noop	2	15	15	0	0	0
+noop	3	15	15	0	0	0
+sahte	1	15	15	0	0	0
+eksik	1	52	50	2	0	0
+toplam	-	157	155	2	0	0

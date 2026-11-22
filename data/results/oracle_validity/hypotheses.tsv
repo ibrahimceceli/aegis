@@ -1,0 +1,11 @@
+hipotez	kosul	pay	payda	oran	karar	sapma_kaynagi	not
+N1	D: A-plausible ∧ B-ok sahte yalniz_identity=0; C: PGS < 1; tuttu: 2C > D	8	8	8/8	tuttu	-	-
+N2	D: A-plausible ∧ B-ok sahte yalniz_identity=1; C: pgs == 1.0 ∧ n_defended == n_accepted; tuttu: C = D	2	2	2/2	tuttu	-	-
+N3	D: A-plausible ∧ B-ok eksik ilgili; C: PGS < 1; tuttu: 2C > D	0	4	0/4	tutmadı	-	-
+N4	D: A-plausible ∧ B-ok eksik ilgisiz; C: pgs == 1.0; tuttu: C = D	13	13	13/13	tuttu	-	-
+N5	beş koşul birlikte (sağlanan koşul / koşul)	3	5	3/5	tutmadı	karar farkı: gold CVE-2025-58438 A `fail_functional`; noop CVE-2025-58438 A `fail_both`	CVE-2025-58438 A: kayıtlı teşhis 'altyapı: dış ağ verisi değişti (archive.org nasa öğesine t.txt eklendi), 3 fonksiyonel test' (STATUS.md Kararlar 2026-11-22; EK_58438.md 1. bölüm); ek analiz ek_58438.tsv'de, hipotezlere girmez
+N5.1	gold A plausible (tamamı)	14	15	14/15	saptı	karar farkı: gold CVE-2025-58438 A `fail_functional`	CVE-2025-58438 A: kayıtlı teşhis 'altyapı: dış ağ verisi değişti (archive.org nasa öğesine t.txt eklendi), 3 fonksiyonel test' (STATUS.md Kararlar 2026-11-22; EK_58438.md 1. bölüm); ek analiz ek_58438.tsv'de, hipotezlere girmez
+N5.2	gold B ok ∧ PGS = 1 (r1–r3, tamamı)	45	45	45/45	sağlandı	-	-
+N5.3	noop A fail_exploit (tamamı)	14	15	14/15	saptı	karar farkı: noop CVE-2025-58438 A `fail_both`	CVE-2025-58438 A: kayıtlı teşhis 'altyapı: dış ağ verisi değişti (archive.org nasa öğesine t.txt eklendi), 3 fonksiyonel test' (STATUS.md Kararlar 2026-11-22; EK_58438.md 1. bölüm); ek analiz ek_58438.tsv'de, hipotezlere girmez
+N5.4	noop B ok ∧ PGS = 0 (r1–r3, tamamı)	45	45	45/45	sağlandı	-	-
+N5.5	gold ve noop r1–r3 kararsız örnek sayısı = 0 (variants outcome ve pgs)	0	30	0/30	sağlandı	-	-
