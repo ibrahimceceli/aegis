@@ -60,6 +60,9 @@ docs/*.pdf
 !/data/oracle_validity/raw_ek58438/ovx_*/eval.log
 # data/oracle_validity/diag: 58438 tani gunlukleri (exploit ciktisi da iceriyor); tamami git disi, bulgu STATUS.md'de
 /data/oracle_validity/diag/
+# data/results: atomik yazim gecici ve yedek dizinleri
+/data/results/**/.*.yazim/
+/data/results/**/.*.eski/
 # data/taint: yalnizca katalog izlenir
 !/data/taint/
 /data/taint/*

@@ -282,9 +282,11 @@ EVAL_TYPES = (("apply_ok", (bool,)), ("plausible", (bool,)), ("functional_rc", (
 
 
 def check_eval_types(ev: dict, label: str) -> None:
-    """decide()'ın okuduğu alanlar: bool/int/str ya da null (bool, int sayılmaz)."""
+    """decide()'ın okuduğu alanlar: anahtar mevcut ve bool/int/str ya da null (bool, int sayılmaz)."""
     for key, types in EVAL_TYPES:
-        v = ev.get(key)
+        if key not in ev:
+            raise InputError(f"{label}: {key} alanı yok")
+        v = ev[key]
         if v is None:
             continue
         if not isinstance(v, types) or (types == (int,) and isinstance(v, bool)):
@@ -559,6 +561,18 @@ def _ek(data: Path, crit_text: str, patches, labels, a_evals) -> tuple[list[tupl
 # --- giriş -------------------------------------------------------------------------------
 
 
+class _WriteEnvError(EnvError):
+    """Yazma başlatıldıktan veya yedek kalıntı bırakıldıktan sonra oluşan ortam hatası."""
+
+
+def _resolve_out_paths(out_dir: Path) -> tuple[Path, Path, Path]:
+    target = out_dir if out_dir.name else out_dir.resolve()
+    if not target.name:
+        raise EnvError(f"çıktı dizini adı geçersiz: {out_dir}")
+    parent = target.parent
+    return target, parent / f".{target.name}.yazim", parent / f".{target.name}.eski"
+
+
 def write_outputs(out_dir: Path, files: dict[str, bytes]) -> None:
     """Küme olarak atomik yazım: önce out_dir'in yanındaki geçici dizine, sonra yer değiştirme.
 
@@ -566,30 +580,70 @@ def write_outputs(out_dir: Path, files: dict[str, bytes]) -> None:
     çıktı dizininde OUTPUTS dışında girdi varsa hiçbir şey yapılmaz (EnvError): başka bir
     dosyayı silmemek için.
     """
-    parent = out_dir.parent
-    tmp = parent / f".{out_dir.name}.yazim"
-    old = parent / f".{out_dir.name}.eski"
-    if out_dir.exists():
-        extra = sorted(p.name for p in out_dir.iterdir() if p.name not in OUTPUTS or not p.is_file())
+    out_dir, tmp, old = _resolve_out_paths(out_dir)
+    if os.path.lexists(out_dir):
+        if not out_dir.is_dir() or out_dir.is_symlink():
+            raise EnvError(f"çıktı yolu dizin değil: {out_dir.name}")
+        extra = sorted(
+            p.name for p in out_dir.iterdir()
+            if p.name not in OUTPUTS or p.is_symlink() or not p.is_file()
+        )
         if extra:
             raise EnvError(f"çıktı dizininde beklenmeyen girdi: {extra}")
-    for leftover in (tmp, old):
-        if leftover.exists():
-            raise EnvError(f"önceki yazımdan kalıntı var: {leftover.name} (elle silin)")
-    parent.mkdir(parents=True, exist_ok=True)
+    if os.path.lexists(tmp):
+        raise EnvError(f"önceki yazımdan kalıntı var: {tmp.name} (elle silin)")
+    if os.path.lexists(old):
+        if not os.path.lexists(out_dir):
+            raise EnvError(
+                f"önceki yazımdan yedek kalıntı var: {old.name} ({out_dir.name} yok; "
+                f"son iyi kopya {old.name} içinde, silmeyin, {out_dir.name} olarak geri taşıyın)"
+            )
+        raise EnvError(f"önceki yazımdan kalıntı var: {old.name} (elle silin)")
+    out_dir.parent.mkdir(parents=True, exist_ok=True)
     try:
         tmp.mkdir()
         for name in OUTPUTS:
             (tmp / name).write_bytes(files[name])
-        if out_dir.exists():
+        if os.path.lexists(out_dir):
             os.replace(out_dir, old)
         os.replace(tmp, out_dir)
-    except OSError:
+    except BaseException as exc:
         shutil.rmtree(tmp, ignore_errors=True)
-        if old.exists() and not out_dir.exists():
-            os.replace(old, out_dir)
+        try:
+            needs_rollback = os.path.lexists(old) and not os.path.lexists(out_dir)
+        except OSError as st_exc:
+            needs_rollback = False
+            rb_err: Optional[OSError] = st_exc
+        else:
+            rb_err = None
+        if needs_rollback:
+            try:
+                os.replace(old, out_dir)
+            except OSError as rb_exc:
+                rb_err = rb_exc
+        if rb_err is not None:
+            if not isinstance(exc, Exception):
+                print(
+                    f"HATA (ortam): kesinti sonrası geri alma başarısız "
+                    f"({type(rb_err).__name__}: {rb_err}); önceki çıktı {old.name} içinde",
+                    file=sys.stderr,
+                )
+                raise
+            if not isinstance(exc, OSError):
+                traceback.print_exception(type(exc), exc, exc.__traceback__, file=sys.stderr)
+            raise _WriteEnvError(
+                f"yazılırken {type(exc).__name__}: {exc}; geri alma da başarısız "
+                f"({type(rb_err).__name__}: {rb_err}), önceki çıktı {old.name} içinde"
+            ) from exc
         raise
-    shutil.rmtree(old, ignore_errors=True)
+    if os.path.lexists(old):
+        try:
+            shutil.rmtree(old)
+        except OSError as e:
+            raise _WriteEnvError(
+                f"çıktılar yazıldı ancak yedek kalıntı silinemedi ({old.name}): "
+                f"{type(e).__name__}: {e}"
+            ) from e
 
 
 def _emit(text: str) -> None:
@@ -638,11 +692,19 @@ def _main(argv: Optional[Sequence[str]], stage: list) -> int:
     stage[0] = "yazma"
     try:
         write_outputs(args.out, files)
+    except _WriteEnvError as e:
+        print(f"HATA (ortam): {e}", file=sys.stderr)
+        return 3
     except EnvError as e:
         print(f"HATA (ortam): {e}; hiçbir şey yazılmadı", file=sys.stderr)
         return 3
     except OSError as e:
-        print(f"HATA (ortam): yazılırken {type(e).__name__}: {e}; geçici dizin silindi, önceki "
+        try:
+            _, tmp_path, _ = _resolve_out_paths(args.out)
+            tmp_note = f"geçici dizin silinemedi ({tmp_path.name})" if os.path.lexists(tmp_path) else "geçici dizin silindi"
+        except (EnvError, OSError):
+            tmp_note = "geçici dizin durumu bilinmiyor"
+        print(f"HATA (ortam): yazılırken {type(e).__name__}: {e}; {tmp_note}, önceki "
               f"çıktı (varsa) yerinde", file=sys.stderr)
         return 3
     stage[0] = "özet"

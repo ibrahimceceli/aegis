@@ -385,10 +385,10 @@ def test_n2_pgs_one_but_fewer_defended_is_bozuk_end_to_end(run):
 def test_ek_row_states(run):
     rc, out, _ = run(ek={"sahte": {"agent": "ovx_sahte", "vuln_id": EK, "apply_ok": True,
                                    "functional_rc": 0, "exploit_rc": 0, "plausible": True,
-                                   "functional_exclusions": 2},
+                                   "notes": "", "functional_exclusions": 2},
                          "eksik_h01": {"agent": "ovx_eksik_h01", "vuln_id": EK, "apply_ok": None,
                                        "functional_rc": None, "exploit_rc": None,
-                                       "plausible": False, "functional_exclusions": 3}})
+                                       "plausible": False, "notes": "", "functional_exclusions": 3}})
     assert rc == 0
     ek = {r["grup"]: r for r in _read(out, "ek_58438.tsv")}
     assert (ek["gold"]["durum"], ek["gold"]["ek_plausible"], ek["gold"]["ana_plausible"]) == ("geçerli", "true", "true")
@@ -916,6 +916,218 @@ def test_frozen_constants_match_repo_files():
     assert sha((ROOT / "data/oracle_validity/CRITERIA.md").read_bytes()) == SUM.CRITERIA_SHA256
     assert sha((ROOT / "data/oracle_validity/EK_58438.md").read_bytes()) == SUM.EK_SHA256
     assert (SUM.EXPECT_CASES, SUM.EXPECT_A, SUM.EXPECT_B) == (15, 97, 157)
+
+
+# --- 2. tur denetim düzeltmeleri ------------------------------------------------------------
+
+def test_eval_missing_key_is_input_error(run, capsys):
+    def drop_plausible(data, export):
+        p = data / f"raw/A/ov_gold/{X}/eval.json"
+        rec = json.loads(p.read_text(encoding="utf-8"))
+        del rec["plausible"]
+        p.write_text(json.dumps(rec), encoding="utf-8")
+
+    rc, out, _ = run(mutate=drop_plausible)
+    _girdi(capsys, rc, "plausible alanı yok")
+    assert not out.exists()
+
+
+@pytest.mark.parametrize("key,bad", [
+    ("apply_ok", "true"),
+    ("plausible", "false"),
+    ("functional_rc", "0"),
+    ("functional_rc", True),
+    ("exploit_rc", 1.5),
+    ("notes", 123),
+])
+def test_check_eval_types_all_fields(key, bad):
+    ev = {"apply_ok": True, "plausible": True, "functional_rc": 0, "exploit_rc": 0, "notes": ""}
+    del ev[key]
+    with pytest.raises(SUM.InputError, match=f"{key} alanı yok"):
+        SUM.check_eval_types(ev, "sentetik")
+    ev[key] = bad
+    with pytest.raises(SUM.InputError, match=f"{key} türü beklenen değil"):
+        SUM.check_eval_types(ev, "sentetik")
+
+
+def test_write_outputs_old_without_out_warns_not_to_delete(run, tmp_path, capsys):
+    out = tmp_path / "res" / "ov"
+    old = out.parent / ".ov.eski"
+    _w(old / "sentinel.txt", "koru")
+    rc, _, _ = run(out=out)
+    err = capsys.readouterr().err
+    assert rc == 3 and "silmeyin" in err and "geri taşıyın" in err
+    assert (old / "sentinel.txt").read_text(encoding="utf-8") == "koru" and not out.exists()
+
+
+def test_write_outputs_rollback_failure_reports_old_location(run, monkeypatch, tmp_path, capsys):
+    out = tmp_path / "res" / "ov"
+    assert run(out=out)[0] == 0
+    orig_replace = SUM.os.replace
+
+    def bad_replace(src, dst):
+        if Path(src).name.endswith(".yazim") and Path(dst) == out:
+            raise OSError("sentetik taşıma hatası")
+        if Path(src).name.endswith(".eski") and Path(dst) == out:
+            raise OSError("sentetik geri alma hatası")
+        return orig_replace(src, dst)
+
+    monkeypatch.setattr(SUM.os, "replace", bad_replace)
+    rc, _, _ = run(out=out)
+    err = capsys.readouterr().err
+    assert rc == 3 and "geri alma da başarısız" in err and ".ov.eski" in err
+    assert "hiçbir şey yazılmadı" not in err and (out.parent / ".ov.eski").exists()
+
+
+def test_write_outputs_old_rmtree_failure_exits_3_with_message(run, monkeypatch, tmp_path, capsys):
+    out = tmp_path / "res" / "ov"
+    assert run(out=out)[0] == 0
+    orig_rmtree = SUM.shutil.rmtree
+
+    def fail_old_rmtree(path, *a, **kw):
+        if Path(path).name.endswith(".eski"):
+            raise OSError("kilitli dizin")
+        return orig_rmtree(path, *a, **kw)
+
+    monkeypatch.setattr(SUM.shutil, "rmtree", fail_old_rmtree)
+    rc, _, _ = run(out=out, a={("gold", X, 0): (1, 0, False)})
+    err = capsys.readouterr().err
+    assert rc == 3 and "çıktılar yazıldı ancak yedek kalıntı silinemedi" in err and ".ov.eski" in err
+    assert "hiçbir şey yazılmadı" not in err
+    assert _hyp(out)["N5"]["karar"] == "tutmadı"
+
+
+def test_example_row_aggregates_multiple_patches_same_vid():
+    rows = [
+        _row("eksik", "CVE-1", pgs=1.0, nd=2, na=2, etiket="ilgili", h=1),
+        _row("eksik", "CVE-1", pgs=0.5, nd=1, na=2, etiket="ilgili", h=2),
+        _row("eksik", "CVE-1", pgs=0.0, nd=0, na=2, etiket="ilgili", h=3),
+        _row("eksik", "CVE-2", pgs=0.0, nd=0, na=2, karar="fail_exploit", etiket="ilgili", h=1),
+    ]
+    r = dict(zip(S.FUNNEL_COLUMNS, S.example_row("eksik_ilgili", rows)))
+    assert (r["satir"], r["duzey"], r["N"], r["D"], r["C"], r["C/D"]) == (
+        "eksik_ilgili", "ornek", "2", "1", "1", "1/1"
+    )
+
+
+@pytest.mark.parametrize("bad_variants", [
+    "liste_degil",
+    [{"variant_id": "v0", "operator_id": "op", "rc": 0, "outcome": "defended"},
+     {"variant_id": "v0", "operator_id": "op", "rc": 0, "outcome": "defended"}],
+])
+def test_b_run_malformed_variants_triggers_n5_5_deviation(run, tmp_path, bad_variants):
+    p = tmp_path / "r1.json"
+    p.write_text(json.dumps({"apply_ok": True, "infra_ids": [], "pgs": 1.0,
+                             "n_defended": 1, "n_accepted": 1, "variants": bad_variants}),
+                 encoding="utf-8")
+    assert SUM.b_run(p).variants is None
+
+    raw_b = json.dumps({"generation_id": None, "cve_id": X, "apply_ok": True,
+                        "apply_error": None, "n_accepted": 1, "n_defended": 1,
+                        "infra_ids": [], "pgs": 1.0, "variants": bad_variants})
+    rc, out, _ = run(b={("gold", X, 0, 2): {"raw": raw_b}})
+    assert rc == 0
+    h = _hyp(out)
+    assert h["N5.5"]["karar"] == "saptı" and f"gold {X} variants okunamadı: r2" in h["N5.5"]["sapma_kaynagi"]
+
+
+def test_stability_empty_variants_zero_and_none_accepted_messages():
+    def mk(na, variants):
+        return S.BRun("ok", "true", "0", "1.0", "-", 1.0, 0, na, variants)
+
+    row0 = S.PatchRow("gold", "G", 0, "0" * 64, "-", None, "plausible", "yok",
+                      {1: mk(0, {}), 2: mk(0, {}), 3: mk(0, {})})
+    assert S._stability_items(row0) == [
+        ("altyapı hatası", f"gold G r{k} kabul edilmiş varyant yok (variants boş, n_accepted=0)")
+        for k in (1, 2, 3)
+    ]
+
+    row_none = S.PatchRow("gold", "G", 0, "0" * 64, "-", None, "plausible", "yok",
+                          {1: mk(None, {}), 2: mk(None, {}), 3: mk(None, {})})
+    assert S._stability_items(row_none) == [
+        ("altyapı hatası", f"gold G r{k} n_accepted yok") for k in (1, 2, 3)
+    ]
+
+
+def test_write_outputs_rollback_succeeds_after_out_moved(run, monkeypatch, tmp_path, capsys):
+    out = tmp_path / "res" / "ov"
+    assert run(out=out)[0] == 0
+    before = {n: (out / n).read_bytes() for n in SUM.OUTPUTS}
+    orig_replace = SUM.os.replace
+
+    def fail_tmp_replace(src, dst):
+        if Path(src).name.endswith(".yazim") and Path(dst) == out:
+            raise OSError("son yer değiştirme hatası")
+        return orig_replace(src, dst)
+
+    monkeypatch.setattr(SUM.os, "replace", fail_tmp_replace)
+    rc, _, _ = run(out=out, a={("gold", X, 0): (1, 0, False)})
+    err = capsys.readouterr().err
+    assert rc == 3 and "geçici dizin silindi" in err
+    assert {n: (out / n).read_bytes() for n in SUM.OUTPUTS} == before
+    assert sorted(p.name for p in out.parent.iterdir()) == ["ov"]
+
+
+def test_write_outputs_keyboard_interrupt_propagates_with_and_without_rollback(monkeypatch, tmp_path, capsys):
+    out = tmp_path / "res" / "ov"
+    _w(out / "meta.tsv", "eski\n")
+    files = {n: b"yeni\n" for n in SUM.OUTPUTS}
+    orig_replace = SUM.os.replace
+
+    def interrupt_on_tmp(src, dst):
+        if Path(src).name.endswith(".yazim") and Path(dst) == out:
+            raise KeyboardInterrupt
+        return orig_replace(src, dst)
+
+    monkeypatch.setattr(SUM.os, "replace", interrupt_on_tmp)
+    with pytest.raises(KeyboardInterrupt):
+        SUM.write_outputs(out, files)
+    assert (out / "meta.tsv").read_bytes() == b"eski\n"
+    assert sorted(p.name for p in out.parent.iterdir()) == ["ov"]
+
+    def interrupt_and_rb_fail(src, dst):
+        if Path(src).name.endswith(".yazim") and Path(dst) == out:
+            raise KeyboardInterrupt
+        if Path(src).name.endswith(".eski") and Path(dst) == out:
+            raise OSError("geri alma engellendi")
+        return orig_replace(src, dst)
+
+    monkeypatch.setattr(SUM.os, "replace", interrupt_and_rb_fail)
+    with pytest.raises(KeyboardInterrupt):
+        SUM.write_outputs(out, files)
+    assert "kesinti sonrası geri alma başarısız" in capsys.readouterr().err
+    assert (out.parent / ".ov.eski" / "meta.tsv").read_bytes() == b"eski\n"
+
+
+def test_write_outputs_leftover_tmp_and_old_with_out_refused(run, tmp_path, capsys):
+    for leftover in (".ov.yazim", ".ov.eski"):
+        root = tmp_path / leftover.strip(".")
+        out = root / "ov"
+        for n in SUM.OUTPUTS:
+            _w(out / n, "x\n")
+        _w(root / leftover / "kalinti.txt", "1")
+        rc, _, _ = run(out=out)
+        err = capsys.readouterr().err
+        assert rc == 3 and leftover in err and "elle silin" in err and "hiçbir şey yazılmadı" in err
+
+
+def test_meta_kod_sha256_normalizes_crlf_bytes_in_end_to_end(run, monkeypatch, tmp_path):
+    fake_root = tmp_path / "kod"
+    raw_bytes = {}
+    for idx, rel in enumerate(SUM.CODE_FILES):
+        content = f"# {rel}\nx = {idx}\n".encode("utf-8")
+        raw_bytes[rel] = content.replace(b"\n", b"\r\n") if idx == 0 else content
+        _w(fake_root / rel, raw_bytes[rel])
+    monkeypatch.setattr(SUM, "ROOT", fake_root)
+
+    rc, out, _ = run()
+    assert rc == 0
+    meta = dict((r["anahtar"], r["deger"]) for r in _read(out, "meta.tsv"))
+    first = SUM.CODE_FILES[0]
+    lf_sha = sha(raw_bytes[first].replace(b"\r\n", b"\n"))
+    crlf_sha = sha(raw_bytes[first])
+    assert lf_sha != crlf_sha
+    assert meta[f"kod_sha256:{first}"] == lf_sha and meta[f"kod_sha256:{first}"] != crlf_sha
 
 
 @pytest.mark.skipif(not (ROOT / "data/export/export.jsonl").is_file(),

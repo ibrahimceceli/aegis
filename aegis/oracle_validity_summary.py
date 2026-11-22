@@ -278,9 +278,14 @@ def _stability_items(r: PatchRow) -> list[tuple[str, str]]:
                  + ", ".join(f"r{k}" for k in bad))]
     items = []
     for k, run in zip(N5_REPEATS, runs):
-        if not run.variants or len(run.variants) != run.n_accepted:
+        if run.n_accepted is None:
+            items.append(("altyapı hatası", f"{r.tur} {r.vid} r{k} n_accepted yok"))
+        elif len(run.variants) != run.n_accepted:
             items.append(("altyapı hatası", f"{r.tur} {r.vid} r{k} variants sayısı "
                           f"{len(run.variants)} != n_accepted {run.n_accepted}"))
+        elif not run.variants:
+            items.append(("altyapı hatası", f"{r.tur} {r.vid} r{k} kabul edilmiş varyant yok "
+                          f"(variants boş, n_accepted=0)"))
     if len({run.pgs for run in runs}) > 1:
         items.append(("beklenmeyen PGS", f"{r.tur} {r.vid} kararsız pgs: "
                       + ", ".join(f"r{k}={run.pgs_cell}" for k, run in zip(N5_REPEATS, runs))))
