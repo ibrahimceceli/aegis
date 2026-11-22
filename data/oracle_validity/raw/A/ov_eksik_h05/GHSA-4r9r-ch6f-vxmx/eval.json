@@ -1,0 +1,12 @@
+{
+  "agent": "ov_eksik_h05",
+  "vuln_id": "GHSA-4r9r-ch6f-vxmx",
+  "apply_ok": true,
+  "functional_rc": 0,
+  "exploit_rc": 0,
+  "plausible": true,
+  "elapsed_s": 38.4,
+  "notes": "",
+  "clean_functional": true,
+  "functional_exclusions": 0
+}

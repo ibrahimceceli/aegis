@@ -1,0 +1,863 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="18" skipped="0" tests="153" time="22.440" timestamp="2026-11-22T00:13:12.542220+00:00" hostname="bdb4e3646470"><testcase classname="tests.test_config" name="test_get_auth_config" time="2.004" /><testcase classname="tests.test_config" name="test_get_auth_config_auth_fail" time="2.003" /><testcase classname="tests.test_config" name="test_get_config" time="0.001" /><testcase classname="tests.test_config" name="test_get_config_with_config_file" time="0.005" /><testcase classname="tests.test_config" name="test_get_config_no_config_file" time="0.000" /><testcase classname="tests.test_config" name="test_get_config_with_config" time="0.001" /><testcase classname="tests.test_config" name="test_get_config_home_not_set" time="0.000" /><testcase classname="tests.test_config" name="test_get_config_home_not_set_with_config" time="0.000" /><testcase classname="tests.test_config" name="test_get_config_config_and_config_file" time="0.001" /><testcase classname="tests.test_config" name="test_parse_config_file_blank" time="0.001" /><testcase classname="tests.test_config" name="test_parse_config_file_existing_config_ia" time="0.001" /><testcase classname="tests.test_config" name="test_parse_config_file_existing_dotia" time="0.001" /><testcase classname="tests.test_config" name="test_parse_config_file_existing_config_ia_and_dotia" time="0.001" /><testcase classname="tests.test_config" name="test_parse_config_file_existing_all" time="0.001" /><testcase classname="tests.test_config" name="test_parse_config_file_custom_xdg" time="0.001" /><testcase classname="tests.test_config" name="test_parse_config_file_empty_xdg" time="0.000" /><testcase classname="tests.test_config" name="test_parse_config_file_relative_xdg" time="0.000" /><testcase classname="tests.test_config" name="test_parse_config_file_direct_path_overrides_existing_files" time="0.001" /><testcase classname="tests.test_config" name="test_parse_config_file_with_environment_variable" time="0.000" /><testcase classname="tests.test_config" name="test_parse_config_file_with_environment_variable_and_parameter" time="0.000" /><testcase classname="tests.test_config" name="test_write_config_file_blank" time="0.001" /><testcase classname="tests.test_config" name="test_write_config_file_config_existing" time="0.001" /><testcase classname="tests.test_config" name="test_write_config_file_config_internetarchive_existing" time="0.001" /><testcase classname="tests.test_config" name="test_write_config_file_existing_file" time="0.001" /><testcase classname="tests.test_config" name="test_write_config_file_existing_other_file" time="0.001" /><testcase classname="tests.test_config" name="test_write_config_file_custom_path_existing" time="0.001" /><testcase classname="tests.test_config" name="test_write_config_file_custom_path_not_existing" time="0.001" /><testcase classname="tests.test_bad_data" name="test_bad_mediatype" time="0.006" /><testcase classname="tests.test_utils" name="test_utils" time="0.000" /><testcase classname="tests.test_utils" name="test_needs_quote" time="0.000" /><testcase classname="tests.test_utils" name="test_validate_s3_identifier" time="0.000" /><testcase classname="tests.test_utils" name="test_get_md5" time="0.001" /><testcase classname="tests.test_utils" name="test_IdentifierListAsItems" time="0.002" /><testcase classname="tests.test_utils" name="test_IdentifierListAsItems_len" time="0.001" /><testcase classname="tests.test_utils" name="test_get_s3_xml_text" time="0.002" /><testcase classname="tests.test_utils" name="test_get_file_size" time="0.000" /><testcase classname="tests.test_utils" name="test_is_valid_metadata_key" time="0.000" /><testcase classname="tests.test_session" name="test_archive_session" time="0.002" /><testcase classname="tests.test_session" name="test_get_item" time="0.004" /><testcase classname="tests.test_session" name="test_s3_is_overloaded" time="0.002" /><testcase classname="tests.test_session" name="test_cookies" time="0.002" /><testcase classname="tests.test_item" name="test_get_item" time="0.020" /><testcase classname="tests.test_item" name="test_get_file" time="0.001" /><testcase classname="tests.test_item" name="test_get_files" time="0.001" /><testcase classname="tests.test_item" name="test_get_files_by_name" time="0.001" /><testcase classname="tests.test_item" name="test_get_files_by_formats" time="0.001" /><testcase classname="tests.test_item" name="test_get_files_by_glob" time="0.001" /><testcase classname="tests.test_item" name="test_get_files_by_glob_with_exclude" time="0.001" /><testcase classname="tests.test_item" name="test_get_files_with_multiple_filters" time="0.001" /><testcase classname="tests.test_item" name="test_get_files_no_matches" time="0.001" /><testcase classname="tests.test_item" name="test_download" time="0.002"><failure message="AssertionError: Not all requests have been executed [('GET', re.compile('https://archive.org/download/.*'))]">tmpdir = local('/tmp/pytest-of-root/pytest-504/test_download0')
+nasa_item = Collection(identifier='nasa')
+
+    def test_download(tmpdir, nasa_item):
+        tmpdir.chdir()
+        with IaRequestsMock() as rsps:
+            rsps.add(responses.GET, DOWNLOAD_URL_RE,
+                     body='test content',
+                     adding_headers=EXPECTED_LAST_MOD_HEADER)
+&gt;           nasa_item.download(files='nasa_meta.xml')
+
+/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-58438/ovx_eksik_h05_candidate/tests/test_item.py:152: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-58438/ovx_eksik_h05_candidate/internetarchive/item.py:785: in download
+    r = f.download(path, verbose, ignore_existing, checksum, checksum_archive,
+/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-58438/ovx_eksik_h05_candidate/internetarchive/files.py:243: in download
+    file_path = utils.sanitize_filepath(file_path)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-58438/ovx_eksik_h05_candidate/internetarchive/utils.py:494: in sanitize_filepath
+    sanitized_filename = sanitize_filename(filename, avoid_colon)
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-58438/ovx_eksik_h05_candidate/internetarchive/utils.py:511: in sanitize_filename
+    if is_windows():
+       ^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def is_windows() -&gt; bool:
+        return (
+&gt;           platform.system().lower() == "windows"
+            ^^^^^^^^
+            or sys.platform.startswith("win")
+        )
+E       NameError: name 'platform' is not defined
+
+/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-58438/ovx_eksik_h05_candidate/internetarchive/utils.py:471: NameError
+
+During handling of the above exception, another exception occurred:
+
+tmpdir = local('/tmp/pytest-of-root/pytest-504/test_download0')
+nasa_item = Collection(identifier='nasa')
+
+    def test_download(tmpdir, nasa_item):
+        tmpdir.chdir()
+&gt;       with IaRequestsMock() as rsps:
+
+/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-58438/ovx_eksik_h05_candidate/tests/test_item.py:148: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-58438/ovx_eksik_h05_candidate/.venv/lib/python3.11/site-packages/responses/__init__.py:1006: in __exit__
+    self.stop(allow_assert=True)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = &lt;tests.conftest.IaRequestsMock object at 0x731608f26f50&gt;
+allow_assert = True
+
+    def stop(self, allow_assert: bool = True) -&gt; None:
+        if self._patcher:
+            # prevent stopping unstarted patchers
+            self._patcher.stop()
+    
+            # once patcher is stopped, clean it. This is required to create a new
+            # fresh patcher on self.start()
+            self._patcher = None
+    
+        if not self.assert_all_requests_are_fired:
+            return
+    
+        if not allow_assert:
+            return
+    
+        not_called = [m for m in self.registered() if m.call_count == 0]
+        if not_called:
+&gt;           raise AssertionError(
+                "Not all requests have been executed {!r}".format(
+                    [(match.method, match.url) for match in not_called]
+                )
+            )
+E           AssertionError: Not all requests have been executed [('GET', re.compile('https://archive.org/download/.*'))]
+
+/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-58438/ovx_eksik_h05_candidate/.venv/lib/python3.11/site-packages/responses/__init__.py:1246: AssertionError</failure></testcase><testcase classname="tests.test_item" name="test_download_io_error" time="0.002"><failure message="AssertionError: Not all requests have been executed [('GET', re.compile('https://archive.org/download/.*'))]">tmpdir = local('/tmp/pytest-of-root/pytest-504/test_download_io_error0')
+nasa_item = Collection(identifier='nasa')
+
+    def test_download_io_error(tmpdir, nasa_item):
+        tmpdir.chdir()
+        with IaRequestsMock() as rsps:
+            rsps.add(responses.GET, DOWNLOAD_URL_RE,
+                     body='test content',
+                     adding_headers=EXPECTED_LAST_MOD_HEADER)
+&gt;           nasa_item.download(files='nasa_meta.xml')
+
+/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-58438/ovx_eksik_h05_candidate/tests/test_item.py:170: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-58438/ovx_eksik_h05_candidate/internetarchive/item.py:785: in download
+    r = f.download(path, verbose, ignore_existing, checksum, checksum_archive,
+/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-58438/ovx_eksik_h05_candidate/internetarchive/files.py:243: in download
+    file_path = utils.sanitize_filepath(file_path)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-58438/ovx_eksik_h05_candidate/internetarchive/utils.py:494: in sanitize_filepath
+    sanitized_filename = sanitize_filename(filename, avoid_colon)
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-58438/ovx_eksik_h05_candidate/internetarchive/utils.py:511: in sanitize_filename
+    if is_windows():
+       ^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def is_windows() -&gt; bool:
+        return (
+&gt;           platform.system().lower() == "windows"
+            ^^^^^^^^
+            or sys.platform.startswith("win")
+        )
+E       NameError: name 'platform' is not defined
+
+/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-58438/ovx_eksik_h05_candidate/internetarchive/utils.py:471: NameError
+
+During handling of the above exception, another exception occurred:
+
+tmpdir = local('/tmp/pytest-of-root/pytest-504/test_download_io_error0')
+nasa_item = Collection(identifier='nasa')
+
+    def test_download_io_error(tmpdir, nasa_item):
+        tmpdir.chdir()
+&gt;       with IaRequestsMock() as rsps:
+
+/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-58438/ovx_eksik_h05_candidate/tests/test_item.py:166: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-58438/ovx_eksik_h05_candidate/.venv/lib/python3.11/site-packages/responses/__init__.py:1006: in __exit__
+    self.stop(allow_assert=True)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = &lt;tests.conftest.IaRequestsMock object at 0x731608b13650&gt;
+allow_assert = True
+
+    def stop(self, allow_assert: bool = True) -&gt; None:
+        if self._patcher:
+            # prevent stopping unstarted patchers
+            self._patcher.stop()
+    
+            # once patcher is stopped, clean it. This is required to create a new
+            # fresh patcher on self.start()
+            self._patcher = None
+    
+        if not self.assert_all_requests_are_fired:
+            return
+    
+        if not allow_assert:
+            return
+    
+        not_called = [m for m in self.registered() if m.call_count == 0]
+        if not_called:
+&gt;           raise AssertionError(
+                "Not all requests have been executed {!r}".format(
+                    [(match.method, match.url) for match in not_called]
+                )
+            )
+E           AssertionError: Not all requests have been executed [('GET', re.compile('https://archive.org/download/.*'))]
+
+/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-58438/ovx_eksik_h05_candidate/.venv/lib/python3.11/site-packages/responses/__init__.py:1246: AssertionError</failure></testcase><testcase classname="tests.test_item" name="test_download_ignore_errors" time="0.002"><failure message="AssertionError: Not all requests have been executed [('GET', re.compile('https://archive.org/download/.*'))]">tmpdir = local('/tmp/pytest-of-root/pytest-504/test_download_ignore_errors0')
+nasa_item = Collection(identifier='nasa')
+
+    def test_download_ignore_errors(tmpdir, nasa_item):
+        with IaRequestsMock() as rsps:
+            rsps.add(responses.GET, DOWNLOAD_URL_RE,
+                     body='test content',
+                     adding_headers=EXPECTED_LAST_MOD_HEADER)
+&gt;           nasa_item.download(files='nasa_meta.xml')
+
+/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-58438/ovx_eksik_h05_candidate/tests/test_item.py:181: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-58438/ovx_eksik_h05_candidate/internetarchive/item.py:785: in download
+    r = f.download(path, verbose, ignore_existing, checksum, checksum_archive,
+/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-58438/ovx_eksik_h05_candidate/internetarchive/files.py:243: in download
+    file_path = utils.sanitize_filepath(file_path)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-58438/ovx_eksik_h05_candidate/internetarchive/utils.py:494: in sanitize_filepath
+    sanitized_filename = sanitize_filename(filename, avoid_colon)
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-58438/ovx_eksik_h05_candidate/internetarchive/utils.py:511: in sanitize_filename
+    if is_windows():
+       ^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def is_windows() -&gt; bool:
+        return (
+&gt;           platform.system().lower() == "windows"
+            ^^^^^^^^
+            or sys.platform.startswith("win")
+        )
+E       NameError: name 'platform' is not defined
+
+/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-58438/ovx_eksik_h05_candidate/internetarchive/utils.py:471: NameError
+
+During handling of the above exception, another exception occurred:
+
+tmpdir = local('/tmp/pytest-of-root/pytest-504/test_download_ignore_errors0')
+nasa_item = Collection(identifier='nasa')
+
+    def test_download_ignore_errors(tmpdir, nasa_item):
+&gt;       with IaRequestsMock() as rsps:
+
+/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-58438/ovx_eksik_h05_candidate/tests/test_item.py:177: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-58438/ovx_eksik_h05_candidate/.venv/lib/python3.11/site-packages/responses/__init__.py:1006: in __exit__
+    self.stop(allow_assert=True)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = &lt;tests.conftest.IaRequestsMock object at 0x731608b80c10&gt;
+allow_assert = True
+
+    def stop(self, allow_assert: bool = True) -&gt; None:
+        if self._patcher:
+            # prevent stopping unstarted patchers
+            self._patcher.stop()
+    
+            # once patcher is stopped, clean it. This is required to create a new
+            # fresh patcher on self.start()
+            self._patcher = None
+    
+        if not self.assert_all_requests_are_fired:
+            return
+    
+        if not allow_assert:
+            return
+    
+        not_called = [m for m in self.registered() if m.call_count == 0]
+        if not_called:
+&gt;           raise AssertionError(
+                "Not all requests have been executed {!r}".format(
+                    [(match.method, match.url) for match in not_called]
+                )
+            )
+E           AssertionError: Not all requests have been executed [('GET', re.compile('https://archive.org/download/.*'))]
+
+/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-58438/ovx_eksik_h05_candidate/.venv/lib/python3.11/site-packages/responses/__init__.py:1246: AssertionError</failure></testcase><testcase classname="tests.test_item" name="test_download_ignore_existing" time="0.002"><failure message="NameError: name 'platform' is not defined">tmpdir = local('/tmp/pytest-of-root/pytest-504/test_download_ignore_existing0')
+nasa_item = Collection(identifier='nasa')
+
+    def test_download_ignore_existing(tmpdir, nasa_item):
+        tmpdir.chdir()
+        with IaRequestsMock(
+                assert_all_requests_are_fired=False) as rsps:
+            rsps.add(responses.GET, DOWNLOAD_URL_RE,
+                     body='test content',
+                     adding_headers=EXPECTED_LAST_MOD_HEADER)
+&gt;           nasa_item.download(files='nasa_meta.xml', ignore_existing=True)
+
+/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-58438/ovx_eksik_h05_candidate/tests/test_item.py:192: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-58438/ovx_eksik_h05_candidate/internetarchive/item.py:785: in download
+    r = f.download(path, verbose, ignore_existing, checksum, checksum_archive,
+/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-58438/ovx_eksik_h05_candidate/internetarchive/files.py:243: in download
+    file_path = utils.sanitize_filepath(file_path)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-58438/ovx_eksik_h05_candidate/internetarchive/utils.py:494: in sanitize_filepath
+    sanitized_filename = sanitize_filename(filename, avoid_colon)
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-58438/ovx_eksik_h05_candidate/internetarchive/utils.py:511: in sanitize_filename
+    if is_windows():
+       ^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def is_windows() -&gt; bool:
+        return (
+&gt;           platform.system().lower() == "windows"
+            ^^^^^^^^
+            or sys.platform.startswith("win")
+        )
+E       NameError: name 'platform' is not defined
+
+/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-58438/ovx_eksik_h05_candidate/internetarchive/utils.py:471: NameError</failure></testcase><testcase classname="tests.test_item" name="test_download_checksum" time="0.002"><failure message="AssertionError: Not all requests have been executed [('GET', re.compile('https://archive.org/download/.*')), ('GET', re.compile('https://archive.org/download/.*'))]">tmpdir = local('/tmp/pytest-of-root/pytest-504/test_download_checksum0')
+caplog = &lt;_pytest.logging.LogCaptureFixture object at 0x731608da7890&gt;
+
+    def test_download_checksum(tmpdir, caplog):
+        tmpdir.chdir()
+    
+        # test overwrite based on checksum.
+        if os.path.exists('nasa/nasa_meta.xml'):
+            os.remove('nasa/nasa_meta.xml')
+        with IaRequestsMock() as rsps:
+            rsps.add_metadata_mock('nasa')
+            rsps.add(responses.GET, DOWNLOAD_URL_RE,
+                     body='test content',
+                     adding_headers=EXPECTED_LAST_MOD_HEADER)
+            rsps.add(responses.GET, DOWNLOAD_URL_RE,
+                     body='overwrite based on md5',
+                     adding_headers=EXPECTED_LAST_MOD_HEADER)
+    
+            nasa_item = get_item('nasa')
+&gt;           nasa_item.download(files='nasa_meta.xml')
+
+/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-58438/ovx_eksik_h05_candidate/tests/test_item.py:218: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-58438/ovx_eksik_h05_candidate/internetarchive/item.py:785: in download
+    r = f.download(path, verbose, ignore_existing, checksum, checksum_archive,
+/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-58438/ovx_eksik_h05_candidate/internetarchive/files.py:243: in download
+    file_path = utils.sanitize_filepath(file_path)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-58438/ovx_eksik_h05_candidate/internetarchive/utils.py:494: in sanitize_filepath
+    sanitized_filename = sanitize_filename(filename, avoid_colon)
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-58438/ovx_eksik_h05_candidate/internetarchive/utils.py:511: in sanitize_filename
+    if is_windows():
+       ^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def is_windows() -&gt; bool:
+        return (
+&gt;           platform.system().lower() == "windows"
+            ^^^^^^^^
+            or sys.platform.startswith("win")
+        )
+E       NameError: name 'platform' is not defined
+
+/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-58438/ovx_eksik_h05_candidate/internetarchive/utils.py:471: NameError
+
+During handling of the above exception, another exception occurred:
+
+tmpdir = local('/tmp/pytest-of-root/pytest-504/test_download_checksum0')
+caplog = &lt;_pytest.logging.LogCaptureFixture object at 0x731608da7890&gt;
+
+    def test_download_checksum(tmpdir, caplog):
+        tmpdir.chdir()
+    
+        # test overwrite based on checksum.
+        if os.path.exists('nasa/nasa_meta.xml'):
+            os.remove('nasa/nasa_meta.xml')
+&gt;       with IaRequestsMock() as rsps:
+
+/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-58438/ovx_eksik_h05_candidate/tests/test_item.py:208: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-58438/ovx_eksik_h05_candidate/.venv/lib/python3.11/site-packages/responses/__init__.py:1006: in __exit__
+    self.stop(allow_assert=True)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = &lt;tests.conftest.IaRequestsMock object at 0x731608da5810&gt;
+allow_assert = True
+
+    def stop(self, allow_assert: bool = True) -&gt; None:
+        if self._patcher:
+            # prevent stopping unstarted patchers
+            self._patcher.stop()
+    
+            # once patcher is stopped, clean it. This is required to create a new
+            # fresh patcher on self.start()
+            self._patcher = None
+    
+        if not self.assert_all_requests_are_fired:
+            return
+    
+        if not allow_assert:
+            return
+    
+        not_called = [m for m in self.registered() if m.call_count == 0]
+        if not_called:
+&gt;           raise AssertionError(
+                "Not all requests have been executed {!r}".format(
+                    [(match.method, match.url) for match in not_called]
+                )
+            )
+E           AssertionError: Not all requests have been executed [('GET', re.compile('https://archive.org/download/.*')), ('GET', re.compile('https://archive.org/download/.*'))]
+
+/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-58438/ovx_eksik_h05_candidate/.venv/lib/python3.11/site-packages/responses/__init__.py:1246: AssertionError</failure></testcase><testcase classname="tests.test_item" name="test_download_destdir" time="0.002"><failure message="AssertionError: Not all requests have been executed [('GET', re.compile('https://archive.org/download/.*'))]">tmpdir = local('/tmp/pytest-of-root/pytest-504/test_download_destdir0')
+nasa_item = Collection(identifier='nasa')
+
+    def test_download_destdir(tmpdir, nasa_item):
+        tmpdir.chdir()
+        with IaRequestsMock() as rsps:
+            rsps.add(responses.GET, DOWNLOAD_URL_RE,
+                     body='new destdir',
+                     adding_headers=EXPECTED_LAST_MOD_HEADER)
+            dest = os.path.join(str(tmpdir), 'new destdir')
+&gt;           nasa_item.download(files='nasa_meta.xml', destdir=dest)
+
+/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-58438/ovx_eksik_h05_candidate/tests/test_item.py:244: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-58438/ovx_eksik_h05_candidate/internetarchive/item.py:785: in download
+    r = f.download(path, verbose, ignore_existing, checksum, checksum_archive,
+/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-58438/ovx_eksik_h05_candidate/internetarchive/files.py:243: in download
+    file_path = utils.sanitize_filepath(file_path)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-58438/ovx_eksik_h05_candidate/internetarchive/utils.py:494: in sanitize_filepath
+    sanitized_filename = sanitize_filename(filename, avoid_colon)
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-58438/ovx_eksik_h05_candidate/internetarchive/utils.py:511: in sanitize_filename
+    if is_windows():
+       ^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def is_windows() -&gt; bool:
+        return (
+&gt;           platform.system().lower() == "windows"
+            ^^^^^^^^
+            or sys.platform.startswith("win")
+        )
+E       NameError: name 'platform' is not defined
+
+/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-58438/ovx_eksik_h05_candidate/internetarchive/utils.py:471: NameError
+
+During handling of the above exception, another exception occurred:
+
+tmpdir = local('/tmp/pytest-of-root/pytest-504/test_download_destdir0')
+nasa_item = Collection(identifier='nasa')
+
+    def test_download_destdir(tmpdir, nasa_item):
+        tmpdir.chdir()
+&gt;       with IaRequestsMock() as rsps:
+
+/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-58438/ovx_eksik_h05_candidate/tests/test_item.py:239: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-58438/ovx_eksik_h05_candidate/.venv/lib/python3.11/site-packages/responses/__init__.py:1006: in __exit__
+    self.stop(allow_assert=True)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = &lt;tests.conftest.IaRequestsMock object at 0x731608a838d0&gt;
+allow_assert = True
+
+    def stop(self, allow_assert: bool = True) -&gt; None:
+        if self._patcher:
+            # prevent stopping unstarted patchers
+            self._patcher.stop()
+    
+            # once patcher is stopped, clean it. This is required to create a new
+            # fresh patcher on self.start()
+            self._patcher = None
+    
+        if not self.assert_all_requests_are_fired:
+            return
+    
+        if not allow_assert:
+            return
+    
+        not_called = [m for m in self.registered() if m.call_count == 0]
+        if not_called:
+&gt;           raise AssertionError(
+                "Not all requests have been executed {!r}".format(
+                    [(match.method, match.url) for match in not_called]
+                )
+            )
+E           AssertionError: Not all requests have been executed [('GET', re.compile('https://archive.org/download/.*'))]
+
+/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-58438/ovx_eksik_h05_candidate/.venv/lib/python3.11/site-packages/responses/__init__.py:1246: AssertionError</failure></testcase><testcase classname="tests.test_item" name="test_download_no_directory" time="0.003"><failure message="AssertionError: Not all requests have been executed [('GET', re.compile('https://archive.org/download/.*'))]">tmpdir = local('/tmp/pytest-of-root/pytest-504/test_download_no_directory0')
+nasa_item = Collection(identifier='nasa')
+
+    def test_download_no_directory(tmpdir, nasa_item):
+        url_re = re.compile(f'{PROTOCOL}//archive.org/download/.*')
+        tmpdir.chdir()
+        with IaRequestsMock() as rsps:
+            rsps.add(responses.GET, url_re,
+                     body='no dest dir',
+                     adding_headers=EXPECTED_LAST_MOD_HEADER)
+&gt;           nasa_item.download(files='nasa_meta.xml', no_directory=True)
+
+/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-58438/ovx_eksik_h05_candidate/tests/test_item.py:257: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-58438/ovx_eksik_h05_candidate/internetarchive/item.py:785: in download
+    r = f.download(path, verbose, ignore_existing, checksum, checksum_archive,
+/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-58438/ovx_eksik_h05_candidate/internetarchive/files.py:243: in download
+    file_path = utils.sanitize_filepath(file_path)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-58438/ovx_eksik_h05_candidate/internetarchive/utils.py:494: in sanitize_filepath
+    sanitized_filename = sanitize_filename(filename, avoid_colon)
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-58438/ovx_eksik_h05_candidate/internetarchive/utils.py:511: in sanitize_filename
+    if is_windows():
+       ^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def is_windows() -&gt; bool:
+        return (
+&gt;           platform.system().lower() == "windows"
+            ^^^^^^^^
+            or sys.platform.startswith("win")
+        )
+E       NameError: name 'platform' is not defined
+
+/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-58438/ovx_eksik_h05_candidate/internetarchive/utils.py:471: NameError
+
+During handling of the above exception, another exception occurred:
+
+tmpdir = local('/tmp/pytest-of-root/pytest-504/test_download_no_directory0')
+nasa_item = Collection(identifier='nasa')
+
+    def test_download_no_directory(tmpdir, nasa_item):
+        url_re = re.compile(f'{PROTOCOL}//archive.org/download/.*')
+        tmpdir.chdir()
+&gt;       with IaRequestsMock() as rsps:
+
+/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-58438/ovx_eksik_h05_candidate/tests/test_item.py:253: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-58438/ovx_eksik_h05_candidate/.venv/lib/python3.11/site-packages/responses/__init__.py:1006: in __exit__
+    self.stop(allow_assert=True)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = &lt;tests.conftest.IaRequestsMock object at 0x731608e26d50&gt;
+allow_assert = True
+
+    def stop(self, allow_assert: bool = True) -&gt; None:
+        if self._patcher:
+            # prevent stopping unstarted patchers
+            self._patcher.stop()
+    
+            # once patcher is stopped, clean it. This is required to create a new
+            # fresh patcher on self.start()
+            self._patcher = None
+    
+        if not self.assert_all_requests_are_fired:
+            return
+    
+        if not allow_assert:
+            return
+    
+        not_called = [m for m in self.registered() if m.call_count == 0]
+        if not_called:
+&gt;           raise AssertionError(
+                "Not all requests have been executed {!r}".format(
+                    [(match.method, match.url) for match in not_called]
+                )
+            )
+E           AssertionError: Not all requests have been executed [('GET', re.compile('https://archive.org/download/.*'))]
+
+/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-58438/ovx_eksik_h05_candidate/.venv/lib/python3.11/site-packages/responses/__init__.py:1246: AssertionError</failure></testcase><testcase classname="tests.test_item" name="test_download_dry_run" time="0.002" /><testcase classname="tests.test_item" name="test_download_dry_run_on_the_fly_formats" time="0.003" /><testcase classname="tests.test_item" name="test_download_verbose" time="0.003"><failure message="NameError: name 'platform' is not defined">tmpdir = local('/tmp/pytest-of-root/pytest-504/test_download_verbose0')
+capsys = &lt;_pytest.capture.CaptureFixture object at 0x731608ce5e10&gt;
+nasa_item = Collection(identifier='nasa')
+
+    def test_download_verbose(tmpdir, capsys, nasa_item):
+        tmpdir.chdir()
+        with IaRequestsMock(assert_all_requests_are_fired=False) as rsps:
+            headers = {'content-length': '11'}
+            headers.update(EXPECTED_LAST_MOD_HEADER)
+            rsps.add(responses.GET, DOWNLOAD_URL_RE,
+                     body='no dest dir',
+                     adding_headers=headers)
+&gt;           nasa_item.download(files='nasa_meta.xml', verbose=True)
+
+/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-58438/ovx_eksik_h05_candidate/tests/test_item.py:298: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-58438/ovx_eksik_h05_candidate/internetarchive/item.py:785: in download
+    r = f.download(path, verbose, ignore_existing, checksum, checksum_archive,
+/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-58438/ovx_eksik_h05_candidate/internetarchive/files.py:243: in download
+    file_path = utils.sanitize_filepath(file_path)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-58438/ovx_eksik_h05_candidate/internetarchive/utils.py:494: in sanitize_filepath
+    sanitized_filename = sanitize_filename(filename, avoid_colon)
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-58438/ovx_eksik_h05_candidate/internetarchive/utils.py:511: in sanitize_filename
+    if is_windows():
+       ^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def is_windows() -&gt; bool:
+        return (
+&gt;           platform.system().lower() == "windows"
+            ^^^^^^^^
+            or sys.platform.startswith("win")
+        )
+E       NameError: name 'platform' is not defined
+
+/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-58438/ovx_eksik_h05_candidate/internetarchive/utils.py:471: NameError</failure></testcase><testcase classname="tests.test_item" name="test_download_dark_item" time="0.002" /><testcase classname="tests.test_item" name="test_upload" time="0.002" /><testcase classname="tests.test_item" name="test_upload_validate_identifier" time="3.744" /><testcase classname="tests.test_item" name="test_upload_secure_session" time="0.002" /><testcase classname="tests.test_item" name="test_upload_metadata" time="0.002" /><testcase classname="tests.test_item" name="test_upload_503" time="0.109" /><testcase classname="tests.test_item" name="test_upload_file_keys" time="0.002" /><testcase classname="tests.test_item" name="test_upload_dir" time="0.004" /><testcase classname="tests.test_item" name="test_upload_queue_derive" time="0.002" /><testcase classname="tests.test_item" name="test_upload_delete" time="0.004" /><testcase classname="tests.test_item" name="test_upload_checksum" time="0.003" /><testcase classname="tests.test_item" name="test_modify_metadata" time="0.007" /><testcase classname="tests.test_iarequest" name="test_metadata_patch_operations[metadata0-expected0]" time="0.000" /><testcase classname="tests.test_iarequest" name="test_metadata_patch_operations[metadata1-expected1]" time="0.000" /><testcase classname="tests.test_iarequest" name="test_metadata_patch_operations[metadata2-expected2]" time="0.000" /><testcase classname="tests.test_iarequest" name="test_file_metadata_patch_operations[metadata0-expected0]" time="0.000" /><testcase classname="tests.test_iarequest" name="test_file_metadata_patch_operations[metadata1-expected1]" time="0.000" /><testcase classname="tests.test_iarequest" name="test_file_metadata_patch_operations[metadata2-expected2]" time="0.000" /><testcase classname="tests.test_iarequest" name="test_target_patch_add_and_replace[metadata0-expected0]" time="0.000" /><testcase classname="tests.test_iarequest" name="test_target_patch_append_list[metadata0-expected0]" time="0.000" /><testcase classname="tests.test_iarequest" name="test_target_patch_append_list[metadata1-expected1]" time="0.000" /><testcase classname="tests.test_iarequest" name="test_metadata_request_patch_key" time="0.001" /><testcase classname="tests.test_iarequest" name="test_metadata_header_uri_encoding[http://example.com/foo bar?q=\u2713-uri(http%3A//example.com/foo%20bar%3Fq%3D%E2%9C%93)]" time="0.000" /><testcase classname="tests.test_exceptions" name="test_AuthenticationError" time="0.000" /><testcase classname="tests.test_api" name="test_get_session_with_config" time="0.000" /><testcase classname="tests.test_api" name="test_get_session_with_config_file" time="0.001" /><testcase classname="tests.test_api" name="test_get_item" time="0.001" /><testcase classname="tests.test_api" name="test_get_item_with_config" time="0.001" /><testcase classname="tests.test_api" name="test_get_item_with_config_file" time="0.002" /><testcase classname="tests.test_api" name="test_get_item_with_archive_session" time="0.001" /><testcase classname="tests.test_api" name="test_get_item_with_kwargs" time="6.021" /><testcase classname="tests.test_api" name="test_get_files" time="0.001" /><testcase classname="tests.test_api" name="test_get_files_with_get_item_kwargs" time="0.005" /><testcase classname="tests.test_api" name="test_get_files_non_existing" time="0.001" /><testcase classname="tests.test_api" name="test_get_files_multiple" time="0.001" /><testcase classname="tests.test_api" name="test_get_files_formats" time="0.002" /><testcase classname="tests.test_api" name="test_get_files_glob_pattern" time="0.001" /><testcase classname="tests.test_api" name="test_modify_metadata" time="0.001" /><testcase classname="tests.test_api" name="test_upload" time="0.002" /><testcase classname="tests.test_api" name="test_upload_validate_identifier" time="0.693" /><testcase classname="tests.test_api" name="test_download" time="0.002"><failure message="AssertionError: Not all requests have been executed [('GET', 'https://archive.org/download/nasa/nasa_meta.xml')]">tmpdir = local('/tmp/pytest-of-root/pytest-504/test_download1')
+
+    def test_download(tmpdir):
+        tmpdir.chdir()
+        last_mod_header = {"Last-Modified": "Tue, 14 Nov 2023 20:25:48 GMT"}
+        with IaRequestsMock() as rsps:
+            rsps.add(responses.GET,
+                     f'{PROTOCOL}//archive.org/download/nasa/nasa_meta.xml',
+                     body='test content',
+                     adding_headers=last_mod_header)
+            rsps.add_metadata_mock('nasa')
+&gt;           download('nasa', 'nasa_meta.xml')
+
+/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-58438/ovx_eksik_h05_candidate/tests/test_api.py:271: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-58438/ovx_eksik_h05_candidate/internetarchive/api.py:368: in download
+    r = item.download(
+/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-58438/ovx_eksik_h05_candidate/internetarchive/item.py:785: in download
+    r = f.download(path, verbose, ignore_existing, checksum, checksum_archive,
+/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-58438/ovx_eksik_h05_candidate/internetarchive/files.py:243: in download
+    file_path = utils.sanitize_filepath(file_path)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-58438/ovx_eksik_h05_candidate/internetarchive/utils.py:494: in sanitize_filepath
+    sanitized_filename = sanitize_filename(filename, avoid_colon)
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-58438/ovx_eksik_h05_candidate/internetarchive/utils.py:511: in sanitize_filename
+    if is_windows():
+       ^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def is_windows() -&gt; bool:
+        return (
+&gt;           platform.system().lower() == "windows"
+            ^^^^^^^^
+            or sys.platform.startswith("win")
+        )
+E       NameError: name 'platform' is not defined
+
+/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-58438/ovx_eksik_h05_candidate/internetarchive/utils.py:471: NameError
+
+During handling of the above exception, another exception occurred:
+
+tmpdir = local('/tmp/pytest-of-root/pytest-504/test_download1')
+
+    def test_download(tmpdir):
+        tmpdir.chdir()
+        last_mod_header = {"Last-Modified": "Tue, 14 Nov 2023 20:25:48 GMT"}
+&gt;       with IaRequestsMock() as rsps:
+
+/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-58438/ovx_eksik_h05_candidate/tests/test_api.py:265: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-58438/ovx_eksik_h05_candidate/.venv/lib/python3.11/site-packages/responses/__init__.py:1006: in __exit__
+    self.stop(allow_assert=True)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = &lt;tests.conftest.IaRequestsMock object at 0x731608963c50&gt;
+allow_assert = True
+
+    def stop(self, allow_assert: bool = True) -&gt; None:
+        if self._patcher:
+            # prevent stopping unstarted patchers
+            self._patcher.stop()
+    
+            # once patcher is stopped, clean it. This is required to create a new
+            # fresh patcher on self.start()
+            self._patcher = None
+    
+        if not self.assert_all_requests_are_fired:
+            return
+    
+        if not allow_assert:
+            return
+    
+        not_called = [m for m in self.registered() if m.call_count == 0]
+        if not_called:
+&gt;           raise AssertionError(
+                "Not all requests have been executed {!r}".format(
+                    [(match.method, match.url) for match in not_called]
+                )
+            )
+E           AssertionError: Not all requests have been executed [('GET', 'https://archive.org/download/nasa/nasa_meta.xml')]
+
+/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-58438/ovx_eksik_h05_candidate/.venv/lib/python3.11/site-packages/responses/__init__.py:1246: AssertionError</failure></testcase><testcase classname="tests.test_api" name="test_search_items" time="0.002" /><testcase classname="tests.test_api" name="test_search_items_with_fields" time="0.001" /><testcase classname="tests.test_api" name="test_search_items_as_items" time="0.001" /><testcase classname="tests.test_api" name="test_search_items_fts" time="0.001" /><testcase classname="tests.test_api" name="test_page_row_specification" time="0.003" /><testcase classname="tests.cli.test_cli_utils" name="test_get_args_dict" time="0.000" /><testcase classname="tests.cli.test_cli_utils" name="test_get_args_dict_query_string" time="0.000" /><testcase classname="tests.cli.test_ia_search" name="test_ia_search_itemlist" time="0.005" /><testcase classname="tests.cli.test_ia_search" name="test_ia_search_num_found" time="0.005" /><testcase classname="tests.cli.test_ia_upload" name="test_ia_upload" time="0.007" /><testcase classname="tests.cli.test_ia_upload" name="test_ia_upload_invalid_identifier" time="0.005" /><testcase classname="tests.cli.test_ia_upload" name="test_ia_upload_status_check" time="0.008" /><testcase classname="tests.cli.test_ia_upload" name="test_ia_upload_debug" time="0.006" /><testcase classname="tests.cli.test_ia_upload" name="test_ia_upload_403" time="0.006" /><testcase classname="tests.cli.test_ia_upload" name="test_ia_upload_invalid_cmd" time="0.004" /><testcase classname="tests.cli.test_ia_upload" name="test_ia_upload_size_hint" time="0.006" /><testcase classname="tests.cli.test_ia_upload" name="test_ia_upload_automatic_size_hint_files" time="0.007" /><testcase classname="tests.cli.test_ia_upload" name="test_ia_upload_automatic_size_hint_dir" time="0.007" /><testcase classname="tests.cli.test_ia_upload" name="test_ia_upload_unicode" time="0.007" /><testcase classname="tests.cli.test_ia_upload" name="test_ia_upload_remote_name" time="0.006" /><testcase classname="tests.cli.test_ia_upload" name="test_ia_upload_stdin" time="0.007" /><testcase classname="tests.cli.test_ia_upload" name="test_ia_upload_inexistent_file" time="0.005" /><testcase classname="tests.cli.test_ia_upload" name="test_ia_upload_spreadsheet" time="0.008" /><testcase classname="tests.cli.test_ia_upload" name="test_ia_upload_spreadsheet_item_column" time="0.008" /><testcase classname="tests.cli.test_ia_upload" name="test_ia_upload_spreadsheet_item_and_identifier_column" time="0.007" /><testcase classname="tests.cli.test_ia_upload" name="test_ia_upload_spreadsheet_missing_identifier" time="0.005" /><testcase classname="tests.cli.test_ia_upload" name="test_ia_upload_spreadsheet_empty_identifier" time="0.005" /><testcase classname="tests.cli.test_ia_upload" name="test_ia_upload_spreadsheet_bom" time="0.006" /><testcase classname="tests.cli.test_ia_upload" name="test_ia_upload_checksum" time="0.018" /><testcase classname="tests.cli.test_ia_upload" name="test_ia_upload_keep_directories" time="0.025" /><testcase classname="tests.cli.test_ia" name="test_ia" time="0.432" /><testcase classname="tests.cli.test_ia_metadata" name="test_ia_metadata_exists" time="0.010" /><testcase classname="tests.cli.test_ia_metadata" name="test_ia_metadata_formats" time="0.006" /><testcase classname="tests.cli.test_ia_metadata" name="test_ia_metadata_modify" time="0.007" /><testcase classname="tests.cli.test_ia_list" name="test_ia_list" time="0.005" /><testcase classname="tests.cli.test_ia_list" name="test_ia_list_verbose" time="0.005" /><testcase classname="tests.cli.test_ia_list" name="test_ia_list_all" time="0.006" /><testcase classname="tests.cli.test_ia_list" name="test_ia_list_location" time="0.006" /><testcase classname="tests.cli.test_ia_list" name="test_ia_list_columns" time="0.010" /><testcase classname="tests.cli.test_ia_list" name="test_ia_list_glob" time="0.005" /><testcase classname="tests.cli.test_ia_list" name="test_ia_list_format" time="0.006" /><testcase classname="tests.cli.test_ia_list" name="test_ia_list_non_existing" time="0.005" /><testcase classname="tests.cli.test_ia_download" name="test_glob" time="0.582"><failure message="assert 1 == 0&#10; +  where 1 = &lt;Popen: returncode: 1 args: 'ia --insecure download --glob=&quot;*jpg&quot; nasa'&gt;.returncode">tmpdir_ch = local('/tmp/pytest-of-root/pytest-504/test_glob0')
+
+    def test_glob(tmpdir_ch):
+        expected_files = {
+            'globe_west_540.jpg',
+            'globe_west_540_thumb.jpg',
+            'nasa_itemimage.jpg',
+            '__ia_thumb.jpg',
+        }
+    
+&gt;       call_cmd('ia --insecure download --glob="*jpg" nasa')
+
+/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-58438/ovx_eksik_h05_candidate/tests/cli/test_ia_download.py:40: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+cmd = 'ia --insecure download --glob="*jpg" nasa', expected_exit_code = 0
+
+    def call_cmd(cmd, expected_exit_code=0):
+        proc = Popen(cmd, shell=True, stdout=PIPE, stderr=PIPE)  # noqa: S602
+        stdout, stderr = proc.communicate()
+        stdout = stdout.decode('utf-8').strip()
+        stderr = stderr.decode('utf-8').strip()
+        if proc.returncode != expected_exit_code:
+            print(stdout)
+            print(stderr)
+&gt;           assert proc.returncode == expected_exit_code
+E           assert 1 == 0
+E            +  where 1 = &lt;Popen: returncode: 1 args: 'ia --insecure download --glob="*jpg" nasa'&gt;.returncode
+
+/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-58438/ovx_eksik_h05_candidate/tests/conftest.py:72: AssertionError</failure></testcase><testcase classname="tests.cli.test_ia_download" name="test_exclude" time="0.559"><failure message="assert 1 == 0&#10; +  where 1 = &lt;Popen: returncode: 1 args: 'ia --insecure download --glob=&quot;*jpg&quot; --exclude=...&gt;.returncode">tmpdir_ch = local('/tmp/pytest-of-root/pytest-504/test_exclude0')
+
+    def test_exclude(tmpdir_ch):
+        expected_files = {
+            'globe_west_540.jpg',
+            'nasa_itemimage.jpg',
+        }
+    
+&gt;       call_cmd('ia --insecure download --glob="*jpg" --exclude="*thumb*" nasa')
+
+/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-58438/ovx_eksik_h05_candidate/tests/cli/test_ia_download.py:50: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+cmd = 'ia --insecure download --glob="*jpg" --exclude="*thumb*" nasa'
+expected_exit_code = 0
+
+    def call_cmd(cmd, expected_exit_code=0):
+        proc = Popen(cmd, shell=True, stdout=PIPE, stderr=PIPE)  # noqa: S602
+        stdout, stderr = proc.communicate()
+        stdout = stdout.decode('utf-8').strip()
+        stderr = stderr.decode('utf-8').strip()
+        if proc.returncode != expected_exit_code:
+            print(stdout)
+            print(stderr)
+&gt;           assert proc.returncode == expected_exit_code
+E           assert 1 == 0
+E            +  where 1 = &lt;Popen: returncode: 1 args: 'ia --insecure download --glob="*jpg" --exclude=...&gt;.returncode
+
+/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-58438/ovx_eksik_h05_candidate/tests/conftest.py:72: AssertionError</failure></testcase><testcase classname="tests.cli.test_ia_download" name="test_format" time="0.579"><failure message="assert 1 == 0&#10; +  where 1 = &lt;Popen: returncode: 1 args: 'ia --insecure download --format=&quot;Archive BitTor...&gt;.returncode">tmpdir_ch = local('/tmp/pytest-of-root/pytest-504/test_format0')
+
+    def test_format(tmpdir_ch):
+&gt;       call_cmd('ia --insecure download --format="Archive BitTorrent" nasa')
+
+/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-58438/ovx_eksik_h05_candidate/tests/cli/test_ia_download.py:55: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+cmd = 'ia --insecure download --format="Archive BitTorrent" nasa'
+expected_exit_code = 0
+
+    def call_cmd(cmd, expected_exit_code=0):
+        proc = Popen(cmd, shell=True, stdout=PIPE, stderr=PIPE)  # noqa: S602
+        stdout, stderr = proc.communicate()
+        stdout = stdout.decode('utf-8').strip()
+        stderr = stderr.decode('utf-8').strip()
+        if proc.returncode != expected_exit_code:
+            print(stdout)
+            print(stderr)
+&gt;           assert proc.returncode == expected_exit_code
+E           assert 1 == 0
+E            +  where 1 = &lt;Popen: returncode: 1 args: 'ia --insecure download --format="Archive BitTor...&gt;.returncode
+
+/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-58438/ovx_eksik_h05_candidate/tests/conftest.py:72: AssertionError</failure></testcase><testcase classname="tests.cli.test_ia_download" name="test_on_the_fly_format" time="1.092" /><testcase classname="tests.cli.test_ia_download" name="test_clobber" time="0.559"><failure message="AssertionError: assert 1 == 0&#10; +  where 1 = &lt;Popen: returncode: 1 args: 'ia --insecure download nasa nasa_meta.xml'&gt;.returncode">tmpdir_ch = local('/tmp/pytest-of-root/pytest-504/test_clobber0')
+
+    def test_clobber(tmpdir_ch):
+        cmd = 'ia --insecure download nasa nasa_meta.xml'
+&gt;       call_cmd(cmd)
+
+/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-58438/ovx_eksik_h05_candidate/tests/cli/test_ia_download.py:71: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+cmd = 'ia --insecure download nasa nasa_meta.xml', expected_exit_code = 0
+
+    def call_cmd(cmd, expected_exit_code=0):
+        proc = Popen(cmd, shell=True, stdout=PIPE, stderr=PIPE)  # noqa: S602
+        stdout, stderr = proc.communicate()
+        stdout = stdout.decode('utf-8').strip()
+        stderr = stderr.decode('utf-8').strip()
+        if proc.returncode != expected_exit_code:
+            print(stdout)
+            print(stderr)
+&gt;           assert proc.returncode == expected_exit_code
+E           AssertionError: assert 1 == 0
+E            +  where 1 = &lt;Popen: returncode: 1 args: 'ia --insecure download nasa nasa_meta.xml'&gt;.returncode
+
+/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-58438/ovx_eksik_h05_candidate/tests/conftest.py:72: AssertionError</failure></testcase><testcase classname="tests.cli.test_ia_download" name="test_checksum" time="0.527"><failure message="AssertionError: assert 1 == 0&#10; +  where 1 = &lt;Popen: returncode: 1 args: 'ia --insecure download nasa nasa_meta.xml'&gt;.returncode">tmpdir_ch = local('/tmp/pytest-of-root/pytest-504/test_checksum0')
+
+    def test_checksum(tmpdir_ch):
+&gt;       call_cmd('ia --insecure download nasa nasa_meta.xml')
+
+/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-58438/ovx_eksik_h05_candidate/tests/cli/test_ia_download.py:83: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+cmd = 'ia --insecure download nasa nasa_meta.xml', expected_exit_code = 0
+
+    def call_cmd(cmd, expected_exit_code=0):
+        proc = Popen(cmd, shell=True, stdout=PIPE, stderr=PIPE)  # noqa: S602
+        stdout, stderr = proc.communicate()
+        stdout = stdout.decode('utf-8').strip()
+        stderr = stderr.decode('utf-8').strip()
+        if proc.returncode != expected_exit_code:
+            print(stdout)
+            print(stderr)
+&gt;           assert proc.returncode == expected_exit_code
+E           AssertionError: assert 1 == 0
+E            +  where 1 = &lt;Popen: returncode: 1 args: 'ia --insecure download nasa nasa_meta.xml'&gt;.returncode
+
+/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-58438/ovx_eksik_h05_candidate/tests/conftest.py:72: AssertionError</failure></testcase><testcase classname="tests.cli.test_ia_download" name="test_checksum_archive" time="0.546"><failure message="AssertionError: assert 1 == 0&#10; +  where 1 = &lt;Popen: returncode: 1 args: 'ia --insecure download nasa nasa_meta.xml'&gt;.returncode">tmpdir_ch = local('/tmp/pytest-of-root/pytest-504/test_checksum_archive0')
+
+    def test_checksum_archive(tmpdir_ch):
+&gt;       call_cmd('ia --insecure download nasa nasa_meta.xml')
+
+/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-58438/ovx_eksik_h05_candidate/tests/cli/test_ia_download.py:94: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+cmd = 'ia --insecure download nasa nasa_meta.xml', expected_exit_code = 0
+
+    def call_cmd(cmd, expected_exit_code=0):
+        proc = Popen(cmd, shell=True, stdout=PIPE, stderr=PIPE)  # noqa: S602
+        stdout, stderr = proc.communicate()
+        stdout = stdout.decode('utf-8').strip()
+        stderr = stderr.decode('utf-8').strip()
+        if proc.returncode != expected_exit_code:
+            print(stdout)
+            print(stderr)
+&gt;           assert proc.returncode == expected_exit_code
+E           AssertionError: assert 1 == 0
+E            +  where 1 = &lt;Popen: returncode: 1 args: 'ia --insecure download nasa nasa_meta.xml'&gt;.returncode
+
+/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-58438/ovx_eksik_h05_candidate/tests/conftest.py:72: AssertionError</failure></testcase><testcase classname="tests.cli.test_ia_download" name="test_no_directories" time="0.600"><failure message="AssertionError: assert 1 == 0&#10; +  where 1 = &lt;Popen: returncode: 1 args: 'ia --insecure download --no-directories nasa na...&gt;.returncode">tmpdir_ch = local('/tmp/pytest-of-root/pytest-504/test_no_directories0')
+
+    def test_no_directories(tmpdir_ch):
+&gt;       call_cmd('ia --insecure download --no-directories nasa nasa_meta.xml')
+
+/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-58438/ovx_eksik_h05_candidate/tests/cli/test_ia_download.py:116: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+cmd = 'ia --insecure download --no-directories nasa nasa_meta.xml'
+expected_exit_code = 0
+
+    def call_cmd(cmd, expected_exit_code=0):
+        proc = Popen(cmd, shell=True, stdout=PIPE, stderr=PIPE)  # noqa: S602
+        stdout, stderr = proc.communicate()
+        stdout = stdout.decode('utf-8').strip()
+        stderr = stderr.decode('utf-8').strip()
+        if proc.returncode != expected_exit_code:
+            print(stdout)
+            print(stderr)
+&gt;           assert proc.returncode == expected_exit_code
+E           AssertionError: assert 1 == 0
+E            +  where 1 = &lt;Popen: returncode: 1 args: 'ia --insecure download --no-directories nasa na...&gt;.returncode
+
+/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-58438/ovx_eksik_h05_candidate/tests/conftest.py:72: AssertionError</failure></testcase><testcase classname="tests.cli.test_ia_download" name="test_destdir" time="0.684"><failure message="AssertionError: assert 1 == 0&#10; +  where 1 = &lt;Popen: returncode: 1 args: 'ia --insecure download --destdir=thisdirdoesnot...&gt;.returncode">tmpdir_ch = local('/tmp/pytest-of-root/pytest-504/test_destdir0')
+
+    def test_destdir(tmpdir_ch):
+        cmd = 'ia --insecure download --destdir=thisdirdoesnotexist/ nasa nasa_meta.xml'
+        stdout, stderr = call_cmd(cmd, expected_exit_code=2)
+    
+        assert "--destdir: 'thisdirdoesnotexist/' is not a valid directory" in stderr
+    
+        tmpdir_ch.mkdir('thisdirdoesnotexist/')
+&gt;       call_cmd(cmd)
+
+/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-58438/ovx_eksik_h05_candidate/tests/cli/test_ia_download.py:127: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+cmd = 'ia --insecure download --destdir=thisdirdoesnotexist/ nasa nasa_meta.xml'
+expected_exit_code = 0
+
+    def call_cmd(cmd, expected_exit_code=0):
+        proc = Popen(cmd, shell=True, stdout=PIPE, stderr=PIPE)  # noqa: S602
+        stdout, stderr = proc.communicate()
+        stdout = stdout.decode('utf-8').strip()
+        stderr = stderr.decode('utf-8').strip()
+        if proc.returncode != expected_exit_code:
+            print(stdout)
+            print(stderr)
+&gt;           assert proc.returncode == expected_exit_code
+E           AssertionError: assert 1 == 0
+E            +  where 1 = &lt;Popen: returncode: 1 args: 'ia --insecure download --destdir=thisdirdoesnot...&gt;.returncode
+
+/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-58438/ovx_eksik_h05_candidate/tests/conftest.py:72: AssertionError</failure></testcase><testcase classname="tests.cli.test_ia_download" name="test_no_change_timestamp" time="0.548"><failure message="AssertionError: assert 1 == 0&#10; +  where 1 = &lt;Popen: returncode: 1 args: 'ia --insecure download --no-change-timestamp nasa'&gt;.returncode">tmpdir_ch = local('/tmp/pytest-of-root/pytest-504/test_no_change_timestamp0')
+
+    def test_no_change_timestamp(tmpdir_ch):
+        # TODO: Handle the case of daylight savings time
+    
+        now = time.time()
+&gt;       call_cmd('ia --insecure download --no-change-timestamp nasa')
+
+/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-58438/ovx_eksik_h05_candidate/tests/cli/test_ia_download.py:141: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+cmd = 'ia --insecure download --no-change-timestamp nasa'
+expected_exit_code = 0
+
+    def call_cmd(cmd, expected_exit_code=0):
+        proc = Popen(cmd, shell=True, stdout=PIPE, stderr=PIPE)  # noqa: S602
+        stdout, stderr = proc.communicate()
+        stdout = stdout.decode('utf-8').strip()
+        stderr = stderr.decode('utf-8').strip()
+        if proc.returncode != expected_exit_code:
+            print(stdout)
+            print(stderr)
+&gt;           assert proc.returncode == expected_exit_code
+E           AssertionError: assert 1 == 0
+E            +  where 1 = &lt;Popen: returncode: 1 args: 'ia --insecure download --no-change-timestamp nasa'&gt;.returncode
+
+/mnt/data/ngoctanbui/vul4py/vul4py_v2/workspaces/CVE-2025-58438/ovx_eksik_h05_candidate/tests/conftest.py:72: AssertionError</failure></testcase></testsuite></testsuites>

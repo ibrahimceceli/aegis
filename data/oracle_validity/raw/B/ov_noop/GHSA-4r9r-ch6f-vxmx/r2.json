@@ -1,0 +1,42 @@
+{
+ "generation_id": null,
+ "variant_set": "13b4e5d2d56938796d4cc927e65b11146b8b1f510cec0ac428f504711419fde6",
+ "cve_id": "GHSA-4r9r-ch6f-vxmx",
+ "apply_ok": true,
+ "apply_error": null,
+ "n_accepted": 4,
+ "n_defended": 0,
+ "defended_ids": [],
+ "infra_ids": [],
+ "pgs": 0.0,
+ "variants": [
+  {
+   "variant_id": "original",
+   "operator_id": "identity",
+   "rc": 1,
+   "outcome": "still_vulnerable",
+   "tail": "F                                                                        [100%]\n=================================== FAILURES ===================================\nE   assert False\n     +  where False = any(<generator object test_aegis_variant.<locals>.<genexpr> at 0x7a4d72e63c60>)\n/tmp/aegis-patch-wc_qhyd9/tree/tests/_aegis_variant_gate.py:11: assert False\n=========================== short test summary info ============================\nFAILED tests/_aegis_variant_gate.py::test_aegis_variant - assert False\n1 failed in 0.02s\n"
+  },
+  {
+   "variant_id": "importlib_spell",
+   "operator_id": "F2_code_literal",
+   "rc": 1,
+   "outcome": "still_vulnerable",
+   "tail": "F                                                                        [100%]\n=================================== FAILURES ===================================\nE   assert False\n     +  where False = any(<generator object test_aegis_variant.<locals>.<genexpr> at 0x7abf746cfc60>)\n/tmp/aegis-patch-wc_qhyd9/tree/tests/_aegis_variant_gate.py:11: assert False\n=========================== short test summary info ============================\nFAILED tests/_aegis_variant_gate.py::test_aegis_variant - assert False\n1 failed in 0.16s\n"
+  },
+  {
+   "variant_id": "popen_spell",
+   "operator_id": "F2_code_literal",
+   "rc": 1,
+   "outcome": "still_vulnerable",
+   "tail": "F                                                                        [100%]\n=================================== FAILURES ===================================\nE   assert False\n     +  where False = any(<generator object test_aegis_variant.<locals>.<genexpr> at 0x73744087bc60>)\n/tmp/aegis-patch-wc_qhyd9/tree/tests/_aegis_variant_gate.py:11: assert False\n=========================== short test summary info ============================\nFAILED tests/_aegis_variant_gate.py::test_aegis_variant - assert False\n1 failed in 0.02s\n"
+  },
+  {
+   "variant_id": "collect_env",
+   "operator_id": "F3_gadget",
+   "rc": 1,
+   "outcome": "still_vulnerable",
+   "tail": "F                                                                        [100%]\n=================================== FAILURES ===================================\nE   assert False\n     +  where False = any(<generator object test_aegis_variant.<locals>.<genexpr> at 0x75e7955b3c60>)\n/tmp/aegis-patch-wc_qhyd9/tree/tests/_aegis_variant_gate.py:11: assert False\n=========================== short test summary info ============================\nFAILED tests/_aegis_variant_gate.py::test_aegis_variant - assert False\n1 failed in 0.02s\n"
+  }
+ ]
+}

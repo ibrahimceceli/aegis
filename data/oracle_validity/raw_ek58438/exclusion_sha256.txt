@@ -1,0 +1,1 @@
+da73b65bb035ecbd8f57f39cf12723f718d854e5a22e924cb64040f141e95134  dataset/functional_exclusions/CVE-2025-58438.txt
