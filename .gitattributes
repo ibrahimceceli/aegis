@@ -9,6 +9,8 @@
 *.patch text eol=lf
 *.ini   text eol=lf
 *.tmpl  text eol=lf
+# Izlenen oracle gunlukleri (6.3.1 is 5 girdisi; agac sha'si satir sonuna duyarli, 2026-11-22)
+*.log   text eol=lf
 .githooks/*    text eol=lf
 .gitignore     text eol=lf
 .gitattributes text eol=lf
