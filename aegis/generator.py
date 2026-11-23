@@ -103,6 +103,8 @@ class PatchResult:
     edited_files: list[str]
     syntax_error: str | None
     errors: list[str] = field(default_factory=list)
+    # Istem ayraci sizintisi toleransiyla (aegis/edits.py) duzeltilen edit sayisi.
+    delimiter_fixed_edits: int = 0
 
 
 @runtime_checkable
@@ -944,6 +946,7 @@ def response_to_patch(
         )
 
     edits = parse_edits(response)
+    n_delim_fixed = sum(1 for e in edits if e.delimiter_fixed)
     if not edits:
         return PatchResult(
             decision="edit_parse_fail",
@@ -972,7 +975,8 @@ def response_to_patch(
         if norm_path not in files:
             pre_errors.append(f"{norm_path}: dosya kaynak agacinda yok")
             continue
-        norm_edits.append(Edit(path=norm_path, search=edit.search, replace=edit.replace))
+        norm_edits.append(Edit(path=norm_path, search=edit.search, replace=edit.replace,
+                               delimiter_fixed=edit.delimiter_fixed))
 
     if pre_errors:
         return PatchResult(
@@ -983,6 +987,7 @@ def response_to_patch(
             edited_files=[],
             syntax_error=None,
             errors=pre_errors,
+            delimiter_fixed_edits=n_delim_fixed,
         )
 
     strict = apply_edits(dict(files), norm_edits, lenient=False)
@@ -998,6 +1003,7 @@ def response_to_patch(
             edited_files=[],
             syntax_error=None,
             errors=errs,
+            delimiter_fixed_edits=n_delim_fixed,
         )
 
     patched = patched_files_from_diff(files, res.diff)
@@ -1010,6 +1016,7 @@ def response_to_patch(
             edited_files=[],
             syntax_error=None,
             errors=["uretilen diff yeniden uygulanamadi"],
+            delimiter_fixed_edits=n_delim_fixed,
         )
 
     edited_files = list(patched.keys())
@@ -1022,4 +1029,5 @@ def response_to_patch(
         edited_files=edited_files,
         syntax_error=syntax_err,
         errors=[],
+        delimiter_fixed_edits=n_delim_fixed,
     )

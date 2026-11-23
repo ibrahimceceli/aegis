@@ -436,6 +436,127 @@ def test_generate_mock_and_replay_test_block_and_idempotency(tmp_path: Path):
     assert (runs_dir / "exp-replay" / "CVE-OK" / "patch_a2.diff").is_file()
 
 
+def test_generate_writes_tolerance_tsv_and_counts_delimiter_fixes(tmp_path: Path):
+    ws = _make_synthetic_workspace(tmp_path, ["CVE-OK", "CVE-LEAK", "CVE-PARSE"])
+    db_path = tmp_path / "test.db"
+    runs_dir = tmp_path / "runs"
+    leaky = _GOOD_SR.replace("### FILE: pkg/app.py", "### FILE: pkg/app.py (lines 1-3)")
+    mock_resps = {
+        ("CVE-OK", 0): _GOOD_SR,
+        ("CVE-LEAK", 0): leaky,
+        ("CVE-PARSE", 0): "### FILE: pkg/app.py\n<<<<<<< SEARCH\nbroken\n",
+    }
+    res = P.generate_patches(
+        ws["prompts_jsonl"], MockGenerator(mock_resps), db_path=db_path,
+        experiment="exp-tol", manifest_path=ws["manifest_path"],
+        src_root=ws["src_root"], runs_dir=runs_dir,
+    )
+    assert res.n_patch_ready == 2
+    assert res.n_delimiter_fixed == 1
+    tsv = runs_dir / "exp-tol" / "tolerance.tsv"
+    lines = tsv.read_text(encoding="utf-8").splitlines()
+    assert lines[0].split("\t") == list(P.TOLERANCE_TSV_COLUMNS)
+    rows = {r.split("\t")[1]: r.split("\t") for r in lines[1:]}
+    assert set(rows) == {"CVE-OK", "CVE-LEAK", "CVE-PARSE"}
+    assert rows["CVE-LEAK"][3] == "patch_ready" and rows["CVE-LEAK"][6] == "1"
+    assert rows["CVE-OK"][6] == "0"
+    assert rows["CVE-PARSE"][3] == "edit_parse_fail"
+
+    # Idempotent ikinci kosu tsv'yi bozmaz (satirlar korunur)
+    before = tsv.read_bytes()
+    res2 = P.generate_patches(
+        ws["prompts_jsonl"], MockGenerator(mock_resps), db_path=db_path,
+        experiment="exp-tol", manifest_path=ws["manifest_path"],
+        src_root=ws["src_root"], runs_dir=runs_dir,
+    )
+    assert res2.n_generated == 0
+    assert tsv.read_bytes() == before
+
+
+def _tol_setup(tmp_path: Path):
+    ws = _make_synthetic_workspace(tmp_path, ["CVE-OK", "CVE-LEAK"])
+
+    def run(n: int, runs_dir: Path, db_path: Path):
+        replay = tmp_path / f"replay_n{n}.jsonl"
+        rows = []
+        for vid in ("CVE-OK", "CVE-LEAK"):
+            for sidx in range(n):
+                resp = _GOOD_SR if vid == "CVE-OK" else _GOOD_SR.replace(
+                    "### FILE: pkg/app.py", "### FILE: pkg/app.py (lines 1-3)")
+                rows.append({
+                    "vuln_id": vid, "sample_idx": sidx, "model": "qwen-test",
+                    "provider": "offline-replay", "prompt_version": "aegis-evidence-v1",
+                    "context_strategy": "taint:v2:tau90:b6000", "response": resp,
+                    "prompt_tokens": 1, "completion_tokens": 1,
+                })
+        replay.write_text("\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8")
+        return P.generate_patches(
+            ws["prompts_jsonl"], OfflineReplayGenerator(replay), db_path=db_path,
+            experiment="exp-tol2", manifest_path=ws["manifest_path"],
+            src_root=ws["src_root"], runs_dir=runs_dir, n=n,
+        )
+    return run
+
+
+def test_tolerance_tsv_merges_on_resume(tmp_path: Path):
+    run = _tol_setup(tmp_path)
+    runs_dir, db_path = tmp_path / "runs", tmp_path / "t.db"
+    assert run(1, runs_dir, db_path).n_delimiter_fixed == 1
+    res = run(2, runs_dir, db_path)  # yalniz attempt 2 uretilir
+    assert res.n_generated == 2 and res.n_delimiter_fixed == 1
+    lines = (runs_dir / "exp-tol2" / "tolerance.tsv").read_text(encoding="utf-8").splitlines()
+    assert len(lines) == 1 + 4
+    assert sorted(r.split("\t")[2] for r in lines[1:]) == ["1", "1", "2", "2"]
+
+
+def test_tolerance_tsv_db_mismatch_raises(tmp_path: Path):
+    run = _tol_setup(tmp_path)
+    runs_dir, db_path = tmp_path / "runs", tmp_path / "t.db"
+    run(1, runs_dir, db_path)
+    tsv = runs_dir / "exp-tol2" / "tolerance.tsv"
+    lines = tsv.read_text(encoding="utf-8").splitlines()
+    tsv.write_text("\n".join(lines[:-1]) + "\n", encoding="utf-8")  # bir satir kayip
+    with pytest.raises(P.PipelineError, match="uyusmuyor"):
+        run(2, runs_dir, db_path)
+
+
+@pytest.mark.parametrize("body,match", [
+    ("gen_id\tvuln_id\n1\tX\n", "sutunlari"),
+    ("\t".join(P.TOLERANCE_TSV_COLUMNS) + "\nabc\tX\t1\tpatch_ready\t1\t0\t0\n", "gecersiz gen_id"),
+    ("\t".join(P.TOLERANCE_TSV_COLUMNS) + "\n1\tX\t1\tpatch_ready\t1\t0\t0\n"
+     "1\tX\t2\tpatch_ready\t1\t0\t0\n", "yinelenen gen_id"),
+])
+def test_tolerance_tsv_corrupt_raises(tmp_path: Path, body: str, match: str):
+    run = _tol_setup(tmp_path)
+    runs_dir = tmp_path / "runs"
+    (runs_dir / "exp-tol2").mkdir(parents=True)
+    (runs_dir / "exp-tol2" / "tolerance.tsv").write_text(body, encoding="utf-8")
+    with pytest.raises(P.PipelineError, match=match):
+        run(1, runs_dir, tmp_path / "t.db")
+
+
+def test_tolerance_tsv_write_failure_rolls_back_generation(tmp_path: Path, monkeypatch):
+    run = _tol_setup(tmp_path)
+    runs_dir, db_path = tmp_path / "runs", tmp_path / "t.db"
+    real_write = P._write_atomic
+
+    def failing_write(path, data):
+        if Path(path).name == "tolerance.tsv":
+            raise OSError("disk dolu")
+        return real_write(path, data)
+
+    monkeypatch.setattr(P, "_write_atomic", failing_write)
+    with pytest.raises(OSError, match="disk dolu"):
+        run(1, runs_dir, db_path)
+    conn = db.connect(db_path)
+    try:
+        assert conn.execute("SELECT COUNT(*) FROM generations").fetchone()[0] == 0
+        assert conn.execute("SELECT COUNT(*) FROM evaluations").fetchone()[0] == 0
+    finally:
+        conn.close()
+    assert not list(runs_dir.rglob("*.diff"))
+
+
 def test_generate_rejects_sha256_tamper(tmp_path: Path):
     ws = _make_synthetic_workspace(tmp_path, ["CVE-TAMPER"])
     (ws["src_root"] / "CVE-TAMPER" / "pkg" / "app.py").write_text("tampered\n", encoding="utf-8")

@@ -314,6 +314,8 @@ class GenerateResult:
     n_patch_ready: int
     n_edit_fail: int
     diff_paths: list[Path]
+    # Istem ayraci toleransi (aegis/edits.py) kullanilan uretim sayisi.
+    n_delimiter_fixed: int = 0
 
 
 @dataclass(frozen=True)
@@ -614,6 +616,35 @@ def _diff_output_path(runs_dir: Path, experiment: str, vuln_id: str, attempt: in
     return runs_dir / exp_seg / vid_seg / fname
 
 
+TOLERANCE_TSV_COLUMNS = (
+    "gen_id", "vuln_id", "attempt", "decision",
+    "strict_ok", "lenient_edits", "delimiter_fixed_edits",
+)
+
+
+def _tolerance_tsv_path(runs_dir: Path, experiment: str) -> Path:
+    return runs_dir / _validate_safe_segment(experiment, "experiment") / "tolerance.tsv"
+
+
+def _load_tolerance_rows(path: Path) -> dict[int, tuple[Any, ...]]:
+    """Var olan tolerance.tsv satirlarini (devam eden kosu icin) gen_id ile okur."""
+    if not path.exists():
+        return {}
+    cols, rows = _read_tsv(path)
+    if tuple(cols) != TOLERANCE_TSV_COLUMNS:
+        raise PipelineError(f"tolerance.tsv sutunlari beklenmiyor: {cols}")
+    out: dict[int, tuple[Any, ...]] = {}
+    for r in rows:
+        try:
+            gid = int(r["gen_id"])
+        except (TypeError, ValueError) as exc:
+            raise PipelineError(f"tolerance.tsv gecersiz gen_id: {r.get('gen_id')!r}") from exc
+        if gid in out:
+            raise PipelineError(f"tolerance.tsv yinelenen gen_id: {gid}")
+        out[gid] = tuple(r[c] for c in TOLERANCE_TSV_COLUMNS)
+    return out
+
+
 def _verify_existing_generations(
     conn: sqlite3.Connection, exp_id: int
 ) -> set[tuple[str, int]]:
@@ -728,7 +759,24 @@ def generate_patches(
         n_generated = 0
         n_patch_ready = 0
         n_edit_fail = 0
+        n_delimiter_fixed = 0
         diff_paths: list[Path] = []
+        tol_path = _tolerance_tsv_path(rdir, experiment)
+        tol_rows = _load_tolerance_rows(tol_path)
+        if tol_path.exists():
+            # Uzlastirma: tsv varsa bu deneyin DB uretimleriyle birebir ayni
+            # gen_id kumesini tasimali (kesilen kosu ya da eski DB'ye donus).
+            db_gids = {
+                int(r[0]) for r in conn.execute(
+                    "SELECT id FROM generations WHERE experiment_id=?", (exp_id,)
+                )
+            }
+            if set(tol_rows) != db_gids:
+                raise PipelineError(
+                    f"tolerance.tsv ile DB uyusmuyor ({tol_path}): "
+                    f"yalniz_tsv={sorted(set(tol_rows) - db_gids)[:10]} "
+                    f"yalniz_db={sorted(db_gids - set(tol_rows))[:10]}"
+                )
 
         for key in sorted(expected_new_keys):
             cand = cand_by_key[key]
@@ -777,7 +825,18 @@ def generate_patches(
                         oracle_version=oracle_version,
                     )
                     n_edit_fail += 1
+                # Tolerans sayaclari DB semasinda yok; her uretimden sonra atomik
+                # olarak runs/<exp>/tolerance.tsv'ye yazilir (2026-11-23 karari).
+                # Yazim hatasinda uretim asagidaki except blogunda geri alinir.
+                tol_rows[gid] = (
+                    gid, vid, attempt, patch_res.decision, int(patch_res.strict_ok),
+                    patch_res.lenient_edits, patch_res.delimiter_fixed_edits,
+                )
+                _write_atomic(tol_path, _tsv_bytes(
+                    TOLERANCE_TSV_COLUMNS, [tol_rows[k] for k in sorted(tol_rows)]
+                ))
             except Exception:
+                tol_rows.pop(gid, None)
                 conn.execute("DELETE FROM evaluations WHERE generation_id=?", (gid,))
                 conn.execute("DELETE FROM generations WHERE id=?", (gid,))
                 conn.commit()
@@ -785,6 +844,8 @@ def generate_patches(
                     out_path.unlink(missing_ok=True)
                 raise
 
+            if patch_res.delimiter_fixed_edits:
+                n_delimiter_fixed += 1
             existing_attempts.add(key)
             n_generated += 1
 
@@ -797,6 +858,7 @@ def generate_patches(
             n_patch_ready=n_patch_ready,
             n_edit_fail=n_edit_fail,
             diff_paths=diff_paths,
+            n_delimiter_fixed=n_delimiter_fixed,
         )
     except GeneratorError as exc:
         raise PipelineError(str(exc)) from exc

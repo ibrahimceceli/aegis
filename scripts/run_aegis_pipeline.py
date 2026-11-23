@@ -531,7 +531,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             )
             print(
                 f"OK generate: exp={res.experiment} generated={res.n_generated} "
-                f"skipped={res.n_skipped} patch_ready={res.n_patch_ready} edit_fail={res.n_edit_fail}"
+                f"skipped={res.n_skipped} patch_ready={res.n_patch_ready} edit_fail={res.n_edit_fail} "
+                f"delimiter_fixed={res.n_delimiter_fixed}"
             )
             return 0
 

@@ -31,12 +31,21 @@ _SEARCH = "<<<<<<< SEARCH"
 _SEP = "======="
 _REPLACE = ">>>>>>> REPLACE"
 
+# İstem ayracı sızıntısı toleransı (2026-11-23 kararı). İstem kod parçalarını
+# `--- FILE: <yol> (lines a-b) ---` ... `--- END ---` ayraçlarıyla gösterir; model
+# bunları bazen yanıta kopyalar. Yalnız (1) `### FILE:` satırının sonundaki
+# `(lines a-b)` eki ve (2) SEARCH/REPLACE bloğunun BAŞINDAKİ ya da SONUNDAKİ ayraç
+# satırları atılır; blok ortasındaki satırlara dokunulmaz.
+_LINES_SUFFIX = re.compile(r"\s*\(lines\s+\d+\s*-\s*\d+\)\s*$")
+_PROMPT_DELIM = re.compile(r"^\s*(?:--- END ---|--- FILE: .* ---)\s*$")
+
 
 @dataclass
 class Edit:
     path: str
     search: str
     replace: str
+    delimiter_fixed: bool = False  # istem ayracı toleransı uygulandı mı
 
 
 @dataclass
@@ -60,16 +69,43 @@ class _Loc:
     lenient: bool = False
 
 
+def _strip_edge_delims(block: list[str]) -> tuple[list[str], bool]:
+    """Bloğun başındaki ve sonundaki istem ayracı satırlarını atar.
+
+    Ayraçla blok kenarı arasında kalan boş satırlar da ayraçla birlikte atılır.
+    Blokta ayraç ve boş satır dışında hiçbir satır yoksa tolerans UYGULANMAZ ve
+    blok olduğu gibi döner: yalnız ayraçtan oluşan bir REPLACE'in sessizce
+    "SEARCH'i sil" düzenlemesine dönüşmesi böylece engellenir (fail-closed).
+    """
+    def is_delim_or_blank(line: str) -> bool:
+        return not line.strip() or bool(_PROMPT_DELIM.match(line))
+
+    lo, hi = 0, len(block)
+    # Kenarda en az bir ayraç varsa, ayraç ve boş satırları birlikte at.
+    while lo < hi and is_delim_or_blank(block[lo]):
+        lo += 1
+    while hi > lo and is_delim_or_blank(block[hi - 1]):
+        hi -= 1
+    had_delim = any(_PROMPT_DELIM.match(x) for x in block[:lo] + block[hi:])
+    if not had_delim or lo >= hi:
+        return block, False
+    return block[lo:hi], True
+
+
 def parse_edits(text: str) -> list[Edit]:
     """Model çıktısındaki tüm geçerli SEARCH/REPLACE bloklarını çıkarır."""
     edits: list[Edit] = []
     lines = text.splitlines()
     path: str | None = None
+    path_fixed = False
     i = 0
     while i < len(lines):
         m = _FILE.match(lines[i])
         if m:
-            path = m.group(1).strip().strip("`")
+            raw = m.group(1).strip().strip("`")
+            cleaned = _LINES_SUFFIX.sub("", raw).strip().strip("`")
+            path_fixed = cleaned != raw and bool(cleaned)
+            path = cleaned if cleaned else raw
             i += 1
             continue
         if lines[i].strip() == _SEARCH and path is not None:
@@ -84,7 +120,10 @@ def parse_edits(text: str) -> list[Edit]:
                 replace.append(lines[k])
                 k += 1
             if j < len(lines) and k < len(lines):  # blok tamam
-                edits.append(Edit(path, "\n".join(search), "\n".join(replace)))
+                search, s_fixed = _strip_edge_delims(search)
+                replace, r_fixed = _strip_edge_delims(replace)
+                edits.append(Edit(path, "\n".join(search), "\n".join(replace),
+                                  delimiter_fixed=path_fixed or s_fixed or r_fixed))
                 i = k + 1
                 continue
         i += 1

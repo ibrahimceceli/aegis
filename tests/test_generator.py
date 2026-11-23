@@ -662,6 +662,33 @@ def test_response_to_patch_strict_lenient_and_multi_file() -> None:
     assert res_lenient.edited_files == ["pkg/mod.py"]
 
 
+def test_response_to_patch_counts_delimiter_fixed_edits() -> None:
+    files = {"pkg/mod.py": "def f(x):\n    return x\n", "pkg/b.py": "y = 1\n"}
+    clean = (
+        "### FILE: pkg/b.py\n<<<<<<< SEARCH\ny = 1\n=======\ny = 2\n>>>>>>> REPLACE\n"
+    )
+    leaky = (
+        "### FILE: pkg/mod.py (lines 1-2)\n"
+        "<<<<<<< SEARCH\n"
+        "    return x\n"
+        "--- END ---\n"
+        "=======\n"
+        "    return x + 1\n"
+        ">>>>>>> REPLACE\n"
+    )
+    res = response_to_patch(leaky + clean, files)
+    assert res.decision == "patch_ready"
+    assert res.delimiter_fixed_edits == 1
+    assert "--- END ---" not in (res.diff or "")
+    assert res.edited_files == ["pkg/mod.py", "pkg/b.py"]
+    assert response_to_patch(clean, files).delimiter_fixed_edits == 0
+    # Basarisiz yolda da sayilir: tolerans uygulandi ama SEARCH yine bulunamadi.
+    failing = leaky.replace("    return x\n--- END ---", "    return nope\n--- END ---")
+    res_fail = response_to_patch(failing, files)
+    assert res_fail.decision == "edit_apply_fail"
+    assert res_fail.delimiter_fixed_edits == 1
+
+
 def test_response_to_patch_parse_fail_unclosed_blocks_and_partial_apply_fail() -> None:
     files = {"pkg/mod.py": "def f():\n    a = 1\n    return a\n"}
 
