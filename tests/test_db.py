@@ -1,5 +1,8 @@
 import json
+import logging
 import sqlite3
+import subprocess
+from pathlib import Path
 
 import pytest
 
@@ -343,6 +346,183 @@ def test_experiment_git_commit_autofilled_and_explicit_wins(tmp_path):
 
 def test_current_git_commit_outside_repo_is_none(tmp_path):
     assert db.current_git_commit(tmp_path) is None
+
+
+def test_git_dirty_paths_constant():
+    assert db.GIT_DIRTY_PATHS == ("aegis", "scripts", "kaggle", "patches", "tests")
+
+
+def _run_git(repo: Path, *args: str) -> str:
+    return subprocess.run(
+        ["git", *args],
+        cwd=str(repo),
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=True,
+    ).stdout.strip()
+
+
+def test_current_git_commit_dirty_only_for_code_paths(tmp_path, monkeypatch):
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _run_git(repo, "init")
+    _run_git(repo, "config", "user.name", "Test User")
+    _run_git(repo, "config", "user.email", "test@example.com")
+    _run_git(repo, "config", "commit.gpgsign", "false")
+
+    non_code_files = [
+        "STATUS.md",
+        "docs/rapor.md",
+        "docs/aegis/ignored.py",
+        "data/prompts/p.jsonl",
+        "aegis_extra/not_code.txt",
+    ]
+    code_files = [
+        "aegis/m.py",
+        "scripts/s.py",
+        "kaggle/k.py",
+        "patches/p.patch",
+        "tests/t.py",
+    ]
+    for rel in [*non_code_files, *code_files]:
+        p = repo / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text("v1\n", encoding="utf-8")
+
+    _run_git(repo, "add", ".")
+    _run_git(repo, "commit", "-m", "init")
+    sha = _run_git(repo, "rev-parse", "--short=12", "HEAD")
+
+    assert db.current_git_commit(repo) == sha
+
+    # Kod dışı izlenen dosyalar (unstaged ve staged) -dirty üretmemeli.
+    for rel in non_code_files:
+        (repo / rel).write_text("v2\n", encoding="utf-8")
+    assert db.current_git_commit(repo) == sha
+    _run_git(repo, "add", *non_code_files)
+    assert db.current_git_commit(repo) == sha
+    _run_git(repo, "reset", "HEAD", "--", *non_code_files)
+    _run_git(repo, "checkout", "--", *non_code_files)
+    assert db.current_git_commit(repo) == sha
+
+    # Kod yolunda izlenmeyen dosya -dirty üretmez, git add ile -dirty olur.
+    untracked = repo / "aegis/untracked.py"
+    untracked.write_text("x = 1\n", encoding="utf-8")
+    assert db.current_git_commit(repo) == sha
+    _run_git(repo, "add", "aegis/untracked.py")
+    assert db.current_git_commit(repo) == f"{sha}-dirty"
+    _run_git(repo, "reset", "HEAD", "--", "aegis/untracked.py")
+    untracked.unlink()
+    assert db.current_git_commit(repo) == sha
+
+    # 5 kod yolunun her biri -dirty üretmeli.
+    for rel in code_files:
+        (repo / rel).write_text("v2\n", encoding="utf-8")
+        assert db.current_git_commit(repo) == f"{sha}-dirty"
+        _run_git(repo, "checkout", "--", rel)
+        assert db.current_git_commit(repo) == sha
+
+    # Kod dosyası silinmesi ve her iki yönde taşıma -dirty üretmeli.
+    (repo / "aegis/m.py").unlink()
+    assert db.current_git_commit(repo) == f"{sha}-dirty"
+    _run_git(repo, "checkout", "--", "aegis/m.py")
+
+    _run_git(repo, "mv", "aegis/m.py", "docs/moved.py")
+    assert db.current_git_commit(repo) == f"{sha}-dirty"
+    _run_git(repo, "reset", "--hard", "HEAD")
+    assert db.current_git_commit(repo) == sha
+
+    _run_git(repo, "mv", "docs/rapor.md", "aegis/moved_in.py")
+    assert db.current_git_commit(repo) == f"{sha}-dirty"
+    _run_git(repo, "reset", "--hard", "HEAD")
+    assert db.current_git_commit(repo) == sha
+
+    # Alt dizin ve GIT_LITERAL_PATHSPECS=1 altında :(top) korunmalı (negatif + pozitif).
+    monkeypatch.setenv("GIT_LITERAL_PATHSPECS", "1")
+    (repo / "docs/aegis/ignored.py").write_text("v3\n", encoding="utf-8")
+    assert db.current_git_commit(repo / "docs") == sha
+    (repo / "aegis/m.py").write_text("v3\n", encoding="utf-8")
+    assert db.current_git_commit(repo / "docs") == f"{sha}-dirty"
+
+
+def test_current_git_commit_logs_warning_on_failures(tmp_path, monkeypatch, caplog):
+    # 1) Depo dışı dizin: rev-parse CalledProcessError rc=128 ve stderr ayrıntısı
+    caplog.clear()
+    with caplog.at_level(logging.WARNING, logger="aegis.db"):
+        assert db.current_git_commit(tmp_path) is None
+    assert any(
+        r.levelno == logging.WARNING
+        and "rev-parse" in r.message
+        and "rc=128" in r.message
+        and "not a git repository" in r.message.lower()
+        for r in caplog.records
+    )
+
+    # 2) git ikilisi yok (FileNotFoundError)
+    def raise_missing(*args, **kwargs):
+        raise FileNotFoundError("git")
+
+    monkeypatch.setattr(db.subprocess, "run", raise_missing)
+    caplog.clear()
+    with caplog.at_level(logging.WARNING, logger="aegis.db"):
+        assert db.current_git_commit(tmp_path) is None
+    assert any(r.levelno == logging.WARNING and "FileNotFoundError" in r.message for r in caplog.records)
+
+    # 3) Kısmi hata: rev-parse başarılı, status zaman aşımı -> sahte temiz sha dönmemeli
+    calls = {"n": 0}
+
+    def partial_timeout(*args, **kwargs):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            return subprocess.CompletedProcess(args[0], 0, stdout="abc123def456\n", stderr="")
+        raise subprocess.TimeoutExpired(cmd=args[0], timeout=10)
+
+    monkeypatch.setattr(db.subprocess, "run", partial_timeout)
+    caplog.clear()
+    with caplog.at_level(logging.WARNING, logger="aegis.db"):
+        assert db.current_git_commit(tmp_path) is None
+    assert any(
+        r.levelno == logging.WARNING and "status" in r.message and "TimeoutExpired" in r.message
+        for r in caplog.records
+    )
+
+    # 4) Kısmi hata: rev-parse başarılı, status CalledProcessError (dolu ve boş stderr)
+    for err_text in ("fatal: index\r\ncorrupt\n", ""):
+        calls["n"] = 0
+
+        def partial_cpe(*args, _err=err_text, **kwargs):
+            calls["n"] += 1
+            if calls["n"] == 1:
+                return subprocess.CompletedProcess(args[0], 0, stdout="abc123def456\n", stderr="")
+            raise subprocess.CalledProcessError(128, args[0], stderr=_err)
+
+        monkeypatch.setattr(db.subprocess, "run", partial_cpe)
+        caplog.clear()
+        with caplog.at_level(logging.WARNING, logger="aegis.db"):
+            assert db.current_git_commit(tmp_path) is None
+        assert any(
+            r.levelno == logging.WARNING
+            and "status" in r.message
+            and "rc=128" in r.message
+            and ("\r" not in r.message)
+            and (("fatal: index | corrupt" in r.message) if err_text else ("returned non-zero" in r.message))
+            for r in caplog.records
+        )
+
+    # 5) Boş rev-parse çıktısı -> None + WARNING, status çağrılmaz
+    empty_calls = {"n": 0}
+
+    def empty_sha(*args, **kwargs):
+        empty_calls["n"] += 1
+        return subprocess.CompletedProcess(args[0], 0, stdout="\n", stderr="")
+
+    monkeypatch.setattr(db.subprocess, "run", empty_sha)
+    caplog.clear()
+    with caplog.at_level(logging.WARNING, logger="aegis.db"):
+        assert db.current_git_commit(tmp_path) is None
+    assert empty_calls["n"] == 1
+    assert any(r.levelno == logging.WARNING and "bos rev-parse ciktisi" in r.message for r in caplog.records)
 
 
 def test_generations_have_no_variant_columns(tmp_path):

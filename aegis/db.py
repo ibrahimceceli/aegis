@@ -11,6 +11,7 @@ yoktur; üretim aşaması varyantları görmez. Varyant sonuçları yalnızca
 from __future__ import annotations
 
 import json
+import logging
 import sqlite3
 import subprocess
 import time
@@ -18,24 +19,53 @@ from pathlib import Path
 from typing import Any, Mapping, Optional, Sequence
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent
+_LOG = logging.getLogger(__name__)
+
+# `-dirty` hesabına giren kod yolları (STATUS.md ve belge değişiklikleri hariç;
+# data/ altındaki istem, kaynak ve kabul paketlerinin kendi SHA-256 doğrulamaları vardır).
+GIT_DIRTY_PATHS: tuple[str, ...] = ("aegis", "scripts", "kaggle", "patches", "tests")
 
 
 def current_git_commit(repo: Optional[Path] = None) -> Optional[str]:
-    """Çalışma anındaki kısa commit kimliği; izlenen dosyalar değişmişse '-dirty' eki.
+    """Çalışma anındaki kısa commit kimliği; kod yollarındaki izlenen dosyalar değişmişse '-dirty' eki.
 
-    Git yoksa ya da depo değilse None döner (loglama asla bu yüzden kırılmaz).
+    Git yoksa ya da depo değilse uyarı günlüğü yazar ve None döner
+    (loglama asla bu yüzden kırılmaz).
     """
-    cwd = str(repo or _REPO_ROOT)
+    cwd = str(repo if repo is not None else _REPO_ROOT)
+    dirty_specs = [f":(top){p}" for p in GIT_DIRTY_PATHS]
+    step = "rev-parse"
     try:
         sha = subprocess.run(
-            ["git", "rev-parse", "--short=12", "HEAD"],
-            cwd=cwd, capture_output=True, text=True, timeout=10, check=True,
+            ["git", "--no-optional-locks", "rev-parse", "--short=12", "HEAD"],
+            cwd=cwd, capture_output=True, text=True,
+            encoding="utf-8", errors="replace", timeout=10, check=True,
         ).stdout.strip()
+        if not sha:
+            _LOG.warning("git_commit alinamadi (cwd=%s): bos rev-parse ciktisi", cwd)
+            return None
+        step = "status"
         dirty = subprocess.run(
-            ["git", "status", "--porcelain", "--untracked-files=no"],
-            cwd=cwd, capture_output=True, text=True, timeout=10, check=True,
+            [
+                "git", "--no-optional-locks", "--no-literal-pathspecs",
+                "status", "--porcelain", "--untracked-files=no",
+                "--", *dirty_specs,
+            ],
+            cwd=cwd, capture_output=True, text=True,
+            encoding="utf-8", errors="replace", timeout=10, check=True,
         ).stdout.strip()
-    except (OSError, subprocess.SubprocessError):
+    except subprocess.CalledProcessError as exc:
+        detail = (exc.stderr or "").replace("\r\n", "\n").strip().replace("\n", " | ")[:200]
+        _LOG.warning(
+            "git_commit alinamadi (%s, cwd=%s, rc=%s): %s",
+            step, cwd, exc.returncode, detail or exc,
+        )
+        return None
+    except (OSError, subprocess.SubprocessError) as exc:
+        _LOG.warning(
+            "git_commit alinamadi (%s, cwd=%s): %s: %s",
+            step, cwd, type(exc).__name__, exc,
+        )
         return None
     return f"{sha}-dirty" if dirty else sha
 
