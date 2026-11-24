@@ -1,0 +1,5 @@
+key	value
+oracle_version	v2.1
+cve_58438_exclusion_path	dataset/functional_exclusions/CVE-2025-58438.txt
+cve_58438_exclusion_sha256	da73b65bb035ecbd8f57f39cf12723f718d854e5a22e924cb64040f141e95134
+jobs_tsv_sha256	08edf768917bac0abb1c4150944c727ae5e727d05edba86180333d547fed170b

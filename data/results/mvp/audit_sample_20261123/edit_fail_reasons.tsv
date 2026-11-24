@@ -1,0 +1,84 @@
+gen_id	experiment	vuln_id	attempt	decision	category	delimiter_leak_rescued	error
+223	w8-taint-v2-t0	CVE-2018-7753	1	edit_parse_fail	kapanmamis SEARCH blogu ('>>>>>>> REPLACE' eksik)	0	kapanmamis SEARCH blogu ('>>>>>>> REPLACE' eksik)
+230	w8-taint-v2-t0	CVE-2024-28102	1	edit_apply_fail	search_not_found	0	jwcrypto/jwe.py: SEARCH metni dosyada bulunamadi
+234	w8-taint-v2-t0	CVE-2024-52303	1	edit_apply_fail	file_missing	1	aiohttp/web_urldispatcher.py (lines 344-344): dosya kaynak agacinda yok
+252	w8-taint-v2-t0	CVE-2025-62800	1	edit_apply_fail	ambiguous	0	src/fastmcp/server/auth/oauth_proxy.py: SEARCH metni 4 yerde geciyor (belirsiz, girinti toleransli)
+255	w8-taint-v2-t07-n4	CVE-2018-7753	1	edit_apply_fail	search_not_found	0	bleach/sanitizer.py: SEARCH metni dosyada bulunamadi
+257	w8-taint-v2-t07-n4	CVE-2018-7753	3	edit_apply_fail	search_not_found	0	bleach/sanitizer.py: SEARCH metni dosyada bulunamadi
+267	w8-taint-v2-t07-n4	CVE-2022-3102	1	edit_apply_fail	ambiguous	0	jwcrypto/jwe.py: SEARCH metni 2 yerde geciyor (belirsiz)
+279	w8-taint-v2-t07-n4	CVE-2023-6681	1	edit_apply_fail	search_not_found	0	jwcrypto/jwe.py: SEARCH metni dosyada bulunamadi
+281	w8-taint-v2-t07-n4	CVE-2023-6681	3	edit_parse_fail	kapanmamis SEARCH blogu ('>>>>>>> REPLACE' eksik)	0	kapanmamis SEARCH blogu ('>>>>>>> REPLACE' eksik)
+285	w8-taint-v2-t07-n4	CVE-2024-28102	3	edit_apply_fail	search_not_found	0	jwcrypto/jwe.py: SEARCH metni dosyada bulunamadi
+286	w8-taint-v2-t07-n4	CVE-2024-28102	4	edit_apply_fail	search_not_found	0	jwcrypto/jwe.py: SEARCH metni dosyada bulunamadi
+287	w8-taint-v2-t07-n4	CVE-2024-42353	1	edit_apply_fail	file_missing	1	src/webob/response.py (lines 1282-1288): dosya kaynak agacinda yok
+296	w8-taint-v2-t07-n4	CVE-2024-49768	2	edit_apply_fail	search_not_found	0	src/waitress/parser.py: SEARCH metni dosyada bulunamadi
+298	w8-taint-v2-t07-n4	CVE-2024-49768	4	edit_apply_fail	search_not_found	0	src/waitress/server.py: SEARCH metni dosyada bulunamadi
+299	w8-taint-v2-t07-n4	CVE-2024-52303	1	edit_apply_fail	ambiguous	0	aiohttp/web_urldispatcher.py: SEARCH metni 3 yerde geciyor (belirsiz)
+300	w8-taint-v2-t07-n4	CVE-2024-52303	2	edit_apply_fail	file_missing	1	aiohttp/web_urldispatcher.py (lines 344-344): dosya kaynak agacinda yok
+301	w8-taint-v2-t07-n4	CVE-2024-52303	3	edit_apply_fail	file_missing	1	aiohttp/web_urldispatcher.py (lines 318-320): dosya kaynak agacinda yok
+302	w8-taint-v2-t07-n4	CVE-2024-52303	4	edit_apply_fail	search_not_found	0	aiohttp/web_urldispatcher.py: SEARCH metni dosyada bulunamadi
+307	w8-taint-v2-t07-n4	CVE-2024-53981	1	edit_parse_fail	kapanmamis SEARCH blogu ('>>>>>>> REPLACE' eksik)	0	kapanmamis SEARCH blogu ('>>>>>>> REPLACE' eksik)
+310	w8-taint-v2-t07-n4	CVE-2024-53981	4	edit_apply_fail	ambiguous	0	python_multipart/multipart.py: SEARCH metni 3 yerde geciyor (belirsiz)
+339	w8-taint-v2-t07-n4	CVE-2025-43859	1	edit_apply_fail	search_not_found	0	h11/_readers.py: SEARCH metni dosyada bulunamadi
+370	w8-taint-v2-t07-n4	CVE-2025-61920	4	edit_parse_fail	kapanmamis SEARCH blogu ('=======' eksik)	0	kapanmamis SEARCH blogu ('=======' eksik)
+371	w8-taint-v2-t07-n4	CVE-2025-62800	1	edit_apply_fail	ambiguous	0	src/fastmcp/client/oauth_callback.py: SEARCH metni 3 yerde geciyor (belirsiz)
+372	w8-taint-v2-t07-n4	CVE-2025-62800	2	edit_apply_fail	ambiguous	0	src/fastmcp/server/auth/oauth_proxy.py: SEARCH metni 4 yerde geciyor (belirsiz, girinti toleransli)
+373	w8-taint-v2-t07-n4	CVE-2025-62800	3	edit_apply_fail	ambiguous	0	src/fastmcp/client/oauth_callback.py: SEARCH metni 3 yerde geciyor (belirsiz)
+374	w8-taint-v2-t07-n4	CVE-2025-62800	4	edit_apply_fail	ambiguous	0	src/fastmcp/server/auth/oauth_proxy.py: SEARCH metni 4 yerde geciyor (belirsiz)
+378	w8-taint-v2-t07-n4	GHSA-3gf5-cxq9-w223	4	edit_parse_fail	kapanmamis SEARCH blogu ('>>>>>>> REPLACE' eksik)	0	kapanmamis SEARCH blogu ('>>>>>>> REPLACE' eksik)
+386	w8-taint-topk-t0	CVE-2022-3102	1	edit_parse_fail	kapanmamis SEARCH blogu ('=======' eksik)	0	kapanmamis SEARCH blogu ('=======' eksik)
+387	w8-taint-topk-t0	CVE-2023-30608	1	edit_apply_fail	search_not_found	0	sqlparse/sql.py: SEARCH metni dosyada bulunamadi
+390	w8-taint-topk-t0	CVE-2024-28102	1	edit_apply_fail	search_not_found	0	jwcrypto/jwe.py: SEARCH metni dosyada bulunamadi
+391	w8-taint-topk-t0	CVE-2024-42353	1	edit_apply_fail	search_not_found	0	src/webob/response.py: SEARCH metni dosyada bulunamadi
+426	w8-taint-topk-t07-n4	CVE-2021-32839	4	edit_apply_fail	search_not_found	0	sqlparse/filters/others.py: SEARCH metni dosyada bulunamadi
+428	w8-taint-topk-t07-n4	CVE-2022-3102	2	edit_apply_fail	ambiguous	0	jwcrypto/jwe.py: SEARCH metni 2 yerde geciyor (belirsiz)
+429	w8-taint-topk-t07-n4	CVE-2022-3102	3	edit_parse_fail	kapanmamis SEARCH blogu ('=======' eksik)	0	kapanmamis SEARCH blogu ('=======' eksik)
+430	w8-taint-topk-t07-n4	CVE-2022-3102	4	edit_apply_fail	ambiguous	0	jwcrypto/jwe.py: SEARCH metni 2 yerde geciyor (belirsiz)
+443	w8-taint-topk-t07-n4	CVE-2024-28102	1	edit_apply_fail	search_not_found	0	jwcrypto/jwe.py: SEARCH metni dosyada bulunamadi
+444	w8-taint-topk-t07-n4	CVE-2024-28102	2	edit_apply_fail	search_not_found	0	jwcrypto/jwe.py: SEARCH metni dosyada bulunamadi
+446	w8-taint-topk-t07-n4	CVE-2024-28102	4	edit_apply_fail	search_not_found	0	jwcrypto/jwe.py: SEARCH metni dosyada bulunamadi
+448	w8-taint-topk-t07-n4	CVE-2024-42353	2	edit_apply_fail	search_not_found	0	src/webob/response.py: SEARCH metni dosyada bulunamadi
+449	w8-taint-topk-t07-n4	CVE-2024-42353	3	edit_apply_fail	search_not_found	0	src/webob/response.py: SEARCH metni dosyada bulunamadi
+450	w8-taint-topk-t07-n4	CVE-2024-42353	4	edit_apply_fail	search_not_found	0	src/webob/response.py: SEARCH metni dosyada bulunamadi
+461	w8-taint-topk-t07-n4	CVE-2024-52303	3	edit_apply_fail	file_missing	1	aiohttp/web_urldispatcher.py (lines 214-224): dosya kaynak agacinda yok
+465	w8-taint-topk-t07-n4	CVE-2024-53861	3	edit_apply_fail	file_missing	1	jwt/api_jwt.py (lines 415-433): dosya kaynak agacinda yok
+478	w8-taint-topk-t07-n4	CVE-2024-56201	4	edit_apply_fail	search_not_found	0	src/jinja2/loaders.py: SEARCH metni dosyada bulunamadi
+496	w8-taint-topk-t07-n4	CVE-2025-27516	2	edit_apply_fail	ambiguous	0	src/jinja2/sandbox.py: SEARCH metni 2 yerde geciyor (belirsiz, girinti toleransli)
+512	w8-taint-topk-t07-n4	CVE-2025-57804	2	edit_apply_fail	file_missing	1	src/h2/utilities.py (lines 237-251): dosya kaynak agacinda yok
+538	w8-taint-topk-t07-n4	GHSA-3gf5-cxq9-w223	4	edit_parse_fail	kapanmamis SEARCH blogu ('>>>>>>> REPLACE' eksik)	0	kapanmamis SEARCH blogu ('>>>>>>> REPLACE' eksik)
+550	w8-loc-v2-t0	CVE-2024-28102	1	edit_apply_fail	search_not_found	0	jwcrypto/jws.py: SEARCH metni dosyada bulunamadi
+551	w8-loc-v2-t0	CVE-2024-42353	1	edit_apply_fail	file_missing	1	src/webob/response.py (lines 1282-1288): dosya kaynak agacinda yok
+552	w8-loc-v2-t0	CVE-2024-4340	1	edit_apply_fail	search_not_found	1	sqlparse/utils.py: SEARCH metni dosyada bulunamadi
+566	w8-loc-v2-t0	CVE-2025-48994	1	edit_apply_fail	search_not_found	0	signxml/verifier.py: SEARCH metni dosyada bulunamadi
+569	w8-loc-v2-t0	CVE-2025-59420	1	edit_apply_fail	search_not_found	0	authlib/jose/rfc7515/jws.py: SEARCH metni dosyada bulunamadi
+587	w8-loc-v2-t07-n4	CVE-2022-3102	1	edit_apply_fail	ambiguous	0	jwcrypto/jwe.py: SEARCH metni 2 yerde geciyor (belirsiz)
+589	w8-loc-v2-t07-n4	CVE-2022-3102	3	edit_apply_fail	ambiguous	0	jwcrypto/jwe.py: SEARCH metni 2 yerde geciyor (belirsiz, girinti toleransli)
+590	w8-loc-v2-t07-n4	CVE-2022-3102	4	edit_apply_fail	ambiguous	0	jwcrypto/jwe.py: SEARCH metni 2 yerde geciyor (belirsiz)
+601	w8-loc-v2-t07-n4	CVE-2023-6681	3	edit_apply_fail	search_not_found	0	jwcrypto/jwa.py: SEARCH metni dosyada bulunamadi
+602	w8-loc-v2-t07-n4	CVE-2023-6681	4	edit_apply_fail	ambiguous	0	jwcrypto/jwa.py: SEARCH metni 4 yerde geciyor (belirsiz)
+604	w8-loc-v2-t07-n4	CVE-2024-28102	2	edit_apply_fail	search_not_found	0	jwcrypto/jws.py: SEARCH metni dosyada bulunamadi
+605	w8-loc-v2-t07-n4	CVE-2024-28102	3	edit_apply_fail	search_not_found	0	jwcrypto/jws.py: SEARCH metni dosyada bulunamadi
+606	w8-loc-v2-t07-n4	CVE-2024-28102	4	edit_apply_fail	search_not_found	0	jwcrypto/jws.py: SEARCH metni dosyada bulunamadi
+607	w8-loc-v2-t07-n4	CVE-2024-42353	1	edit_apply_fail	file_missing	1	src/webob/response.py (lines 1282-1288): dosya kaynak agacinda yok
+608	w8-loc-v2-t07-n4	CVE-2024-42353	2	edit_apply_fail	file_missing	1	src/webob/response.py (lines 1282-1288): dosya kaynak agacinda yok
+609	w8-loc-v2-t07-n4	CVE-2024-42353	3	edit_apply_fail	file_missing	1	src/webob/response.py (lines 1282-1288): dosya kaynak agacinda yok
+610	w8-loc-v2-t07-n4	CVE-2024-42353	4	edit_apply_fail	file_missing	1	src/webob/response.py (lines 1282-1288): dosya kaynak agacinda yok
+611	w8-loc-v2-t07-n4	CVE-2024-4340	1	edit_apply_fail	search_not_found	1	sqlparse/utils.py: SEARCH metni dosyada bulunamadi
+612	w8-loc-v2-t07-n4	CVE-2024-4340	2	edit_apply_fail	search_not_found	1	sqlparse/utils.py: SEARCH metni dosyada bulunamadi
+613	w8-loc-v2-t07-n4	CVE-2024-4340	3	edit_apply_fail	search_not_found	1	sqlparse/utils.py: SEARCH metni dosyada bulunamadi
+614	w8-loc-v2-t07-n4	CVE-2024-4340	4	edit_apply_fail	search_not_found	1	sqlparse/utils.py: SEARCH metni dosyada bulunamadi
+616	w8-loc-v2-t07-n4	CVE-2024-49768	2	edit_apply_fail	search_not_found	0	src/waitress/server.py: SEARCH metni dosyada bulunamadi
+625	w8-loc-v2-t07-n4	CVE-2024-53861	3	edit_apply_fail	file_missing	1	jwt/api_jwt.py (lines 415-433): dosya kaynak agacinda yok
+640	w8-loc-v2-t07-n4	CVE-2024-56326	2	edit_parse_fail	kapanmamis SEARCH blogu ('=======' eksik)	0	kapanmamis SEARCH blogu ('=======' eksik)
+641	w8-loc-v2-t07-n4	CVE-2024-56326	3	edit_parse_fail	kapanmamis SEARCH blogu ('=======' eksik)	0	kapanmamis SEARCH blogu ('=======' eksik)
+642	w8-loc-v2-t07-n4	CVE-2024-56326	4	edit_parse_fail	kapanmamis SEARCH blogu ('=======' eksik)	0	kapanmamis SEARCH blogu ('=======' eksik)
+655	w8-loc-v2-t07-n4	CVE-2025-27516	1	edit_parse_fail	kapanmamis SEARCH blogu ('=======' eksik)	0	kapanmamis SEARCH blogu ('=======' eksik)
+669	w8-loc-v2-t07-n4	CVE-2025-48994	3	edit_apply_fail	search_not_found	0	signxml/verifier.py: SEARCH metni dosyada bulunamadi
+671	w8-loc-v2-t07-n4	CVE-2025-57804	1	edit_apply_fail	search_not_found	0	src/h2/utilities.py: SEARCH metni dosyada bulunamadi
+674	w8-loc-v2-t07-n4	CVE-2025-57804	4	edit_apply_fail	search_not_found	0	src/h2/utilities.py: SEARCH metni dosyada bulunamadi
+679	w8-loc-v2-t07-n4	CVE-2025-59420	1	edit_apply_fail	search_not_found	0	authlib/jose/rfc7515/jws.py: SEARCH metni dosyada bulunamadi
+681	w8-loc-v2-t07-n4	CVE-2025-59420	3	edit_apply_fail	search_not_found	0	authlib/jose/rfc7515/jws.py: SEARCH metni dosyada bulunamadi
+682	w8-loc-v2-t07-n4	CVE-2025-59420	4	edit_apply_fail	search_not_found	0	authlib/jose/rfc7515/jws.py: SEARCH metni dosyada bulunamadi
+692	w8-loc-v2-t07-n4	CVE-2025-62800	2	edit_apply_fail	search_not_found	0	src/fastmcp/client/oauth_callback.py: SEARCH metni dosyada bulunamadi
+693	w8-loc-v2-t07-n4	CVE-2025-62800	3	edit_apply_fail	search_not_found	0	src/fastmcp/utilities/ui.py: SEARCH metni dosyada bulunamadi
+701	w8-loc-v2-t07-n4	GHSA-4r9r-ch6f-vxmx	3	edit_apply_fail	search_not_found	0	src/picklescan/scanner.py: SEARCH metni dosyada bulunamadi

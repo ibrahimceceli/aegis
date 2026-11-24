@@ -1,0 +1,10 @@
+key	value
+experiment	w8-loc-v2-t0-p2
+oracle_version	v2.1
+variant_set	13b4e5d2d56938796d4cc927e65b11146b8b1f510cec0ac428f504711419fde6
+static_oracle_version	-
+pipeline_sha256	dc0781a2c442c7679486d9bdf870d47ed42f2979ec24a6bab3f713f4c0945c76
+generator_sha256	2dc5642cbc83d9eb8ccb36bb6d9782db67f7b442112ddcf44f82789c38f04bf2
+n_generations	32
+n_plausible	0
+n_durable	0

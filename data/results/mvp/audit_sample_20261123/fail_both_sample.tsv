@@ -1,0 +1,11 @@
+gen_id	vuln_id	kaynak	gerekce	guven
+295	CVE-2024-49768	model	handle_close() yanlis yerde cagriliyor; baglanti erken kapaniyor	yuksek
+325	CVE-2024-6844	model	URL yolundaki '+' kacislaniyor; desen eslesmesi bozuluyor	yuksek
+347	CVE-2025-48994	model	hmac_sha1 yeniden adlandirildi; cagiranlar kiriliyor	yuksek
+350	CVE-2025-48994	model	kullanilan hmac_sha1 NotImplementedError firlatiyor	yuksek
+499	CVE-2025-43859	model	ContentLengthReader sinifta olmayan alanlarla chunked okuyucuya cevrildi	yuksek
+508	CVE-2025-48994	model	SHA1 her yerde reddediliyor; mesru kullanim kiriliyor	yuksek
+585	CVE-2021-32839	model	StripCommentsFilter islevi kapatildi, __version__ degisti	yuksek
+633	CVE-2024-55655	model	timedelta import edilmeden kullaniliyor (NameError)	yuksek
+658	CVE-2025-27516	model	do_attr sandbox disinda da dunder'i engelliyor (davranis degisikligi)	orta
+670	CVE-2025-48994	model	hmac_sha1 ValueError firlatiyor; SHA1 her yerde reddediliyor	yuksek

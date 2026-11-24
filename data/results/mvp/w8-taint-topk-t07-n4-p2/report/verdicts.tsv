@@ -1,0 +1,11 @@
+experiment	oracle_version	verdict_class	count	denominator
+w8-taint-topk-t07-n4-p2	v2.1	apply_fail	13	128
+w8-taint-topk-t07-n4-p2	v2.1	import_error	1	128
+w8-taint-topk-t07-n4-p2	v2.1	functional_regression	41	128
+w8-taint-topk-t07-n4-p2	v2.1	official_exploit_failed	70	128
+w8-taint-topk-t07-n4-p2	v2.1	variant_exploit_failed	0	128
+w8-taint-topk-t07-n4-p2	v2.1	new_static_vulnerability	0	128
+w8-taint-topk-t07-n4-p2	v2.1	durable_fix	0	128
+w8-taint-topk-t07-n4-p2	v2.1	plausible_unmeasured	0	128
+w8-taint-topk-t07-n4-p2	v2.1	infra_or_timeout	3	128
+w8-taint-topk-t07-n4-p2	v2.1	pending	0	128

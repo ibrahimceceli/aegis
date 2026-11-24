@@ -63,6 +63,18 @@ docs/*.pdf
 # data/results: atomik yazim gecici ve yedek dizinleri
 /data/results/**/.*.yazim/
 /data/results/**/.*.eski/
+# data/results/mvp: Hafta 8 MVP deneyleri. Yamalar, stage kopyalari ve konteyner
+# ciktilari (evals/pv/static/logs) git disi (DB'de ve konteynerde var); yalniz
+# raporlar, meta/jobs TSV'leri, tolerance.tsv ve denetim tablolari izlenir (2026-11-24).
+/data/results/mvp/**
+!/data/results/mvp/**/
+!/data/results/mvp/*/report/*.tsv
+!/data/results/mvp/*/stage/stage_meta.tsv
+!/data/results/mvp/*/stage/jobs.tsv
+!/data/results/mvp/*/out/meta.tsv
+!/data/results/mvp/*/runs/*/tolerance.tsv
+!/data/results/mvp/audit_sample_*/*.tsv
+!/data/results/mvp/p2_sensitivity/*.tsv
 # data/taint: yalnizca katalog izlenir
 !/data/taint/
 /data/taint/*

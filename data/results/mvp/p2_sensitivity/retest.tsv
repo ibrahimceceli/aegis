@@ -1,0 +1,5 @@
+experiment	vuln_id	attempt	gen_ana	decision_ana	gen_p2	decision_p2
+w8-taint-topk-t07-n4	CVE-2024-49768	1	455	fail_exploit	935	fail_timeout
+w8-taint-topk-t07-n4	CVE-2024-49768	4	458	fail_both	938	fail_timeout
+w8-loc-v2-t0	CVE-2024-49768	1	553	fail_exploit	1033	fail_timeout
+w8-loc-v2-t07-n4	CVE-2024-49768	4	618	fail_timeout	1098	fail_both
