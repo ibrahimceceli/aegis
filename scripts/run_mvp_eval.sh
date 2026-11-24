@@ -320,6 +320,28 @@ if [ "$actual_excl_sha" != "$CVE_58438_EXCL_SHA" ]; then
   exit 2
 fi
 
+# Konteynerde kosan kodun ozeti: ingest-eval yerel kodla karsilastirir (Is 8 denetim (B)).
+# run_mvp_eval_sha256 su an calisan betigin kendisi; aegis_code_sha256 aegis/**/*.py ve
+# calistirilan/yuklenen Python betikleri (CALLED_SCRIPTS; aegis/code_digest.py, yalniz stdlib).
+SELF_SH="${BASH_SOURCE[0]}"
+if [ -L "$SELF_SH" ] || [ ! -f "$SELF_SH" ]; then
+  echo "HATA: calisan betik duzgun dosya degil: $SELF_SH" >&2
+  exit 2
+fi
+run_mvp_eval_sha="$(sha256_file "$SELF_SH")"
+if ! [[ "$run_mvp_eval_sha" =~ ^[0-9a-f]{64}$ ]]; then
+  echo "HATA: run_mvp_eval.sh SHA-256 hesaplanamadi: $run_mvp_eval_sha" >&2
+  exit 2
+fi
+if ! aegis_code_sha="$("$PY" -I "$AEGIS_ROOT/aegis/code_digest.py" "$AEGIS_ROOT")"; then
+  echo "HATA: aegis kod ozeti hesaplanamadi" >&2
+  exit 2
+fi
+if ! [[ "$aegis_code_sha" =~ ^[0-9a-f]{64}$ ]]; then
+  echo "HATA: aegis kod ozeti gecersiz: $aegis_code_sha" >&2
+  exit 2
+fi
+
 if ! mkdir -p "$OUT/evals" "$OUT/pv" "$OUT/static" "$OUT/logs"; then
   echo "HATA: cikti dizinleri olusturulamadi: $OUT" >&2
   exit 2
@@ -329,8 +351,9 @@ if [ -L "$OUT/meta.tsv" ]; then
   exit 2
 fi
 meta_tmp="$OUT/.meta.tsv.tmp.$$"
-if ! printf 'key\tvalue\noracle_version\t%s\ncve_58438_exclusion_path\t%s\ncve_58438_exclusion_sha256\t%s\njobs_tsv_sha256\t%s\n' \
-  "$ORACLE_VERSION" "$CVE_58438_EXCL_REL" "$actual_excl_sha" "$actual_jobs_sha" > "$meta_tmp" \
+if ! printf 'key\tvalue\noracle_version\t%s\ncve_58438_exclusion_path\t%s\ncve_58438_exclusion_sha256\t%s\njobs_tsv_sha256\t%s\nrun_mvp_eval_sha256\t%s\naegis_code_sha256\t%s\n' \
+  "$ORACLE_VERSION" "$CVE_58438_EXCL_REL" "$actual_excl_sha" "$actual_jobs_sha" \
+  "$run_mvp_eval_sha" "$aegis_code_sha" > "$meta_tmp" \
   || ! mv -f "$meta_tmp" "$OUT/meta.tsv"; then
   rm -f "$meta_tmp"
   echo "HATA: $OUT/meta.tsv yazilamadi" >&2

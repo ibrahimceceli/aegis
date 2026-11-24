@@ -43,7 +43,12 @@ from aegis.generator import (
     patched_syntax_error,
     response_to_patch,
 )
+from aegis import code_digest
 from aegis import static_check as sc
+
+_REPO_ROOT = Path(__file__).resolve().parent.parent
+_SHA256_HEX_RE = re.compile(r"^[0-9a-f]{64}$")
+CODE_SHA_KEYS: tuple[str, ...] = ("run_mvp_eval_sha256", "aegis_code_sha256")
 
 
 class PipelineError(ValueError):
@@ -339,6 +344,7 @@ class IngestResult:
     n_variant_skipped: int
     n_static_written: int
     n_static_skipped: int
+    warnings: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -1060,14 +1066,16 @@ def _verify_eval_out_meta(
     expected_oracle_version: str,
     expected_jobs_sha: str | None = None,
     require_meta: bool,
-) -> None:
+    code_root: Path,
+) -> list[str]:
+    """`$OUT/meta.tsv`'yi dogrular; uyarilari (eski meta.tsv) dondurur."""
     meta_path = out_dir / "meta.tsv"
     if meta_path.is_symlink():
         raise PipelineError(f"eval_out meta.tsv sembolik bag olamaz: {meta_path}")
     if not meta_path.exists():
         if require_meta:
             raise PipelineError(f"eval_out meta.tsv bulunamadi: {meta_path}")
-        return
+        return []
     if not meta_path.is_file():
         raise PipelineError(f"eval_out meta.tsv duzgun dosya degil: {meta_path}")
     req_keys: list[str] = ["oracle_version"]
@@ -1094,6 +1102,43 @@ def _verify_eval_out_meta(
             f"eval_out meta.tsv jobs_tsv_sha256 uyusmuyor: "
             f"{meta['jobs_tsv_sha256']!r} != {expected_jobs_sha!r}"
         )
+    return _verify_eval_out_code_shas(meta, code_root=code_root, meta_path=meta_path)
+
+
+def _verify_eval_out_code_shas(
+    meta: Mapping[str, str], *, code_root: Path, meta_path: Path
+) -> list[str]:
+    """Konteynerde kosan kodun ozetini yerel kodla karsilastirir (Is 8 denetim (B)).
+
+    Iki anahtar da yoksa (Is 8 oncesi eski meta.tsv) uyariyla kabul edilir;
+    yalniz biri varsa, deger bos ya da gecersizse ya da uyusmuyorsa durur.
+    """
+    present = [k for k in CODE_SHA_KEYS if k in meta]
+    if not present:
+        return [
+            f"eval_out meta.tsv kod ozeti tasimiyor ({', '.join(CODE_SHA_KEYS)}); "
+            f"konteynerde kosan kodla yerel kod karsilastirilamadi: {meta_path}"
+        ]
+    if len(present) != len(CODE_SHA_KEYS):
+        missing = [k for k in CODE_SHA_KEYS if k not in present]
+        raise PipelineError(f"eval_out meta.tsv kod ozeti eksik: {missing}")
+    for k in CODE_SHA_KEYS:
+        if not _SHA256_HEX_RE.fullmatch(meta[k]):
+            raise PipelineError(f"eval_out meta.tsv {k} gecersiz: {meta[k]!r}")
+    try:
+        local = {
+            "run_mvp_eval_sha256": code_digest.run_mvp_eval_sha256(code_root),
+            "aegis_code_sha256": code_digest.aegis_code_sha256(code_root),
+        }
+    except (code_digest.CodeDigestError, OSError) as exc:
+        raise PipelineError(f"yerel kod ozeti hesaplanamadi ({code_root}): {exc}") from exc
+    for k in CODE_SHA_KEYS:
+        if meta[k] != local[k]:
+            raise PipelineError(
+                f"eval_out meta.tsv {k} yerel kodla uyusmuyor: konteyner={meta[k]}, "
+                f"yerel={local[k]} (konteynerdeki kod ile bu calisma agaci farkli)"
+            )
+    return []
 
 
 def _check_static_record(record: Mapping[str, Any]) -> None:
@@ -1503,8 +1548,13 @@ def ingest_eval(
     python_version: str | None = None,
     vuln_python_versions: Mapping[str, str] | None = None,
     allow_partial: bool = False,
+    code_root: Path | str | None = None,
 ) -> IngestResult:
-    """Asama D: Adim 1-6 ciktilarini dogrulayarak idempotent SQLite'a isler."""
+    """Asama D: Adim 1-6 ciktilarini dogrulayarak idempotent SQLite'a isler.
+
+    `code_root`: meta.tsv'deki kod ozetlerinin karsilastirildigi yerel AEGIS koku
+    (varsayilan bu deponun koku).
+    """
     oracle_version = _validate_oracle_version(oracle_version)
     if (manifest_path is None) != (src_root is None):
         raise PipelineError("manifest_path ve src_root birlikte verilmelidir")
@@ -1522,11 +1572,12 @@ def ingest_eval(
         staged_gen_ids = {int(r["gen_id"]) for r in staged_jobs.values()}
         expected_jobs_sha = stage_meta["jobs_tsv_sha256"]
 
-    _verify_eval_out_meta(
+    meta_warnings = _verify_eval_out_meta(
         out_dir,
         expected_oracle_version=oracle_version,
         expected_jobs_sha=expected_jobs_sha,
         require_meta=(stage_dir is not None or oracle_version == "v2.1"),
+        code_root=Path(code_root) if code_root is not None else _REPO_ROOT,
     )
 
     local_variant_set: str | None = None
@@ -1588,6 +1639,7 @@ def ingest_eval(
             n_variant_skipped=n_var_s,
             n_static_written=n_stat_w,
             n_static_skipped=n_stat_s,
+            warnings=tuple(meta_warnings),
         )
     finally:
         conn.close()

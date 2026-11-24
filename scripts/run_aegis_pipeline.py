@@ -22,6 +22,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from aegis import code_digest  # noqa: E402
 from aegis import pipeline as P  # noqa: E402
 from aegis import static_check as sc  # noqa: E402
 from aegis.generator import (  # noqa: E402
@@ -317,6 +318,9 @@ def _populate_synthetic_eval_outputs(
         ("cve_58438_exclusion_path", P.CVE_58438_EXCLUSION_REL),
         ("cve_58438_exclusion_sha256", P.CVE_58438_EXCLUSION_SHA256),
         ("jobs_tsv_sha256", jobs_tsv_sha256),
+        # Konteyner yerine bu depo: ingest-eval ayni kokle karsilastirir (Is 8 denetim (B)).
+        ("run_mvp_eval_sha256", code_digest.run_mvp_eval_sha256(ROOT)),
+        ("aegis_code_sha256", code_digest.aegis_code_sha256(ROOT)),
     ]
     P._write_atomic(eval_out_dir / "meta.tsv", P._tsv_bytes(("key", "value"), meta_rows))
 
@@ -368,6 +372,8 @@ def run_dry_run() -> dict[str, Any]:
             oracle_version="v2.1",
             decide_fn=P.decide_original,
         )
+        if ingest_res.warnings:
+            raise P.PipelineError(f"dry-run ingest uyari verdi: {list(ingest_res.warnings)}")
         rep1 = P.report(
             db_path=db_path,
             experiment=experiment,
@@ -566,6 +572,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                 python_version=args.python_version,
                 allow_partial=args.allow_partial,
             )
+            for w in res.warnings:
+                print(f"UYARI: {w}", file=sys.stderr)
             print(
                 f"OK ingest-eval: exp={res.experiment} ov={res.oracle_version} "
                 f"orig=+{res.n_original_written}/={res.n_original_skipped} "

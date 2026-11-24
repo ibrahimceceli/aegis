@@ -19,6 +19,7 @@ from typing import Any
 
 import pytest
 
+from aegis import code_digest
 from aegis import db
 from aegis import pipeline as P
 from aegis import static_check as sc
@@ -169,7 +170,9 @@ def _write_eval_out_meta(
     oracle_version: str = "v2.1",
     excl_sha: str = P.CVE_58438_EXCLUSION_SHA256,
     jobs_sha_override: str | None = None,
+    code_shas: dict[str, str] | None = None,
 ) -> Path:
+    """`code_shas` None ise Is 8 oncesi eski bicim (kod ozeti alanlari yok)."""
     eval_out.mkdir(parents=True, exist_ok=True)
     jobs_sha = jobs_sha_override or _sha256_bytes((stage_dir / "jobs.tsv").read_bytes())
     meta_path = eval_out / "meta.tsv"
@@ -180,9 +183,17 @@ def _write_eval_out_meta(
             f"cve_58438_exclusion_path\t{P.CVE_58438_EXCLUSION_REL}\n"
             f"cve_58438_exclusion_sha256\t{excl_sha}\n"
             f"jobs_tsv_sha256\t{jobs_sha}\n"
+            + "".join(f"{k}\t{v}\n" for k, v in (code_shas or {}).items())
         ).encode("utf-8")
     )
     return meta_path
+
+
+def _local_code_shas() -> dict[str, str]:
+    return {
+        "run_mvp_eval_sha256": code_digest.run_mvp_eval_sha256(ROOT),
+        "aegis_code_sha256": code_digest.aegis_code_sha256(ROOT),
+    }
 
 
 def _make_static_record(
@@ -735,6 +746,8 @@ def test_ingest_eval_steps_1_to_6_isolation_and_report_determinism(tmp_path: Pat
     assert ing1.n_original_written == 4
     assert ing1.n_variant_written == 6
     assert ing1.n_static_written == 3
+    # Eski bicim meta.tsv (kod ozeti yok): tek uyari, durdurmaz (Is 8 denetim (B))
+    assert len(ing1.warnings) == 1 and "kod ozeti tasimiyor" in ing1.warnings[0]
 
     # Tekrar ice aktarma tamamen idempotent
     ing_dup = P.ingest_eval(
@@ -787,6 +800,23 @@ def test_ingest_eval_steps_1_to_6_isolation_and_report_determinism(tmp_path: Pat
         decide_fn=ingest_mod.decide,
     )
     assert ing_v21.n_original_written == 4
+
+    # Yeni bicim meta.tsv (kod ozeti yerel kodla ayni): uyari yok (Is 8 denetim (B))
+    stage_v21b = tmp_path / "stage_v21b"
+    P.stage_eval(db_path=db_path, experiment="exp-pipe", stage_dir=stage_v21b, oracle_version="v2.1")
+    _write_eval_out_meta(eval_out, stage_v21b, oracle_version="v2.1", code_shas=_local_code_shas())
+    ing_new = P.ingest_eval(
+        db_path=db_path,
+        experiment="exp-pipe",
+        eval_out_dir=eval_out,
+        stage_dir=stage_v21b,
+        manifest_path=ws["manifest_path"],
+        src_root=ws["src_root"],
+        accepted_dir=adir,
+        oracle_version="v2.1",
+        decide_fn=ingest_mod.decide,
+    )
+    assert ing_new.warnings == ()
     assert ing_v21.n_variant_written == 6
     assert ing_v21.n_static_skipped == 3  # static oracle_version semgrep bazli
 
@@ -1318,7 +1348,7 @@ def test_ingest_and_report_reject_clean_functional_missing_non_plausible_static_
     assert p_af[0]["verdict_class"] == "infra_or_timeout"
 
 
-def test_cli_all_five_subcommands_end_to_end(tmp_path: Path):
+def test_cli_all_five_subcommands_end_to_end(tmp_path: Path, capsys: pytest.CaptureFixture[str]):
     cli = _load_script("run_aegis_pipeline")
     ws = _make_synthetic_workspace(tmp_path, ["CVE-CLI"])
     adir = _make_accepted_dir(tmp_path, {"CVE-CLI": [("identity", "identity")]})
@@ -1378,14 +1408,17 @@ def test_cli_all_five_subcommands_end_to_end(tmp_path: Path):
         json.dumps(_make_static_record(gid=gid, cve_id="CVE-CLI", diff_sha256=jobs[0]["diff_sha256"])),
         encoding="utf-8",
     )
-    _write_eval_out_meta(eval_out, stage_dir, oracle_version="v2.1")
+    # Yeni bicim meta.tsv (kod ozeti yerel kodla ayni): uyarisiz kabul (Is 8 denetim (B))
+    _write_eval_out_meta(eval_out, stage_dir, oracle_version="v2.1", code_shas=_local_code_shas())
 
+    capsys.readouterr()
     assert cli.main([
         "ingest-eval", "--experiment", "exp-cli", "--db", str(db_path),
         "--eval-out-dir", str(eval_out), "--stage-dir", str(stage_dir),
         "--manifest", str(ws["manifest_path"]), "--src", str(ws["src_root"]),
         "--accepted", str(adir), "--oracle-version", "v2.1",
     ]) == 0
+    assert "UYARI" not in capsys.readouterr().err
     assert cli.main([
         "report", "--experiment", "exp-cli", "--db", str(db_path),
         "--report-dir", str(rep_dir), "--accepted", str(adir),
@@ -1395,7 +1428,9 @@ def test_cli_all_five_subcommands_end_to_end(tmp_path: Path):
     assert len(p_rows) == 1 and p_rows[0]["verdict_class"] == "durable_fix"
 
 
-def test_cli_ingest_eval_crash_infra_note_maps_to_infra_error(tmp_path: Path):
+def test_cli_ingest_eval_crash_infra_note_maps_to_infra_error(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+):
     cli = _load_script("run_aegis_pipeline")
     ws = _make_synthetic_workspace(tmp_path, ["CVE-CRASH"])
     db_path = tmp_path / "crash.db"
@@ -1432,13 +1467,18 @@ def test_cli_ingest_eval_crash_infra_note_maps_to_infra_error(tmp_path: Path):
         encoding="utf-8",
     )
     (edir / "eval.log").write_text("", encoding="utf-8")
+    # Eski bicim meta.tsv (Is 8'in 6 deneyi gibi, kod ozeti yok): uyariyla kabul (Is 8 denetim (B))
     _write_eval_out_meta(eval_out, stage_dir, oracle_version="v2.1")
 
+    capsys.readouterr()
     assert cli.main([
         "ingest-eval", "--experiment", "exp-crash", "--db", str(db_path),
         "--eval-out-dir", str(eval_out), "--stage-dir", str(stage_dir),
         "--oracle-version", "v2.1",
     ]) == 0
+    err = capsys.readouterr().err
+    assert "UYARI: eval_out meta.tsv kod ozeti tasimiyor" in err
+    assert "run_mvp_eval_sha256" in err and "aegis_code_sha256" in err
     rep_dir = tmp_path / "report"
     assert cli.main([
         "report", "--experiment", "exp-crash", "--db", str(db_path),
@@ -2084,15 +2124,22 @@ def test_run_mvp_eval_sh_v21_guards_and_meta_tsv(tmp_path: Path):
     assert b"\r" not in meta_file.read_bytes()
     meta = P._read_kv_meta(
         meta_file,
-        ("oracle_version", "cve_58438_exclusion_path", "cve_58438_exclusion_sha256", "jobs_tsv_sha256"),
+        (
+            "oracle_version", "cve_58438_exclusion_path", "cve_58438_exclusion_sha256",
+            "jobs_tsv_sha256", *P.CODE_SHA_KEYS,
+        ),
         "meta.tsv",
     )
+    # Kod ozeti (Is 8 denetim (B)): betik ve aegis kodu, Python tarafinin hesabiyla ayni
     assert meta == {
         "oracle_version": "v2.1",
         "cve_58438_exclusion_path": P.CVE_58438_EXCLUSION_REL,
         "cve_58438_exclusion_sha256": P.CVE_58438_EXCLUSION_SHA256,
         "jobs_tsv_sha256": jobs_sha_v21,
+        "run_mvp_eval_sha256": hashlib.sha256(sh_path.read_bytes()).hexdigest(),
+        "aegis_code_sha256": code_digest.aegis_code_sha256(ROOT),
     }
+    assert meta["run_mvp_eval_sha256"] == code_digest.run_mvp_eval_sha256(ROOT)
 
     # 6) $OUT listeleme/yazma ve mkdir hata korumalari (set +e altinda yutulmamali)
     out_existing = tmp_path / "out_existing"
@@ -2375,6 +2422,41 @@ def test_ingest_eval_meta_tsv_guards_and_no_db_writes(tmp_path: Path, monkeypatc
         P.ingest_eval(
             db_path=db_path, experiment="exp-guard", eval_out_dir=eval_out,
             stage_dir=stage_dir, oracle_version="v2.1",
+        )
+    assert eval_row_count() == 0
+
+    # 9-12) Kod ozeti (Is 8 denetim (B)): uyusmazlik, tek alan ve gecersiz deger durdurur
+    good = _local_code_shas()
+    bad_cases = [
+        ({**good, "aegis_code_sha256": "0" * 64}, "aegis_code_sha256 yerel kodla uyusmuyor"),
+        ({**good, "run_mvp_eval_sha256": "0" * 64}, "run_mvp_eval_sha256 yerel kodla uyusmuyor"),
+        ({"aegis_code_sha256": good["aegis_code_sha256"]}, "kod ozeti eksik"),
+        ({**good, "run_mvp_eval_sha256": "ABC"}, "run_mvp_eval_sha256 gecersiz"),
+        # Anahtarlar var ama bos: eski meta sayilmaz, gecersiz deger olarak durur
+        ({k: "" for k in P.CODE_SHA_KEYS}, "run_mvp_eval_sha256 gecersiz"),
+    ]
+    for code_shas, msg in bad_cases:
+        _write_eval_out_meta(eval_out, stage_dir, oracle_version="v2.1", code_shas=code_shas)
+        with pytest.raises(P.PipelineError, match=msg):
+            P.ingest_eval(
+                db_path=db_path, experiment="exp-guard", eval_out_dir=eval_out,
+                stage_dir=stage_dir, oracle_version="v2.1",
+            )
+        assert eval_row_count() == 0
+
+    # 13) Yerel kod konteynerdekinden farkli (code_root'ta bir dosya degisti) -> durur
+    alt_root = tmp_path / "alt_root"
+    shutil.copytree(ROOT / "aegis", alt_root / "aegis", ignore=shutil.ignore_patterns("__pycache__"))
+    (alt_root / "scripts").mkdir()
+    for rel in (*code_digest.CALLED_SCRIPTS, code_digest.RUN_MVP_EVAL_REL):
+        shutil.copyfile(ROOT / rel, alt_root / rel)
+    _write_eval_out_meta(eval_out, stage_dir, oracle_version="v2.1", code_shas=good)
+    with (alt_root / "aegis" / "pipeline.py").open("a", encoding="utf-8", newline="\n") as fh:
+        fh.write("# yerel degisiklik\n")
+    with pytest.raises(P.PipelineError, match="aegis_code_sha256 yerel kodla uyusmuyor"):
+        P.ingest_eval(
+            db_path=db_path, experiment="exp-guard", eval_out_dir=eval_out,
+            stage_dir=stage_dir, oracle_version="v2.1", code_root=alt_root,
         )
     assert eval_row_count() == 0
 
