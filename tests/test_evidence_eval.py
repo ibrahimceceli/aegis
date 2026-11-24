@@ -258,10 +258,13 @@ def world(tmp_path_factory):
 # ------------------------------------------------------------------ betik: CRITERIA.md
 def test_criteria_contains_registered_hypotheses_verbatim():
     text = EVS.criteria_text()
-    status = (ROOT / "STATUS.md").read_text(encoding="utf-8")
+    # Onaylı metin Kararlar'da; kapanmış kararlar 2026-11-24'te STATUS_arsiv.md'ye taşındı.
+    status = "\n".join(
+        (ROOT / name).read_text(encoding="utf-8") for name in ("STATUS.md", "STATUS_arsiv.md")
+    )
     for h, t in EVS.HYPOTHESES:
         assert f"**{h}** {t}" in text
-        assert f"**{h}** {t}" in status  # STATUS.md Kararlar'daki onaylı metin
+        assert f"**{h}** {t}" in status
     assert "hepsi `taint` kolu, B=6 000, 32 örnekte eşleşmiş satır kapsaması" in status
     assert "Hepsi `taint` kolu, B=6 000, 32 örnekte eşleşmiş satır kapsaması." in text
 

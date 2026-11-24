@@ -79,11 +79,14 @@ def world(tmp_path_factory):
 # ------------------------------------------------------------------ CRITERIA.md
 def test_criteria_contains_registered_hypotheses_verbatim():
     text = EV2.criteria_text()
-    status = (ROOT / "STATUS.md").read_text(encoding="utf-8")
+    # Onaylı metin Kararlar'da; kapanmış kararlar 2026-11-24'te STATUS_arsiv.md'ye taşındı.
+    status = "\n".join(
+        (ROOT / name).read_text(encoding="utf-8") for name in ("STATUS.md", "STATUS_arsiv.md")
+    )
     assert [h for h, _ in EV2.HYPOTHESES] == ["H5", "H6", "H7"]
     for h, t in EV2.HYPOTHESES:
         assert f"**{h}** {t}" in text
-        assert f"**{h}** {t}" in status  # STATUS.md Kararlar'daki onaylı metin
+        assert f"**{h}** {t}" in status
     assert "karar kuralı H1 ile aynı: kazanma > kaybetme, p raporlanır karara girmez" in status
     assert "kazanma > kaybetme (H1 ile aynı kural" in text
     assert "raporlanır, karara girmez" in text
