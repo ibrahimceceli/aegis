@@ -3,6 +3,13 @@
 Kullanim:
   python scripts/check_secrets.py            # staged değişiklikler (pre-commit)
   python scripts/check_secrets.py --history  # bütün git geçmişi (--all, merge'ler dahil)
+  python scripts/check_secrets.py --unpushed # yalnız push edilmemiş commit'ler (push öncesi)
+
+`--unpushed`, mevcut dalın (HEAD) `origin`'deki hiçbir dalda olmayan commit'lerini
+tarar (`git log HEAD --not --remotes=origin`); yani `git push origin <dal>` ile
+gidecek olanları. Push edilmeyecek eski yerel dallar taranmaz. `origin` dalı yoksa
+HEAD'in bütün geçmişi taranır (daha geniş tarama yönünde başarısız olur). Başka bir
+dal, `--all` ya da etiket push edilecekse `--history` kullanılır.
 
 Yalnız eklenen satırlara bakar. Bulunan değerler maskelenerek yazdırılır.
 Bir satırı bilerek geçirmek için satıra `secrets-scan: allow` yazılır. Varyant,
@@ -294,7 +301,9 @@ def iter_git(args: list[str]) -> Iterator[str]:
 
 def git_names(args: list[str]) -> list[str]:
     """`-z` ile alınan dosya adı listesi."""
-    out = "\n".join(iter_git([*args, "-z"]))
+    # `-z` seçenektir: sondaki `--` ayırıcısından ÖNCE gelmeli, yoksa yol sayılır.
+    opts = [*args[:-1], "-z", "--"] if args and args[-1] == "--" else [*args, "-z"]
+    out = "\n".join(iter_git(opts))
     return [p for p in out.replace("\n", "\0").split("\0") if p]
 
 
@@ -357,30 +366,71 @@ def scan_staged() -> list[Finding]:
     return rescan_binaries(findings)
 
 
-def scan_history() -> list[Finding]:
+HISTORY_REVS = ("--all",)
+UNPUSHED_REVS = ("HEAD", "--not", "--remotes=origin")
+
+
+def git_text(args: list[str]) -> str:
+    return "".join(iter_git(args)).strip()
+
+
+def unpushed_context() -> tuple[str, bool]:
+    """(taranan dal adı ya da 'detached HEAD', origin'de dal var mı)."""
+    branch = git_text(["branch", "--show-current"]) or "detached HEAD"
+    has_origin = bool(git_text(["for-each-ref", "--count=1", "--format=%(refname)", "refs/remotes/origin/"]))
+    return branch, has_origin
+
+
+def count_commits(revs: Iterable[str]) -> int:
+    out = "".join(iter_git(["rev-list", "--count", *revs, "--"])).strip()
+    try:
+        return int(out)
+    except ValueError as exc:
+        raise GitError(f"rev-list --count beklenmeyen çıktı: {out!r}") from exc
+
+
+def scan_history(revs: Iterable[str] | None = None) -> list[Finding]:
+    revs = list(HISTORY_REVS if revs is None else revs)
     findings: list[Finding] = []
     commit = ""
-    for item in git_names(["log", "--all", "-m", "--diff-filter=ACR", "--name-only", "--format=commit %H"]):
+    for item in git_names(["log", *revs, "-m", "--diff-filter=ACR", "--name-only", "--format=commit %H", "--"]):
         for part in item.split("\n"):
             if part.startswith("commit ") and len(part.split()) == 2:
                 commit = part.split()[1]
             elif part and forbidden_path(part):
                 findings.append(Finding("forbidden_file", part, 0, PurePosixPath(part).name, commit))
-    findings.extend(scan_diff(iter_git(["log", "--all", "-m", "-p", *DIFF_FLAGS, "--format=commit %H"])))
+    findings.extend(scan_diff(iter_git(["log", *revs, "-m", "-p", *DIFF_FLAGS, "--format=commit %H", "--"])))
     # -m merge'leri her ebeveyne karşı gösterir; aynı bulgu tekrar edebilir.
     return list(dict.fromkeys(findings))
 
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Gizli anahtar ve kişisel veri taraması.")
-    ap.add_argument("--history", action="store_true", help="bütün git geçmişini tara")
+    mode = ap.add_mutually_exclusive_group()
+    mode.add_argument("--history", action="store_true", help="bütün git geçmişini tara")
+    mode.add_argument("--unpushed", action="store_true",
+                      help="yalnız push edilmemiş commit'leri tara (push öncesi)")
     args = ap.parse_args(argv)
     # Windows'ta hook çıktısı yerel kod sayfasına düşüp Türkçe harfleri bozmasın.
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8", errors="replace")
     try:
-        findings = scan_history() if args.history else scan_staged()
+        if args.history:
+            findings = scan_history()
+        elif args.unpushed:
+            branch, has_origin = unpushed_context()
+            if branch == "detached HEAD":
+                print("[check_secrets] UYARI: detached HEAD; yalnız HEAD taranıyor. Başka bir"
+                      " dal push edilecekse o dala geçin ya da --history kullanın.", file=sys.stderr)
+            if not has_origin:
+                print("[check_secrets] UYARI: origin'de dal yok; HEAD'in bütün geçmişi taranıyor.",
+                      file=sys.stderr)
+            n = count_commits(UNPUSHED_REVS)
+            print(f"[check_secrets] push edilmemiş commit: {n} (dal: {branch}, karşı: origin)")
+            findings = scan_history(UNPUSHED_REVS) if n else []
+        else:
+            findings = scan_staged()
     except (GitError, OSError) as exc:
         print(f"[check_secrets] HATA: tarama yapılamadı: {exc}", file=sys.stderr)
         return 2
@@ -399,7 +449,7 @@ def main(argv: list[str] | None = None) -> int:
     print(f"[check_secrets] {len(blocking)} bulgu:", file=sys.stderr)
     for f in blocking:
         print("  " + f.render(), file=sys.stderr)
-    if not args.history:
+    if not (args.history or args.unpushed):
         print(
             "Commit durduruldu. Gerçek sızıntıysa dosyadan çıkarın; yanlış alarmsa satıra"
             f" `{ALLOW_MARKER}` ekleyin (varyant/payload/exploit testi satırlarına değil).",

@@ -351,6 +351,118 @@ def test_history_finds_removed_secret(repo, capsys):
     assert "github_token" in capsys.readouterr().err
 
 
+def _fake_push(repo):
+    """Uzak depo olmadan HEAD'i uzak dal olarak isaretler (refs/remotes/origin/main)."""
+    _git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+
+
+@git_required
+def test_unpushed_skips_pushed_and_scans_new(repo, capsys):
+    (repo / "a.py").write_text(f'tok = "{GH_TOKEN}"\n', encoding="utf-8")
+    _git(repo, "add", "a.py")
+    _git(repo, "commit", "-q", "-m", "eski")
+    (repo / "a.py").write_text("tok = None\n", encoding="utf-8")
+    _git(repo, "commit", "-q", "-am", "temizlik")
+    _fake_push(repo)
+    # Anahtar yalniz push edilmis gecmiste: --unpushed gormez, --history gorur.
+    assert cs.main(["--unpushed"]) == 0
+    out = capsys.readouterr().out
+    assert "push edilmemiş commit: 0" in out and "temiz" in out
+    assert cs.main(["--history"]) == 1
+    capsys.readouterr()
+
+    (repo / "b.py").write_text(f'tok2 = "{GH_TOKEN}"\n', encoding="utf-8")
+    _git(repo, "add", "b.py")
+    _git(repo, "commit", "-q", "-m", "yeni")
+    assert cs.main(["--unpushed"]) == 1
+    captured = capsys.readouterr()
+    assert "push edilmemiş commit: 1" in captured.out
+    assert "github_token" in captured.err and "b.py" in captured.err and "a.py" not in captured.err
+
+
+@git_required
+def test_unpushed_ignores_other_local_branches(repo, capsys):
+    (repo / "a.py").write_text("x = 0\n", encoding="utf-8")
+    _git(repo, "add", "a.py")
+    _git(repo, "commit", "-q", "-m", "base")
+    _fake_push(repo)
+    _git(repo, "checkout", "-q", "-b", "yan")
+    (repo / "s.py").write_text(f'tok = "{GH_TOKEN}"\n', encoding="utf-8")
+    _git(repo, "add", "s.py")
+    _git(repo, "commit", "-q", "-m", "yan dal")
+    _git(repo, "checkout", "-q", "-")
+    assert cs.main(["--unpushed"]) == 0  # push edilecek dal (HEAD) temiz
+    _git(repo, "checkout", "-q", "yan")
+    assert cs.main(["--unpushed"]) == 1  # bu dal push edilirse anahtar gider
+
+
+@git_required
+def test_unpushed_without_remotes_scans_whole_head(repo, capsys):
+    (repo / "a.py").write_text(f'tok = "{GH_TOKEN}"\n', encoding="utf-8")
+    _git(repo, "add", "a.py")
+    _git(repo, "commit", "-q", "-m", "c1")
+    (repo / "a.py").write_text("tok = None\n", encoding="utf-8")
+    _git(repo, "commit", "-q", "-am", "c2")
+    assert cs.main(["--unpushed"]) == 1
+    assert "push edilmemiş commit: 2" in capsys.readouterr().out
+
+
+@git_required
+def test_unpushed_and_history_catch_forbidden_file(repo, capsys):
+    (repo / "a.py").write_text("x = 0\n", encoding="utf-8")
+    _git(repo, "add", "a.py")
+    _git(repo, "commit", "-q", "-m", "base")
+    _fake_push(repo)
+    (repo / ".env").write_text("X=1\n", encoding="utf-8")
+    _git(repo, "add", "-f", ".env")
+    _git(repo, "commit", "-q", "-m", "env")
+    assert cs.main(["--unpushed"]) == 1
+    assert "forbidden_file" in capsys.readouterr().err
+    assert cs.main(["--history"]) == 1
+    assert "forbidden_file" in capsys.readouterr().err
+
+
+@git_required
+def test_unpushed_other_remote_does_not_count_as_pushed(repo, capsys):
+    (repo / "a.py").write_text("x = 0\n", encoding="utf-8")
+    _git(repo, "add", "a.py")
+    _git(repo, "commit", "-q", "-m", "base")
+    _fake_push(repo)
+    (repo / "b.py").write_text(f'tok = "{GH_TOKEN}"\n', encoding="utf-8")
+    _git(repo, "add", "b.py")
+    _git(repo, "commit", "-q", "-m", "yeni")
+    _git(repo, "update-ref", "refs/remotes/yedek/main", "HEAD")  # baska uzak depo
+    assert cs.main(["--unpushed"]) == 1
+    assert "push edilmemiş commit: 1" in capsys.readouterr().out
+
+
+@git_required
+def test_unpushed_warns_on_detached_head_and_missing_origin(repo, capsys):
+    (repo / "a.py").write_text("x = 0\n", encoding="utf-8")
+    _git(repo, "add", "a.py")
+    _git(repo, "commit", "-q", "-m", "base")
+    assert cs.main(["--unpushed"]) == 0
+    err = capsys.readouterr().err
+    assert "origin'de dal yok" in err
+    _fake_push(repo)
+    _git(repo, "checkout", "-q", "--detach")
+    assert cs.main(["--unpushed"]) == 0
+    captured = capsys.readouterr()
+    assert "detached HEAD" in captured.err and "dal: detached HEAD" in captured.out
+
+
+def test_unpushed_count_error_returns_2(monkeypatch, capsys):
+    monkeypatch.setattr(cs, "unpushed_context", lambda: ("main", True))
+    monkeypatch.setattr(cs, "iter_git", lambda args: iter(["abc\n"]))
+    assert cs.main(["--unpushed"]) == 2
+    assert "tarama yapılamadı" in capsys.readouterr().err
+
+
+def test_history_and_unpushed_are_exclusive():
+    with pytest.raises(SystemExit):
+        cs.main(["--history", "--unpushed"])
+
+
 @git_required
 def test_history_scans_merge_resolution(repo, capsys):
     (repo / "a.py").write_text("x = 0\n", encoding="utf-8")
