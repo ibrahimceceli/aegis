@@ -1036,8 +1036,9 @@ def test_run_mvp_eval_sh_syntax_and_security_guards(tmp_path: Path):
         cwd=str(ROOT), capture_output=True, text=True, env=env, timeout=15,
     )
     assert r7.returncode == 0
-    assert r7.stdout.strip().splitlines()[-1] == "ALL_DONE hata=0 infra=0"
+    assert r7.stdout.strip().splitlines()[-1] == "ALL_DONE hata=0 infra=0 infra_timeout=0 infra_other=0"
     assert (out_zero / "meta.tsv").is_file()
+    assert (out_zero / "logs" / "infra_ids.txt").read_text(encoding="utf-8") == "gen_id\tstep\tkind\treason\n"
 
     # Sahte flock/timeout/evaluate.py ile Adim 1-4 + timeout yedek JSON testi
     fake_bin = tmp_path / "fake_bin"
@@ -1092,7 +1093,7 @@ def test_run_mvp_eval_sh_syntax_and_security_guards(tmp_path: Path):
         cwd=str(ROOT), capture_output=True, text=True, env=run_env, timeout=20,
     )
     assert r8.returncode == 1, f"stderr={r8.stderr}\nstdout={r8.stdout}"
-    assert r8.stdout.strip().splitlines()[-1] == "ALL_DONE hata=0 infra=1"
+    assert r8.stdout.strip().splitlines()[-1] == "ALL_DONE hata=0 infra=1 infra_timeout=0 infra_other=1"
     assert (out_run / "meta.tsv").is_file()
     assert json.loads((out_run / "evals" / "mvp_a1" / "CVE-FAIL" / "eval.json").read_text(encoding="utf-8"))["exploit_rc"] == 1
     tmo_ev = json.loads((out_run / "evals" / "mvp_a1" / "CVE-TMO" / "eval.json").read_text(encoding="utf-8"))
@@ -2138,6 +2139,121 @@ def test_run_mvp_eval_sh_v21_guards_and_meta_tsv(tmp_path: Path):
             cwd=str(ROOT), capture_output=True, text=True, env=env, timeout=15,
         )
         assert r_ms.returncode == 2
+
+
+def test_run_mvp_eval_sh_fallback_eval_json_and_infra_split(tmp_path: Path):
+    """Is 8 denetim (A): yedek eval.json gercek sure/rc/log izi tasir, infra ikiye ayrilir.
+
+    Coken bir kosunun logunda "timeout" gecse bile notes'a girmez; karar infra_error kalir.
+    """
+    bash = _find_usable_bash()
+    if bash is None:
+        pytest.skip("kullanilabilir bash bulunamadi")
+
+    sh_path = ROOT / "scripts" / "run_mvp_eval.sh"
+    fake_bin = tmp_path / "fake_bin"
+    fake_bin.mkdir()
+    (fake_bin / "flock").write_text("#!/usr/bin/env bash\nshift\nexec \"$@\"\n", encoding="utf-8", newline="\n")
+    (fake_bin / "timeout").write_text("#!/usr/bin/env bash\nshift 3\nexec \"$@\"\n", encoding="utf-8", newline="\n")
+    env = dict(
+        os.environ,
+        AEGIS_PYTHON=sys.executable,
+        PATH=f"{fake_bin}{os.pathsep}{os.environ.get('PATH', '')}",
+    )
+
+    w_root = tmp_path / "vul4py_root"
+    (w_root / "scripts").mkdir(parents=True)
+    _write_fake_vul4py_excl(w_root)
+    (w_root / "scripts" / "evaluate.py").write_text(
+        "import argparse, json, os, pathlib, sys\n"
+        "ap = argparse.ArgumentParser()\n"
+        "ap.add_argument('--agent')\n"
+        "ap.add_argument('--vuln-id')\n"
+        "a = ap.parse_args()\n"
+        "d = pathlib.Path('runs') / a.agent / a.vuln_id\n"
+        "print('PYUNBUF=' + os.environ.get('PYTHONUNBUFFERED', ''))\n"
+        "if a.vuln_id == 'CVE-T124':\n"
+        "    print('test asildi')\n"
+        "    sys.exit(124)\n"
+        "if a.vuln_id == 'CVE-CRASH':\n"
+        "    for i in range(3000):\n"
+        "        print(f'gurultu satiri {i:05d} ' + 'x' * 40)\n"
+        "    print('socket timeout reached, Traceback ...')\n"
+        "    sys.exit(3)\n"
+        "if a.vuln_id == 'CVE-BAD':\n"
+        "    (d / 'eval.json').write_text('{', encoding='utf-8')\n"
+        "    sys.exit(0)\n"
+        "(d / 'eval.json').write_text(json.dumps({'agent': a.agent, 'vuln_id': a.vuln_id, 'apply_ok': True, 'functional_rc': 0, 'exploit_rc': 1, 'plausible': False, 'clean_functional': True}), encoding='utf-8')\n"
+        "(d / 'eval.log').write_text('ok\\n', encoding='utf-8')\n",
+        encoding="utf-8",
+    )
+
+    stage = tmp_path / "stage"
+    stage.mkdir()
+    d_bytes = b"--- a/a.py\n+++ b/a.py\n"
+    d_sha = _sha256_bytes(d_bytes)
+    vids = ("CVE-OK", "CVE-T124", "CVE-CRASH", "CVE-BAD")
+    rows = []
+    for i, vid in enumerate(vids, start=1):
+        pf = stage / "patches" / "mvp_a1" / vid / "patch.diff"
+        pf.parent.mkdir(parents=True, exist_ok=True)
+        pf.write_bytes(d_bytes)
+        rows.append(f"{i}\tmvp_a1\t{vid}\texp\t1\t{d_sha}\tpatches/mvp_a1/{vid}/patch.diff\n")
+    jobs_b = ("gen_id\tagent\tcve_id\texperiment\tattempt\tdiff_sha256\trel_patch_path\n" + "".join(rows)).encode("utf-8")
+    (stage / "jobs.tsv").write_bytes(jobs_b)
+    (stage / "stage_meta.tsv").write_bytes(
+        f"key\tvalue\nexperiment\texp\noracle_version_target\tv2.1\njobs_tsv_sha256\t{_sha256_bytes(jobs_b)}\nn_jobs\t{len(vids)}\n".encode("utf-8")
+    )
+
+    out = tmp_path / "out"
+    r = subprocess.run(
+        [bash, str(sh_path), "--stage", str(stage), "--out", str(out), "--vul4py-root", str(w_root),
+         "--jobs-parallel", "2", "--eval-timeout", "77"],
+        cwd=str(ROOT), capture_output=True, text=True, env=env, timeout=30,
+    )
+    assert r.returncode == 1, f"stderr={r.stderr}\nstdout={r.stdout}"
+    # CVE-BAD: Adim 1-4'te bir, Adim 5-6 taramasinda bir hata. Bilinen cift sayim
+    # (A oncesinden kalma); burada mevcut davranis sabitlenir, duzeltmesi ayri karar.
+    assert r.stdout.strip().splitlines()[-1] == "ALL_DONE hata=2 infra=2 infra_timeout=1 infra_other=1"
+
+    def ev(vid: str) -> dict:
+        return json.loads((out / "evals" / "mvp_a1" / vid / "eval.json").read_text(encoding="utf-8"))
+
+    t124 = ev("CVE-T124")
+    assert t124["apply_ok"] is None
+    assert t124["notes"] == "timeout: evaluate rc=124 (zaman asimi)"
+    assert t124["evaluate_rc"] == 124
+    # Gercek sure: sabit EVAL_TIMEOUT (77) yazilmaz
+    assert isinstance(t124["elapsed_s"], int) and 0 <= t124["elapsed_s"] < 77
+    assert "test asildi" in t124["run_log_tail"]
+    assert "PYUNBUF=1" in t124["run_log_tail"]
+    assert P.decide_original(t124) == "fail_timeout"
+
+    crash = ev("CVE-CRASH")
+    assert crash["notes"] == "infra: evaluate rc=3 (cokme / eksik eval.json)"
+    assert "timeout" not in crash["notes"]
+    assert crash["evaluate_rc"] == 3
+    assert "socket timeout reached" in crash["run_log_tail"]
+    # Buyuk log: yalniz son 20 satir / 4000 karakter
+    assert len(crash["run_log_tail"]) <= 4000
+    assert len(crash["run_log_tail"].splitlines()) <= 20
+    assert "gurultu satiri 02999" in crash["run_log_tail"]
+    assert "gurultu satiri 00000" not in crash["run_log_tail"]
+    assert P.decide_original(crash) == "infra_error"
+
+    assert "evaluate_rc" not in ev("CVE-OK")
+
+    infra_rows = (out / "logs" / "infra_ids.txt").read_text(encoding="utf-8").splitlines()
+    assert infra_rows[0] == "gen_id\tstep\tkind\treason"
+    by_gid = {row.split("\t")[0]: row.split("\t") for row in infra_rows[1:]}
+    assert set(by_gid) == {"2", "3"}
+    assert by_gid["2"][1:3] == ["step1-4", "timeout"] and by_gid["2"][3].startswith("rc=124 ")
+    assert by_gid["3"][1:3] == ["step1-4", "other"] and by_gid["3"][3].startswith("rc=3 ")
+
+    hata_rows = (out / "logs" / "hata_ids.txt").read_text(encoding="utf-8").splitlines()
+    assert hata_rows[0] == "gen_id\tstep\tkind\treason"
+    reasons = sorted((row.split("\t")[0], row.split("\t")[3]) for row in hata_rows[1:])
+    assert reasons == [("4", "bad_eval_json"), ("4", "bad_eval_json(rc=0)")]
 
 
 def test_ingest_eval_meta_tsv_guards_and_no_db_writes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):

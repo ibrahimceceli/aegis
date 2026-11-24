@@ -337,8 +337,32 @@ if ! printf 'key\tvalue\noracle_version\t%s\ncve_58438_exclusion_path\t%s\ncve_5
   exit 2
 fi
 
+INFRA_IDS_TXT="$OUT/logs/infra_ids.txt"
+HATA_IDS_TXT="$OUT/logs/hata_ids.txt"
+# Onceki kosunun listeleri kalmasin: erken cikista dosya hic olmaz, eskisi okunmaz.
+if ! rm -f "$INFRA_IDS_TXT" "$HATA_IDS_TXT"; then
+  echo "HATA: eski id listeleri silinemedi: $OUT/logs" >&2
+  exit 2
+fi
+
+# Etkilenen gen_id listesi: gen_id<TAB>step<TAB>kind<TAB>reason (kind: timeout | other)
+write_id_list() {
+  local dest="$1"
+  shift
+  local tmp="$dest.tmp.$$"
+  if ! { printf 'gen_id\tstep\tkind\treason\n'; if [ "$#" -gt 0 ]; then printf '%s\n' "$@"; fi; } > "$tmp" \
+    || ! mv -f "$tmp" "$dest"; then
+    rm -f "$tmp" "$dest"
+    echo "HATA: $dest yazilamadi" >&2
+    return 1
+  fi
+  return 0
+}
+
 if [ "$row_count" -eq 0 ]; then
-  echo "ALL_DONE hata=0 infra=0"
+  write_id_list "$INFRA_IDS_TXT" || exit 2
+  write_id_list "$HATA_IDS_TXT" || exit 2
+  echo "ALL_DONE hata=0 infra=0 infra_timeout=0 infra_other=0"
   exit 0
 fi
 
@@ -354,6 +378,16 @@ if [ -z "$STATUS_DIR" ] || [ ! -d "$STATUS_DIR" ]; then
 fi
 trap 'rm -rf -- "$STATUS_DIR"' EXIT INT TERM
 
+# Durum isareti: $STATUS_DIR/<gen_id>.<hata|infra>, icerik "gen_id<TAB>step<TAB>kind<TAB>reason"
+mark_status() {
+  local gen_id="$1" ext="$2" kind="$3" reason="$4"
+  if ! printf '%s\tstep1-4\t%s\t%s\n' "$gen_id" "$kind" "$reason" > "$STATUS_DIR/${gen_id}.${ext}"; then
+    echo "HATA: durum isareti yazilamadi gen=$gen_id ($ext $kind $reason)" >&2
+    return 1
+  fi
+  return 0
+}
+
 run_one() {
   local gen_id="$1"
   local agent="$2"
@@ -366,28 +400,56 @@ run_one() {
   mkdir -p "$run_dir" "$out_dir"
   rm -f "$run_dir/patch.diff" "$run_dir/eval.json" "$run_dir/eval.log" "$run_dir/run.log"
   if ! cp "$stage_patch" "$run_dir/patch.diff"; then
-    : > "$STATUS_DIR/${gen_id}.hata"
+    mark_status "$gen_id" hata other cp_patch
     echo "step1-4 gen=$gen_id $agent $cve_id status=HATA(cp_patch)"
     return 1
   fi
 
+  # elapsed_s kilit beklemesini saymaz: t0, kilit alindiktan sonra alt kabukta yazilir.
+  local t0_file="$STATUS_DIR/${gen_id}.t0"
+  local t0="$SECONDS"
   (
     cd "$VUL4PY_ROOT" || exit 1
-    flock "$VUL4PY_ROOT/runs/.lock_${cve_id}" \
-      timeout -k 30 "$EVAL_TIMEOUT" \
-      "$PY" scripts/evaluate.py --agent "$agent" --vuln-id "$cve_id"
+    export PYTHONUNBUFFERED=1
+    exec 9>"$VUL4PY_ROOT/runs/.lock_${cve_id}" || exit 1
+    flock 9 || exit 1
+    printf '%s\n' "$SECONDS" > "$t0_file"
+    timeout -k 30 "$EVAL_TIMEOUT" \
+      "$PY" -u scripts/evaluate.py --agent "$agent" --vuln-id "$cve_id"
   ) > "$run_dir/run.log" 2>&1
   local rc="$?"
+  local now="$SECONDS"
+  if [ -s "$t0_file" ]; then
+    local t0_locked
+    t0_locked="$(head -n 1 "$t0_file")"
+    case "$t0_locked" in
+      ''|*[!0-9]*) ;;
+      *) t0="$t0_locked" ;;
+    esac
+  fi
+  local elapsed="$((now - t0))"
 
   if [ ! -f "$run_dir/eval.json" ]; then
+    # notes yalniz sabit metin tasir: karar kurallari "timeout" alt dizesine bakar,
+    # run.log izi ayri alana (run_log_tail) yazilir ki karar degismesin.
     if ! "$PY" -c '
-import json, sys
-out_path, agent, vid, timeout_s, rc_str = sys.argv[1:6]
+import json, os, sys
+out_path, agent, vid, elapsed_str, rc_str, log_path = sys.argv[1:7]
 rc_i = int(rc_str)
 if rc_i == 124:
     notes = f"timeout: evaluate rc={rc_i} (zaman asimi)"
 else:
     notes = f"infra: evaluate rc={rc_i} (cokme / eksik eval.json)"
+# Yalniz son 64 KiB okunur (log sinirsiz buyuyebilir); sembolik bag izlenmez.
+try:
+    fd = os.open(log_path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+    with os.fdopen(fd, "rb") as f:
+        f.seek(0, os.SEEK_END)
+        f.seek(max(0, f.tell() - 65536))
+        text = f.read().decode("utf-8", errors="replace")
+    tail = "".join(text.splitlines(keepends=True)[-20:])[-4000:]
+except OSError as exc:
+    tail = f"<run.log okunamadi: {exc}>"
 doc = {
     "agent": agent,
     "vuln_id": vid,
@@ -395,15 +457,18 @@ doc = {
     "functional_rc": None,
     "exploit_rc": None,
     "plausible": False,
-    "elapsed_s": int(timeout_s),
+    "elapsed_s": int(elapsed_str),
+    "evaluate_rc": rc_i,
     "clean_functional": True,
     "notes": notes,
+    "run_log_tail": tail,
 }
 with open(out_path, "w", encoding="utf-8", newline="\n") as f:
     json.dump(doc, f, ensure_ascii=False, indent=1)
     f.write("\n")
-' "$run_dir/eval.json" "$agent" "$cve_id" "$EVAL_TIMEOUT" "$rc"; then
-      : > "$STATUS_DIR/${gen_id}.hata"
+' "$run_dir/eval.json" "$agent" "$cve_id" "$elapsed" "$rc" "$run_dir/run.log"; then
+      mark_status "$gen_id" hata other "fallback_eval_json(rc=$rc)"
+      echo "step1-4 gen=$gen_id $agent $cve_id status=HATA(fallback_eval_json)"
       return 1
     fi
     : > "$run_dir/eval.log"
@@ -417,13 +482,13 @@ with open(out_path, "w", encoding="utf-8", newline="\n") as f:
       rm -f "$out_dir/$f"
     fi
     if [ -L "$run_dir/$f" ]; then
-      : > "$STATUS_DIR/${gen_id}.hata"
+      mark_status "$gen_id" hata other "symlink_out:$f"
       echo "step1-4 gen=$gen_id $agent $cve_id status=HATA(symlink_out:$f)"
       return 1
     fi
     if [ -f "$run_dir/$f" ]; then
       if ! cp -P "$run_dir/$f" "$out_dir/$f"; then
-        : > "$STATUS_DIR/${gen_id}.hata"
+        mark_status "$gen_id" hata other "cp_out:$f"
         echo "step1-4 gen=$gen_id $agent $cve_id status=HATA(cp_out)"
         return 1
       fi
@@ -431,11 +496,12 @@ with open(out_path, "w", encoding="utf-8", newline="\n") as f:
   done
 
   if [ ! -f "$out_dir/eval.json" ]; then
-    : > "$STATUS_DIR/${gen_id}.hata"
+    mark_status "$gen_id" hata other missing_eval_json
     echo "step1-4 gen=$gen_id $agent $cve_id status=HATA(missing_eval_json)"
     return 1
   fi
 
+  # INFRA alt turu decide_original ile ayni kurala dayanir: notes icinde "timeout" -> timeout.
   local check_res
   check_res="$("$PY" -c '
 import json, sys
@@ -448,23 +514,25 @@ except Exception:
     sys.exit(0)
 apply_ok = ev.get("apply_ok")
 if apply_ok is None or (apply_ok is True and (ev.get("functional_rc") is None or ev.get("exploit_rc") is None)):
-    print("INFRA")
+    print("INFRA_TIMEOUT" if "timeout" in (ev.get("notes") or "") else "INFRA_OTHER")
 else:
     print("OK")
 ' "$out_dir/eval.json" 2>/dev/null)" || check_res="HATA"
 
   if [ "$check_res" = "OK" ]; then
     :
-  elif [ "$check_res" = "INFRA" ]; then
-    : > "$STATUS_DIR/${gen_id}.infra"
+  elif [ "$check_res" = "INFRA_TIMEOUT" ]; then
+    mark_status "$gen_id" infra timeout "rc=$rc elapsed_s=$elapsed" || return 1
+  elif [ "$check_res" = "INFRA_OTHER" ]; then
+    mark_status "$gen_id" infra other "rc=$rc elapsed_s=$elapsed" || return 1
   else
-    : > "$STATUS_DIR/${gen_id}.hata"
+    mark_status "$gen_id" hata other "bad_eval_json(rc=$rc)" || return 1
   fi
-  echo "step1-4 gen=$gen_id $agent $cve_id rc=$rc status=$check_res"
+  echo "step1-4 gen=$gen_id $agent $cve_id rc=$rc elapsed_s=$elapsed status=$check_res"
   return 0
 }
 
-export -f run_one
+export -f run_one mark_status
 export STAGE OUT VUL4PY_ROOT EVAL_TIMEOUT PY STATUS_DIR
 
 xargs_rc=0
@@ -475,14 +543,39 @@ done < <(tail -n +2 "$JOBS_TSV") | xargs -0 -n 4 -P "$JOBS_PARALLEL" bash -c 'ru
 
 hata=0
 infra=0
+infra_timeout=0
+infra_other=0
+infra_lines=()
+hata_lines=()
 if [ "$xargs_rc" -ne 0 ]; then
   hata=$((hata + 1))
+  hata_lines+=("-"$'\t'"step1-4"$'\t'"other"$'\t'"xargs_rc=$xargs_rc")
 fi
 for marker in "$STATUS_DIR"/*.hata; do
-  [ -e "$marker" ] && hata=$((hata + 1))
+  [ -e "$marker" ] || continue
+  hata=$((hata + 1))
+  line="$(head -n 1 "$marker")"
+  if [ -z "$line" ]; then
+    marker_gid="${marker##*/}"
+    line="${marker_gid%.*}"$'\t'"step1-4"$'\t'"other"$'\t'"marker_corrupt"
+  fi
+  hata_lines+=("$line")
 done
 for marker in "$STATUS_DIR"/*.infra; do
-  [ -e "$marker" ] && infra=$((infra + 1))
+  [ -e "$marker" ] || continue
+  infra=$((infra + 1))
+  line="$(head -n 1 "$marker")"
+  if [ -z "$line" ]; then
+    marker_gid="${marker##*/}"
+    line="${marker_gid%.*}"$'\t'"step1-4"$'\t'"other"$'\t'"marker_corrupt"
+  fi
+  infra_lines+=("$line")
+  kind="$(printf '%s\n' "$line" | cut -f3)"
+  if [ "$kind" = "timeout" ]; then
+    infra_timeout=$((infra_timeout + 1))
+  else
+    infra_other=$((infra_other + 1))
+  fi
 done
 
 # Adim 5 ve Adim 6: sadece plausible == True isler icin sirayla
@@ -499,6 +592,7 @@ while IFS=$'\t' read -r gen_id agent cve_id experiment attempt diff_sha256 rel_p
   if [ ! -f "$eval_json" ]; then
     echo "HATA: beklenen eval.json bulunamadi: $eval_json" >&2
     hata=$((hata + 1))
+    hata_lines+=("$gen_id"$'\t'"step5-6"$'\t'"other"$'\t'"missing_eval_json")
     continue
   fi
   is_plausible="$("$PY" -c '
@@ -516,6 +610,7 @@ except Exception:
   elif [ "$is_plausible" != "1" ]; then
     echo "HATA: bozuk eval.json: $eval_json" >&2
     hata=$((hata + 1))
+    hata_lines+=("$gen_id"$'\t'"step5-6"$'\t'"other"$'\t'"bad_eval_json")
     continue
   fi
 
@@ -527,12 +622,14 @@ except Exception:
     if [ ! -d "$ACCEPTED" ] || [ ! -f "$ACCEPTED/manifest.json" ]; then
       echo "HATA: --accepted dizini veya manifest.json eksik: $ACCEPTED" >&2
       hata=$((hata + 1))
+      hata_lines+=("$gen_id"$'\t'"step5"$'\t'"other"$'\t'"accepted_missing")
     elif [ -f "$ACCEPTED/${cve_id}.json" ]; then
       pv_out="$OUT/pv/${gen_id}.json"
       pv_log="$OUT/logs/pv_${gen_id}.log"
       if [ ! -d "$VUL4PY_ROOT/workspaces/$cve_id/vulnerable" ]; then
         echo "HATA: $VUL4PY_ROOT/workspaces/$cve_id/vulnerable yok (gen=$gen_id)" >&2
         hata=$((hata + 1))
+        hata_lines+=("$gen_id"$'\t'"step5"$'\t'"other"$'\t'"vulnerable_workspace_missing")
       else
         "$PY" "$AEGIS_ROOT/scripts/run_patch_variants.py" \
           --src "$VUL4PY_ROOT/workspaces/$cve_id/vulnerable" \
@@ -545,6 +642,7 @@ except Exception:
         if [ "$pv_rc" -ne 0 ] || [ ! -s "$pv_out" ]; then
           echo "step5 gen=$gen_id $cve_id rc=$pv_rc HATA"
           hata=$((hata + 1))
+          hata_lines+=("$gen_id"$'\t'"step5"$'\t'"other"$'\t'"pv_rc=$pv_rc")
         else
           pv_state="$("$PY" -c '
 import json, sys
@@ -563,8 +661,11 @@ else:
             :
           elif [ "$pv_state" = "INFRA" ]; then
             infra=$((infra + 1))
+            infra_other=$((infra_other + 1))
+            infra_lines+=("$gen_id"$'\t'"step5"$'\t'"other"$'\t'"patch_variants_infra")
           else
             hata=$((hata + 1))
+            hata_lines+=("$gen_id"$'\t'"step5"$'\t'"other"$'\t'"bad_pv_json")
           fi
           echo "step5 gen=$gen_id $cve_id rc=$pv_rc status=$pv_state"
         fi
@@ -579,6 +680,7 @@ else:
   if ! cp "$stage_patch" "$OUT/static_jobs/${gen_id}.diff"; then
     echo "HATA: static diff kopyalanamadi (gen=$gen_id)" >&2
     hata=$((hata + 1))
+    hata_lines+=("$gen_id"$'\t'"step6"$'\t'"other"$'\t'"cp_static_diff")
     continue
   fi
   printf '%s\t%s\t%s\t%s\t%s\n' "$gen_id" "$cve_id" "$experiment" "$attempt" "$diff_sha256" >> "$static_jobs_tsv"
@@ -598,11 +700,13 @@ if [ "${#plausible_ids[@]}" -gt 0 ]; then
   if [ "$st_rc" -ne 0 ]; then
     echo "step6 rc=$st_rc HATA"
     hata=$((hata + 1))
+    hata_lines+=("-"$'\t'"step6"$'\t'"other"$'\t'"static_rc=$st_rc")
   fi
   for gid in "${plausible_ids[@]}"; do
     st_json="$OUT/static/${gid}.json"
     if [ ! -s "$st_json" ]; then
       hata=$((hata + 1))
+      hata_lines+=("$gid"$'\t'"step6"$'\t'"other"$'\t'"missing_static_json")
       continue
     fi
     st_state="$("$PY" -c '
@@ -618,13 +722,23 @@ except Exception:
       :
     elif [ "$st_state" = "INFRA" ]; then
       infra=$((infra + 1))
+      infra_other=$((infra_other + 1))
+      infra_lines+=("$gid"$'\t'"step6"$'\t'"other"$'\t'"static_infra_error")
     else
       hata=$((hata + 1))
+      hata_lines+=("$gid"$'\t'"step6"$'\t'"other"$'\t'"bad_static_json")
     fi
   done
 fi
 
-echo "ALL_DONE hata=$hata infra=$infra"
+if ! write_id_list "$INFRA_IDS_TXT" ${infra_lines[@]+"${infra_lines[@]}"}; then
+  hata=$((hata + 1))
+fi
+if ! write_id_list "$HATA_IDS_TXT" ${hata_lines[@]+"${hata_lines[@]}"}; then
+  hata=$((hata + 1))
+fi
+
+echo "ALL_DONE hata=$hata infra=$infra infra_timeout=$infra_timeout infra_other=$infra_other"
 if [ "$hata" -gt 0 ] || [ "$infra" -gt 0 ]; then
   exit 1
 fi
