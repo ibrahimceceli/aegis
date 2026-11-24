@@ -5,9 +5,11 @@ from __future__ import annotations
 import ast
 import hashlib
 import http.client
+import importlib.metadata
 import io
 import json
 import os
+import re
 import runpy
 import sys
 import types
@@ -821,11 +823,36 @@ def test_kaggle_generate_week8_ast_and_leakage_guard() -> None:
     }
     assert expected_prompts.issubset(set(str_literals))
     assert expected_tags.issubset(set(str_literals))
-    for field in ("evidence_arm", "evidence_selector", "evidence_budget", "evidence_tau_q", "budget_trimmed"):
+    for field in (
+        "evidence_arm",
+        "evidence_selector",
+        "evidence_budget",
+        "evidence_tau_q",
+        "budget_trimmed",
+        "top_p",
+        "max_tokens",
+        "vllm_version",
+        "torch_version",
+    ):
         assert field in str_literals
 
+    model_doc = ROOT / "kaggle" / "load_model_week8.md"
+    assert model_doc.is_file()
+    doc_text = model_doc.read_text(encoding="utf-8")
+    assert doc_text.strip()
+    assert "Qwen/Qwen2.5-Coder-32B-Instruct-AWQ" in doc_text
+    assert "MAX_MODEL_LEN = 8192" in doc_text
+    for tok in ("data/variants", "payload_expr", "/fixed", "fixed/"):
+        assert tok not in doc_text
+    assert not re.search(r"(?<![A-Za-z0-9_])\.env(?![A-Za-z0-9_])", doc_text)
 
-def _install_fake_vllm(monkeypatch: pytest.MonkeyPatch) -> None:
+
+def _install_fake_vllm(
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    vllm_version: str | None = "0.34.0-test",
+    torch_version: str | None = "2.6.0+cu130-test",
+) -> None:
     fake_vllm = types.ModuleType("vllm")
 
     class _SamplingParams:
@@ -833,7 +860,16 @@ def _install_fake_vllm(monkeypatch: pytest.MonkeyPatch) -> None:
             self.kwargs = kwargs
 
     fake_vllm.SamplingParams = _SamplingParams  # type: ignore[attr-defined]
+    if vllm_version is not None:
+        fake_vllm.__version__ = vllm_version  # type: ignore[attr-defined]
     monkeypatch.setitem(sys.modules, "vllm", fake_vllm)
+
+    if torch_version is None:
+        monkeypatch.setitem(sys.modules, "torch", None)
+    else:
+        fake_torch = types.ModuleType("torch")
+        fake_torch.__version__ = torch_version  # type: ignore[attr-defined]
+        monkeypatch.setitem(sys.modules, "torch", fake_torch)
 
 
 class _FakeTokenizer:
@@ -873,7 +909,7 @@ class _FakeLLM:
 
 
 def test_kaggle_generate_week8_fake_vllm_end_to_end_and_resume(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     _install_fake_vllm(monkeypatch)
     data_dir = tmp_path / "prompts"
@@ -925,19 +961,50 @@ def test_kaggle_generate_week8_fake_vllm_end_to_end_and_resume(
     monkeypatch.setenv("AEGIS_KAGGLE_OUT_DIR", str(out_dir))
 
     fake_llm = _FakeLLM()
+    capsys.readouterr()
     runpy.run_path(str(ROOT / "kaggle" / "generate_week8.py"), init_globals={"llm": fake_llm})
+    resume_stdout = capsys.readouterr().out
+    assert "surum farki" not in resume_stdout
+
+    # SamplingParams argumanlari (temperature, top_p, max_tokens, n, seed) dogrulanir.
+    assert len(fake_llm.calls) == 6
+    first_call_sp = fake_llm.calls[0][1][0].kwargs
+    assert first_call_sp == {
+        "temperature": 0.0,
+        "top_p": 1.0,
+        "max_tokens": 1536,
+        "n": 1,
+        "seed": 0,
+    }
+    second_call_sp = fake_llm.calls[1][1][0].kwargs
+    assert second_call_sp == {
+        "temperature": 0.7,
+        "top_p": 0.95,
+        "max_tokens": 1536,
+        "n": 4,
+        "seed": 0,
+    }
 
     # Cikti dosyasi gecerli JSONL olmali ve sample_idx 0..3 tam olmali (0 yinelenmemeli!)
     reqs = load_prompt_jsonl(data_dir / "aegis_evidence_v1_taint_v2_b6000.jsonl", n=4, temperature=0.7, seed=0)
     cands = OfflineReplayGenerator(partial_out).generate(reqs)
     assert [c.sample_idx for c in cands] == [0, 1, 2, 3]
     assert cands[0].response == "pre-existing-0"
+    assert "top_p" not in cands[0].extra
+    assert cands[1].extra["top_p"] == 0.95
+    assert cands[1].extra["max_tokens"] == 1536
+    assert cands[1].extra["vllm_version"] == "0.34.0-test"
+    assert cands[1].extra["torch_version"] == "2.6.0+cu130-test"
 
     t0_out = out_dir / "outputs_aegis_evidence_v1_taint_v2_b6000_t0.jsonl"
     t0_reqs = load_prompt_jsonl(data_dir / "aegis_evidence_v1_taint_v2_b6000.jsonl", n=1, temperature=0.0, seed=0)
     t0_cands = OfflineReplayGenerator(t0_out).generate(t0_reqs)
     assert t0_cands[0].extra["evidence_tau_q"] == 90
     assert t0_cands[0].extra["budget_trimmed"] is False
+    assert t0_cands[0].extra["top_p"] == 1.0
+    assert t0_cands[0].extra["max_tokens"] == 1536
+    assert t0_cands[0].extra["vllm_version"] == "0.34.0-test"
+    assert t0_cands[0].extra["torch_version"] == "2.6.0+cu130-test"
 
     # Uyumsuz temperature ile devam reddedilir
     partial_out.write_text(
@@ -1004,3 +1071,144 @@ def test_kaggle_generate_week8_error_branches(
     )
     with pytest.raises(ValueError, match="Baglam asimi"):
         runpy.run_path(str(ROOT / "kaggle" / "generate_week8.py"), init_globals={"llm": _FakeLLM()})
+
+
+def test_kaggle_generate_week8_version_fallback_and_top_p_resume_guard(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _install_fake_vllm(monkeypatch)
+    data_dir = tmp_path / "prompts"
+    out_dir = tmp_path / "out"
+    data_dir.mkdir()
+    out_dir.mkdir()
+
+    for fname in (
+        "aegis_evidence_v1_taint_v2_b6000.jsonl",
+        "aegis_evidence_v1_taint_topk_b6000.jsonl",
+        "aegis_evidence_v1_loc_v2_b6000.jsonl",
+    ):
+        row = {
+            "vuln_id": "V1",
+            "prompt_version": "aegis-evidence-v1",
+            "context_strategy": "taint:v2:b6000",
+            "context": [["pkg/a.py", 1, 5]],
+            "max_new_tokens": 1536,
+            "messages": [{"role": "user", "content": "ok"}],
+        }
+        (data_dir / fname).write_text(json.dumps(row) + "\n", encoding="utf-8")
+
+    monkeypatch.setenv("AEGIS_KAGGLE_DATA_DIR", str(data_dir))
+    monkeypatch.setenv("AEGIS_KAGGLE_OUT_DIR", str(out_dir))
+
+    t0_out = out_dir / "outputs_aegis_evidence_v1_taint_v2_b6000_t0.jsonl"
+
+    # 1) top_p null / NaN / uyumsuzlugu / bool tuzagi ve sample_idx bool / max_tokens uyumsuzlugu reddedilir
+    bad_records = [
+        {"top_p": 0.5},
+        {"top_p": True},
+        {"top_p": None},
+        {"max_tokens": 512},
+        {"sample_idx": True},
+    ]
+    for overrides in bad_records:
+        rec_row = {
+            "vuln_id": "V1",
+            "sample_idx": 0,
+            "model": "Qwen/Qwen2.5-Coder-32B-Instruct-AWQ",
+            "temperature": 0.0,
+            "seed": 0,
+            "top_p": 1.0,
+            "max_tokens": 1536,
+            "response": "bad",
+        }
+        rec_row.update(overrides)
+        t0_out.write_text(json.dumps(rec_row) + "\n", encoding="utf-8")
+        with pytest.raises(ValueError, match="devam"):
+            runpy.run_path(str(ROOT / "kaggle" / "generate_week8.py"), init_globals={"llm": _FakeLLM()})
+    # NaN top_p da reddedilir
+    t0_out.write_text(
+        '{"vuln_id": "V1", "sample_idx": 0, "model": "Qwen/Qwen2.5-Coder-32B-Instruct-AWQ", '
+        '"temperature": 0.0, "seed": 0, "top_p": NaN, "response": "bad"}\n',
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="devam uyumsuzlugu"):
+        runpy.run_path(str(ROOT / "kaggle" / "generate_week8.py"), init_globals={"llm": _FakeLLM()})
+    t0_out.unlink()
+
+    # 2) Surum farki (vllm null dahil + yalniz torch farki) ile devam her farkli cift icin bir uyari basar
+    n4_out = out_dir / "outputs_aegis_evidence_v1_taint_v2_b6000_t07_n4.jsonl"
+    n4_out.write_text(
+        "\n".join([
+            json.dumps({
+                "vuln_id": "V1",
+                "sample_idx": 0,
+                "model": "Qwen/Qwen2.5-Coder-32B-Instruct-AWQ",
+                "temperature": 0.7,
+                "seed": 0,
+                "top_p": 0.95,
+                "vllm_version": None,
+                "torch_version": "2.6.0+cu130-test",
+                "response": "old-0",
+            }),
+            json.dumps({
+                "vuln_id": "V1",
+                "sample_idx": 1,
+                "model": "Qwen/Qwen2.5-Coder-32B-Instruct-AWQ",
+                "temperature": 0.7,
+                "seed": 0,
+                "top_p": 0.95,
+                "vllm_version": "0.34.0-test",
+                "torch_version": "2.5.0",
+                "response": "old-1",
+            }),
+            json.dumps({
+                "vuln_id": "V1",
+                "sample_idx": 2,
+                "model": "Qwen/Qwen2.5-Coder-32B-Instruct-AWQ",
+                "temperature": 0.7,
+                "seed": 0,
+                "top_p": 0.95,
+                "vllm_version": "0.34.0-test",
+                "torch_version": "2.5.0",
+                "response": "old-2",
+            }),
+        ]) + "\n",
+        encoding="utf-8",
+    )
+    capsys.readouterr()
+    runpy.run_path(str(ROOT / "kaggle" / "generate_week8.py"), init_globals={"llm": _FakeLLM()})
+    out_stdout = capsys.readouterr().out
+    assert out_stdout.count("surum farki") == 2
+    n4_lines = [json.loads(line) for line in n4_out.read_text(encoding="utf-8").splitlines() if line.strip()]
+    assert len(n4_lines) == 4
+    assert n4_lines[0]["vllm_version"] is None
+    assert n4_lines[3]["vllm_version"] == "0.34.0-test"
+
+    # 3) importlib.metadata.version fallback + tekli eksik paket (ImportError) + ikili eksik paket
+    for p in out_dir.glob("*.jsonl"):
+        p.unlink()
+    _install_fake_vllm(monkeypatch, vllm_version=None, torch_version=None)
+    monkeypatch.delitem(sys.modules, "torch", raising=False)
+    real_import_module = __import__("importlib").import_module
+
+    def fake_meta_version(name: str) -> str:
+        if name == "vllm":
+            return "0.34.0-meta"
+        raise importlib.metadata.PackageNotFoundError(name)
+
+    def fake_import_module(name: str, package: str | None = None):
+        if name == "torch":
+            raise ImportError("no torch")
+        return real_import_module(name, package)
+
+    monkeypatch.setattr(importlib.metadata, "version", fake_meta_version)
+    monkeypatch.setattr("importlib.import_module", fake_import_module)
+    capsys.readouterr()
+    runpy.run_path(str(ROOT / "kaggle" / "generate_week8.py"), init_globals={"llm": _FakeLLM()})
+    single_missing_out = capsys.readouterr().out
+    assert "UYARI: surum okunamadi" in single_missing_out
+    rec = json.loads(t0_out.read_text(encoding="utf-8").splitlines()[0])
+    assert rec["vllm_version"] == "0.34.0-meta"
+    assert rec["torch_version"] is None
+    assert rec["top_p"] == 1.0
+    assert rec["max_tokens"] == 1536
