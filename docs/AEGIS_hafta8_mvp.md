@@ -1,10 +1,10 @@
 # AEGIS — Hafta 8 Uçtan Uca MVP Teknik Raporu
 
-Tarih: 2026-11-22. Kaynaklar: `aegis/evidence_prompt.py`, `scripts/build_evidence_prompts.py`, `aegis/generator.py`, `kaggle/generate_week8.py`, `aegis/pipeline.py`, `scripts/run_aegis_pipeline.py`, `scripts/run_mvp_eval.sh`, `data/results/evidence_prompts/{summary,meta}.tsv`, `data/prompts/aegis_evidence_v1_*.jsonl`, `data/src/manifest.tsv` ve `STATUS.md`.
+Tarih: 2026-11-22 (güncelleme: 2026-11-25 — İş 8 gerçek koşu sonuçları, denetim düzeltmeleri A–E ve post-hoc `-p2` duyarlılık analizi). Kaynaklar: `aegis/evidence_prompt.py`, `scripts/build_evidence_prompts.py`, `aegis/generator.py`, `aegis/edits.py`, `aegis/code_digest.py`, `kaggle/generate_week8.py`, `kaggle/load_model_week8.md`, `aegis/pipeline.py`, `scripts/run_aegis_pipeline.py`, `scripts/run_mvp_eval.sh`, `data/results/evidence_prompts/{summary,meta}.tsv`, `data/prompts/aegis_evidence_v1_*.jsonl`, `data/src/manifest.tsv`, `data/results/mvp/*/report/*.tsv`, `data/results/mvp/audit_sample_20261123/*.tsv`, `data/results/mvp/p2_sensitivity/*.tsv` ve `STATUS.md`.
 
 - **Kural 1 (sızdırma yasağı):** Kanıt-temelli istem derleyicisi (`evidence_prompt.py`, `build_evidence_prompts.py`), yama üretici katmanı (`generator.py`, `kaggle/generate_week8.py`) ve Aşama A–C (`pipeline.py`) üretim sırasında varyant, `payload_expr`, resmî exploit testi veya `fixed/` içeriği okumaz; `taint` kolu `loc` tohumlarını veya düzeltme satır aralıklarını okumaz.
 - **Kural 6 (raporlama):** Rapordaki tüm oranlar ham `pay/payda` biçiminde yazılır; küçük paydada yüzde veya tahmin/yuvarlama kullanılmaz.
-- **Kapsam ve yürütme durumu:** Bu rapor Hafta 8 kod birleştirmesini, gerçek veri üzerinde istem derleme çıktılarını ve sentetik `dry-run` doğrulamasını belgeler. Gerçek `[Kaggle]` LLM üretimi ve `[K]` konteyner değerlendirmesi henüz çalıştırılmamıştır; üretim `data/aegis.db` veritabanına yazılmamıştır.
+- **Kapsam ve yürütme durumu:** Bu rapor Hafta 8 kod birleştirmesini, gerçek veri üzerinde istem derleme çıktılarını, sentetik `dry-run` doğrulamasını, İş 8 kapsamında tamamlanan `6` ana `[Kaggle]` + `[K]` (`oracle_version = v2.1`, `480` üretim) koşusunun sonuçlarını (Bölüm 8), örneklem denetimini (`data/results/mvp/audit_sample_20261123/`), post-hoc `-p2` ayrıştırıcı toleransı duyarlılık / tekrar-tutarlılık analizini (Bölüm 9) ve denetim düzeltmelerini (`(A)–(E)`) belgeler. Tüm gerçek sonuçlar `data/aegis.db` (`generations = 1182`, `evaluations = 1376`: önceki `baseline` `222`/`410` + ana `w8-*` `480`/`483` + post-hoc `-p2` `480`/`483`, ayrı deney kümeleri birleştirilmeden) ve izlenen `data/results/mvp/` TSV tablolarında kayıtlıdır.
 
 ---
 
@@ -12,11 +12,12 @@ Tarih: 2026-11-22. Kaynaklar: `aegis/evidence_prompt.py`, `scripts/build_evidenc
 
 Hafta 8'in amacı, Hafta 1–7 boyunca geliştirilen bileşenleri — `data/src/` kaynak ağacı, kod özellik grafı (Hafta 5), taint yolu çıkarımı (Hafta 6), kanıt seçici `v2` ve `topk` tabanı (Hafta 7), arama/değiştirme düzenleme motoru (`aegis/edits.py`), 6 adımlı doğrulayıcı (`evaluate.py`, `patch_variants.py`, `static_check.py`) ve SQLite günlüğü (`aegis/db.py`) — tek bir uçtan uca MVP boru hattında birleştirmektir.
 
-Bu kapsamda üç dalga hâlinde aşağıdaki işler tamamlanmıştır:
+Bu kapsamda aşağıdaki işler tamamlanmıştır:
 1. **Gerçek veri üzerinde istem derleme (Hafta 8 iş 1):** `32` ölçülebilir örnek × `3` yapılandırma (`taint:v2:6000:90`, `taint:topk:6000`, `loc:v2:6000:90`) için toplam `96` istem JSONL kaydı gerçek `data/src/`, `data/graphs/`, `data/advisories/` ve `data/tokenizer/tokenizer.json` üzerinde üretildi (`0/32` boş, `0/32` bütçe taşması, `0/32` kırpılan istem; ardışık iki koşuda tüm JSONL ve TSV dosyaları bayt bayt özdeş).
 2. **Yama üretici katmanı ve tam-kaynak diff çıkarımı (Hafta 8 iş 2):** Tek `PatchGenerator` protokolü altında `OfflineReplayGenerator`, `MockGenerator` ve standart kütüphane tabanlı `OpenAICompatibleGenerator` ile `data/src/manifest.tsv` içindeki tüm `1099` test-dışı (`is_test=0`) dosyayı kapsayan tam-kaynak diff çıkarıcısı kuruldu; 6 koşullu `[Kaggle]` üretim betiği (`kaggle/generate_week8.py`) hazırlandı.
 3. **Uçtan uca boru hattı ve `[K]` konteyner koşucusu (Hafta 8 iş 3):** Aşama A–E (`prepare`, `generate`, `stage-eval`, `ingest-eval`, `report`), Hafta 9 (K3) tipli geri bildirim döngüsü için 6 hata sınıfı + 4 terminal/yardımcı durumlu `VerdictClass` sözleşmesi ve birleşik konteyner betiği (`scripts/run_mvp_eval.sh`) oluşturuldu.
-4. **Tam hat doğrulaması:** `scripts/run_aegis_pipeline.py dry-run` komutu izole geçici dizinde `10` sentetik senaryo ve `9` karar sınıfı üzerinden A → E tam döngüsünü üretim `data/aegis.db`'ye dokunmadan geçti ve ardışık iki raporda bayt bayt özdeş TSV çıktıları üretti. Gerçek `[Kaggle]` ve `[K]` LLM koşuları henüz yapılmamıştır.
+4. **Tam hat doğrulaması ve `v2.1` paketi:** `scripts/run_aegis_pipeline.py dry-run` komutu izole geçici dizinde `10` sentetik senaryo ve `9` karar sınıfı üzerinden A → E tam döngüsünü üretim `data/aegis.db`'ye dokunmadan geçti ve ardışık iki raporda bayt bayt özdeş TSV çıktıları üretti; `CVE-2025-58438` sonrası `--oracle-version v2.1` sözleşmesi ve ön-denetimleri kilitlendi.
+5. **Gerçek `[Kaggle]` + `[K]` (`v2.1`) koşuları, örneklem denetimi ve post-hoc `-p2` analizi (İş 8):** `6` ana deneyde (`480` üretim) `397/480` yama sahnelendi, `392/480` uygulandı, **`1/480`** makul ve **`1/480`** dayanıklı onarım elde edildi (`w8-taint-v2-t0`, `CVE-2021-32839`; `PGS = 1.0`, `2/2` varyant savunuldu, Semgrep temiz, yanıltıcı onarım `0/1`). Ön eleme denetiminde `18/83` hat kaynaklı ayraç sızıntısı saptandı; ön kayıtlı post-hoc `-p2` duyarlılık analizinde makul yama yine **`1/480`** (`0/18` kurtarılan makul), tekrar-tutarlılık ise **`393/397`** (her iki koşuda zaman aşımı/altyapı olmayan çiftlerde `389/389`) olarak ölçüldü. Ardından İş 8 denetim kartının `(A)–(E)` gözlemlenebilirlik ve kayıt düzeltmeleri tamamlandı.
 
 ---
 
@@ -136,10 +137,11 @@ Notlar:
   - **Yasaklı yol ve hedef kontrolü:** `is_test=1` (`forbidden_paths`), traversal yolları ve `is_test=0` kaynak ağacında olmayan yollar `edit_apply_fail` ile reddedilir.
   - **Uygulama ve gidiş-dönüş (round-trip) kontrolü:** Önce katı (`lenient=False`), başarısız olursa girinti-toleranslı (`lenient=True`) `aegis/edits.py::apply_edits` çalıştırılır; ardından `patched_files_from_diff` ile üretilen unified diff'in özgün dosyalara geri uygulanıp aynı diff'i yeniden ürettiği doğrulanır.
   - **Sözdizimi denetimi (`patched_syntax_error`):** Değişen her `.py` dosyasında `compile(..., "exec", dont_inherit=True)` (ve daha eski `python_version` verilmişse `ast.parse(..., feature_version=...)`) çalıştırılır. Özgün dosya derlenirken yamalı dosya `SyntaxError` verirse `PatchResult.syntax_error` doldurulur; `PatchResult.decision` ise `"patch_ready"` olarak kalır ki yama Aşama D'de 2. adım (`fail_import` / `import_error`) altında doğru biçimde sınıflanabilsin.
+  - **Post-hoc istem ayracı toleransı (`aegis/edits.py::parse_edits`, commit `9a5be0c`):** İş 8 ana koşularının örneklem denetiminden sonra eklendi; `### FILE:` satırı sonundaki `(lines N-M)` ekini ve `SEARCH`/`REPLACE` bloklarının yalnız başındaki ve sonundaki `--- END ---` / `--- FILE: … ---` satırlarını kenar boşluklarıyla birlikte atar (yalnız ayraç/boş satırdan oluşan blokta fail-closed kalır). Bu toleransı kullanan düzenlemeler `PatchResult.delimiter_fixed_edits` ile sayılır ve Aşama B tarafından atomik `runs/<exp>/tolerance.tsv` dosyasına işlenir; ana `w8-*` sonuçları bu değişiklik öncesindedir ve yalnızca ikincil `-p2` duyarlılık analizinde (Bölüm 9) kullanılmıştır.
 
 ---
 
-## 5. Hafta 9 (K3) İçin 6-Sınıflı Tipli Karar Sözlesmesi (`VerdictClass`)
+## 5. Hafta 9 (K3) İçin 6-Sınıflı Tipli Karar Sözleşmesi (`VerdictClass`)
 
 `aegis/pipeline.py::VerdictClass` ve `classify_verdict(...)`, Adım 1–6 değerlendirme sonuçlarını Hafta 9'daki tipli geri bildirim döngüsünün (K3) doğrudan tüketebileceği `6` hata sınıfı ile `4` terminal/yardımcı duruma indirger:
 
@@ -191,16 +193,16 @@ Notlar:
 ### 6.2 Test Kapsamı
 Hafta 8 test dosyaları doğrudan çalıştırılarak doğrulanmıştır:
 - `tests/test_evidence_prompt.py`: `55` test (istem derleme, own-lines, `gap=2`, boşluk kırpma, bütçe kırpma, SHA-256 reddi, determinizm)
-- `tests/test_generator.py`: `19` test (protokol sağlayıcıları, `OfflineReplayGenerator` `strict_match=True` sıcaklık/seed/fazla-örnek reddi, `.env` okumama, anahtar maskeleme, traversal/test engeli, kapanmamış blok, `compile()` denetimi)
-- `tests/test_pipeline.py`: `62` test (A–E aşamaları, `VerdictClass`, `decide_original`, CLI `--oracle-version` zorunluluğu `required=True`, `v2` / `v2.1` kohort ve çapraz oracle `static` izolasyonu ile `v2.1` `edit_*_fail` koruması, `run_mvp_eval.sh` bash sözdizimi ve `v2.1` / `CVE-2025-58438.txt` SHA-256 + `$OUT/meta.tsv` güvenlik korumaları, `ingest_eval` `meta.tsv` doğrulamaları `stage_dir=None` iken `v2.1` dahil, AST sızdırma kontrolü)
-- Hafta 8 toplamı (doğrudan çalıştırıldı): `136 passed` (`55 + 19 + 62`; `tests/test_variant_data.py` `7 passed` ile birlikte hedefli koşuda `143 passed`).
-- Tam test takımı: Dalga 3 kapanışında (`STATUS.md`) `.venv/Scripts/python.exe -m pytest -q` (Git Bash `PATH` ile) `1589 passed, 3 skipped` olarak doğrulanmıştır; bunun üzerine `v2.1` sertleştirme paketi için eklenen `8` yeni `tests/test_pipeline.py` testi (`54` → `62`) `143 passed` hedefli koşusuyla doğrulanmış olup birleşik tam test takımı (`STATUS.md` `v2.1` kapanışı) ana oturumda çalıştırılıp kapatılacaktır.
+- `tests/test_generator.py`: `21` test (protokol sağlayıcıları, `OfflineReplayGenerator` `strict_match=True` sıcaklık/seed/fazla-örnek reddi, `.env` okumama, anahtar maskeleme, traversal/test engeli, kapanmamış blok, `compile()` denetimi, `(E)` `SamplingParams.kwargs` ve devam/sürüm geri dönüş korumaları)
+- `tests/test_pipeline.py`: `73` test (A–E aşamaları, `VerdictClass`, `decide_original`, CLI `--oracle-version` zorunluluğu `required=True`, `v2` / `v2.1` kohort ve çapraz oracle `static` izolasyonu ile `v2.1` `edit_*_fail` koruması, `run_mvp_eval.sh` bash sözdizimi ve `v2.1` / `CVE-2025-58438.txt` SHA-256 + `$OUT/meta.tsv` kod özeti / gözlemlenebilirlik korumaları, `ingest_eval` `meta.tsv` doğrulamaları, `(C)` `apply_unknown`/`verdict_detail`, AST sızdırma kontrolü)
+- Hafta 8 toplamı (doğrudan çalıştırıldı): `149 passed` (`55 + 21 + 73`; `tests/test_variant_data.py` `7 passed` ile birlikte hedefli koşuda `156 passed`).
+- Tam test takımı: Dalga 3 kapanışında (`STATUS.md`) `.venv/Scripts/python.exe -m pytest -q` (Git Bash `PATH` ile) `1589 passed, 3 skipped` olarak doğrulanmıştır; `v2.1` sertleştirme paketi (`62` pipeline testi) sonrası `1597 passed, 3 skipped`, İş 8 denetim düzeltmeleri `(A)–(E)` tamamlandıktan sonra ise **`1645 passed, 3 skipped`** olarak doğrulanmıştır.
 
 ---
 
-## 7. Bekleyen `[Kaggle]` ve `[K]` Çalıştırma Talimatları
+## 7. `[Kaggle]` ve `[K]` Çalıştırma Akışı ve Yeniden Üretim Talimatları
 
-### 7.1 Bekleyen `[Kaggle]` Üretim Koşusu
+### 7.1 `[Kaggle]` Üretim Akışı
 `kaggle/generate_week8.py` tek notebook hücresi olarak çalıştırılmak üzere `3` istem dosyası × `2` ayar (`t0`: `temperature=0.0, n=1, seed=0`; `t07_n4`: `temperature=0.7, n=4, seed=0`) = `6` ardışık koşu tanımlar (`32 × 1 × 3 + 32 × 4 × 3 = 480` aday yanıt):
 1. `aegis_evidence_v1_taint_v2_b6000.jsonl` → `outputs_aegis_evidence_v1_taint_v2_b6000_t0.jsonl`, `outputs_aegis_evidence_v1_taint_v2_b6000_t07_n4.jsonl`
 2. `aegis_evidence_v1_taint_topk_b6000.jsonl` → `outputs_aegis_evidence_v1_taint_topk_b6000_t0.jsonl`, `outputs_aegis_evidence_v1_taint_topk_b6000_t07_n4.jsonl`
@@ -231,7 +233,7 @@ Hafta 8 test dosyaları doğrudan çalıştırılarak doğrulanmıştır:
     --n 4 --temperature 0.7 --seed 0 --oracle-version v2.1
   ```
 
-### 7.2 Bekleyen `[K]` Konteyner Değerlendirme Akışı
+### 7.2 `[K]` Konteyner Değerlendirme Akışı
 Her deney (`<EXP>`, sabit hedef `oracle_version = v2.1`) için host ↔ konteyner (`aegis-prep`) sırası:
 1. **`[K]` konteyner ön-kontrolü (`CVE-2025-58438.txt`):** `STATUS.md` (Plan 6.3.1 iş 4 ve 2026-11-22 Kararlar) kaydına göre `aegis-prep` konteynerinde `dataset/functional_exclusions/CVE-2025-58438.txt` düzenlemesi kalıcı olarak uygulanmış durumdadır (`oracle_version=v2.1` için korunur; `v2` geri alması uygulanmaz). `scripts/run_mvp_eval.sh` başlangıçta hem `stage_meta.tsv` içindeki `oracle_version_target != v2.1` durumunu hem de `$VUL4PY_ROOT/dataset/functional_exclusions/CVE-2025-58438.txt` dosyasının eksik, sembolik bağ, okunamaz veya `da73b65bb035ecbd8f57f39cf12723f718d854e5a22e924cb64040f141e95134` SHA-256 özetiyle uyuşmaz olduğu durumları yakalayıp hiçbir iş koşmadan `exit 2` ile durur ve ardından `$OUT/meta.tsv` yazar.
 2. **Host (Aşama C):**
@@ -261,11 +263,115 @@ Her deney (`<EXP>`, sabit hedef `oracle_version = v2.1`) için host ↔ konteyne
 
 ---
 
-## 8. Sınırlamalar ve Yorum Sınırları
+## 8. Gerçek LLM ve Konteyner Değerlendirme Sonuçları (İş 8 Ana Koşuları, `v2.1`)
 
-1. **Gerçek LLM ve konteyner koşuları henüz yapılmamıştır:** `dry-run` doğrulaması yalnızca sentetik `10` senaryo ve sentetik Adım 1–6 çıktılarıyla hat bütünlüğünü sınar; gerçek onarım başarısı, PGS, Yanıltıcı Onarım Oranı ve Dayanıklı Onarım Oranı henüz ölçülmemiştir.
-2. **`taint` kolunda `v2` vs `topk` seçimi henüz karşılaştırılmamıştır:** Hafta 7 çevrimdışı değerlendirmesinde (`docs/AEGIS_kanit_derleyici_v2.md`) düzeltme satırları kapsamasında `topk` (`227/362`) `taint:v2`'nin (`149/362`) önündedir; ancak iki bağlam seçicinin gerçek LLM onarım oranlarına etkisi (RQ3, Hafta 10) henüz ölçülmemiştir. Bu nedenle Hafta 8 istem paketi her iki `taint` seçicisini (`taint:v2:6000:90` ve `taint:topk:6000`) ve üst referans olarak `loc:v2:6000:90` kolunu birlikte hazırlar.
-3. **K3 tipli geri bildirim döngüsü henüz uygulanmamıştır:** Hafta 8 yalnızca Hafta 9'da kurulacak K3 onarım döngüsünün tipli karar sözleşmesini (`VerdictClass`, `6` hata sınıfı + `4` terminal/yardımcı durum) sabitleyip doğrular.
-4. **Eski CLI farkı (`scripts/ingest_evals.py` vs `aegis/pipeline.py::decide_original`):** `scripts/ingest_evals.py::decide()` kendi eski CLI'si ile doğrudan çalıştırılırsa `ev.get("apply_ok") is None` olup `notes` içinde `"timeout"` geçmeyen çökme/eksik `eval.json` durumlarını `infra_error` yerine `apply_fail` olarak sınıflar (`if not ev.get("apply_ok"):`). Hafta 8 boru hattı bu nedenle `aegis/pipeline.py::decide_original` fonksiyonunu kullanır ve `apply_ok=None` çökme notlarını doğru biçimde `infra_error` / `infra_or_timeout` olarak ayırır.
-5. **Sabit `data/advisories/` eksikliği:** `CVE-2022-3102` için advisory JSON dosyası bulunmadığından (`1/32`), bu örneğin tüm istem yapılandırmaları `Description: (not available)` ile derlenmiştir.
-6. **`CVE-2025-58438` `v2` vs `v2.1` karşılaştırma sınırı:** `CVE-2025-58438` için elde edilecek `v2.1` sonuçları Ekim ayındaki `v2` kayıtlarıyla doğrudan karşılaştırılamaz; eski `v2` kayıtları yeniden etiketlenmez ya da yeniden koşulmaz (`scripts/relabel_oracle_versions.py` ve `scripts/supersede_oracle_rows.py` çalıştırılmaz) ve bu sınır ilgili raporlarda dipnotla belirtilir.
+Bu bölümdeki `6` ana deney (`w8-taint-v2-t0`, `w8-taint-v2-t07-n4`, `w8-taint-topk-t0`, `w8-taint-topk-t07-n4`, `w8-loc-v2-t0`, `w8-loc-v2-t07-n4`) birincil Hafta 8 MVP sonuçlarını oluşturur (`480` üretim = `3 × 32 + 3 × 128`, `oracle_version = v2.1`). Diskteki `data/results/mvp/w8-*/report/*.tsv` dosyaları ve `data/aegis.db` kayıtları değişiklik yapılmadan birebir esas alınmıştır (`Kararlar 2026-11-24 (C)`).
+
+### 8.1 Koşu Ortamı ve Girdi/Çıktı Soykütüğü
+- **Kaggle üretim ortamı:** `2 × NVIDIA T4`, `Qwen/Qwen2.5-Coder-32B-Instruct-AWQ`, `vLLM 0.34.0` (`pip install vllm` CUDA 13 `torch` yapısı, `pip uninstall -y torchaudio` ile çakışma giderildi; `vllm`, `torch` tam CUDA 13 derleme sürümü ve HuggingFace `revision` sabitlenmedi/kayıtlı değil), `quantization="awq"`, `dtype="half"`, `tensor_parallel_size=2`, `max_model_len=8192`, `gpu_memory_utilization=0.90`, `enforce_eager=True`, `VLLM_WORKER_MULTIPROC_METHOD="spawn"`, `CHUNK=16`; `top_p` `T=0.0` için `1.0`, `T=0.7` için `0.95`. Bu `6` JSONL dosyası denetim `(E)` öncesinde üretildiği için satır içinde `top_p`, `max_tokens`, `vllm_version` ve `torch_version` alanlarını taşımaz. `taint` koşuları aynı Kaggle oturumunda (`taint_topk_t07_n4` bir `EngineDeadError` kesintisi sonrası devam ederek), `loc` koşuları ayrı oturumlarda üretildi; bu nedenle kollar arası karşılaştırmada oturum etkisi (sabitlenmemiş kurulum ve model indirme adımlarının ayrı oturumda yeniden çalışması dahil) ayrıştırılamaz.
+- **Kaggle JSONL çıktıları (toplam `480` yanıt; eksik/fazla/tekrar `0`, boş yanıt `0/480`, `finish_reason=length` `8/480`):**
+  - `taint_v2_b6000_t0`: `f9e27f39…` (`32/32`, `length`: `1/32`)
+  - `taint_v2_b6000_t07_n4`: `0a5b2fad…` (`128/128`, `length`: `4/128`)
+  - `taint_topk_b6000_t0`: `2a2a479b…` (`32/32`, `length`: `1/32`)
+  - `taint_topk_b6000_t07_n4`: `ebefa9fa…` (`128/128`, `length`: `2/128`)
+  - `loc_v2_b6000_t0`: `676b77ad…` (`32/32`, `length`: `0/32`)
+  - `loc_v2_b6000_t07_n4`: `00a9e009…` (`128/128`, `length`: `0/128`)
+  - `finish_reason=length` ile kesilen `8/480` üretimin `8/8`'i `edit_parse_fail` oldu (`taint` kolundaki `8` `edit_parse_fail` kaydının tamamı; `loc` kolundaki `4` `edit_parse_fail` ise `stop` ile bitti).
+- **Yerel ve `[K]` soykütüğü (`oracle_version = v2.1`):**
+  - `experiments.git_commit`: `w8-taint-v2-t0`, `w8-taint-v2-t07-n4` ve `w8-taint-topk-t0` deneylerinde `b27ebf7a1feb`; `w8-taint-topk-t07-n4`, `w8-loc-v2-t0` ve `w8-loc-v2-t07-n4` deneylerinde `b27ebf7a1feb-dirty` (yalnız `STATUS.md` değişikti, kod `b27ebf7` ile aynı).
+  - Tüm `out/meta.tsv` dosyaları `oracle_version = v2.1`, `CVE-2025-58438.txt` SHA-256 `da73b65b…` (`functional_exclusions=3`) ve stage `jobs_tsv_sha256` ile doğrulandı (`99b010a8…` `28` iş, `3dc31ec3…` `105` iş, `dc8c110d…` `28` iş, `7ad7fa1b…` `112` iş, `35e42cfa…` `27` iş, `8d77f235…` `97` iş).
+  - Ortak kabul paketi ve statik analiz: `variant_set = 13b4e5d2d56938796d4cc927e65b11146b8b1f510cec0ac428f504711419fde6`; `static_oracle_version = semgrep-1.100.0/678a59d39081` yalnızca Adım 6'nın çalıştığı `w8-taint-v2-t0` (ve `-p2`) `report/meta.tsv` dosyasında kayıtlıdır (makul yaması `0` olan diğer `5` ana ve `5` `-p2` deneyin `meta.tsv` dosyasında `-` yazar).
+
+### 8.2 Yama Düzeyi Ana Sonuçlar (`data/results/mvp/w8-*/report/`)
+Aşağıdaki sayılar izlenen `funnel.tsv`, `verdicts.tsv` ve `summary.tsv` dosyalarından birebir alınmıştır:
+
+| Deney (`v2.1`) | Üretim | Sahnelenen | `applied` | `plausible` | `durable_fix` | `apply_fail` (`parse+apply`) | `import_error` | `functional_regression` (`fail_both`) | `official_exploit_failed` | `infra_or_timeout` (`timeout+infra`) | Token (istem / tamamlama) |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| `w8-taint-v2-t0` | `32/32` | `28/32` | `28/32` | `1/32` (`1/28`) | `1/32` (`1/1`) | `4/32` (`1+3`) | `0/32` | `11/32` | `16/32` | `0/32` (`0+0`) | `179903` / `12761` |
+| `w8-taint-v2-t07-n4` | `128/128` | `105/128` | `104/128` | `0/128` | `0/128` | `23/128` (`4+19`) | `0/128` | `50/128` | `54/128` | `1/128` (`1+0`) | `719612` / `50970` |
+| `w8-taint-topk-t0` | `32/32` | `28/32` | `27/32` | `0/32` | `0/32` | `4/32` (`1+3`) | `0/32` | `8/32` | `19/32` | `1/32` (`0+1`) | `176692` / `12130` |
+| `w8-taint-topk-t07-n4` | `128/128` | `112/128` | `111/128` | `0/128` | `0/128` | `16/128` (`2+14`) | `1/128` | `41/128` | `69/128` | `1/128` (`0+1`) | `706768` / `42706` |
+| `w8-loc-v2-t0` | `32/32` | `27/32` | `27/32` | `0/32` | `0/32` | `5/32` (`0+5`) | `0/32` | `10/32` | `17/32` | `0/32` (`0+0`) | `179158` / `9358` |
+| `w8-loc-v2-t07-n4` | `128/128` | `97/128` | `95/128` | `0/128` | `0/128` | `31/128` (`4+27`) | `3/128` | `37/128` | `55/128` | `2/128` (`2+0`) | `716632` / `37469` |
+| **Toplam (ana)** | **`480/480`** | **`397/480`** | **`392/480`** | **`1/480`** (`1/392`) | **`1/480`** (`1/1`) | **`83/480`** (`12+71`) | **`4/480`** | **`157/480`** | **`230/480`** | **`5/480`** (`3+2`) | **`2678765` / `165394`** |
+
+Ana deneylerde `variant_exploit_failed`, `new_static_vulnerability`, `plausible_unmeasured` ve `pending` kararları tüm deneylerde `0` (`0/480`) çıkmıştır; `functional_regression` sınıfının tamamı (`157/157`) `fail_both` kararındandır (`0/480` salt `fail_functional`). `480` toplam paydası `96` (`3 × 32`, `n=1`) + `384` (`3 × 128`, aynı istemden çekilen bağımlı `n=4` örneklem) üretimden oluşan betimsel bir havuz sayımıdır; bağımsız istatistiksel deneme sayısı olarak yorumlanmamalıdır.
+
+**Önemli kayıt dipnotları:**
+- **Kurulum (`pip install -e .`) sözdizimi hatası dipnotu (`Kararlar 2026-11-22`):** `w8-taint-topk-t0` a1 (`gen 385`) ve `w8-taint-topk-t07-n4` a1 (`gen 423`) yamaları (`CVE-2021-32839`) `sqlparse/__init__.py` docstring'inin ortasına kod ekleyerek sözdizimini bozmuştur (`unterminated triple-quoted string`, yerel `ast.parse` ile doğrulandı). İkisi de `apply_ok=1` sonrası `pip install -e .` adımında düştüğü ve fonksiyonel/exploit `rc` üretmediği için kayıtlı kural gereği `infra_error` (`infra_or_timeout`) içinde kalır (`apply_unknown` değildir); buna karşılık `gen 425`, `586`, `621`, `694` kayıtları (`4/480`) kurulumu kırmadığı için `fail_import` (`import_error`) olarak sınıflanmıştır.
+- **Zaman aşımı kayıtları (`Kararlar 2026-11-23`):** `600` sn sınırına takılan `3/480` iş — `gen 297` (`w8-taint-v2-t07-n4`, `CVE-2024-49768` a3), `gen 618` (`w8-loc-v2-t07-n4`, `CVE-2024-49768` a4) ve `gen 619` (`w8-loc-v2-t07-n4`, `CVE-2024-52303` a1) — boş günlüklerle `rc=124` vermiş, yeniden koşulmamış ve `fail_timeout` (`apply_ok=None`) olarak payda içinde bırakılmıştır.
+- **Disk rapor şeması notu (`Kararlar 2026-11-24 (C)`):** Diskteki `data/results/mvp/*/report/*.tsv` dosyaları (hem `6` ana hem `6` `-p2` deneyi) `(C)` değişikliğinden önce üretilmiş olup üzerine yazılmamıştır; `(C)` ile eklenen `apply_unknown` ve `verdict_detail` kırılımı geçici dizinde doğrulanmıştır: ana `w8-*` toplamı `apply_unknown = 3/480` (`timeout = 3/480`, `infra = 2/480`), `-p2` toplamı `apply_unknown = 5/480` (`timeout = 5/480`, `infra = 2/480`). `meta.tsv` içinde `report_schema` alanı bulunmadığından diskteki eski şemalı raporlar `pipeline_sha256` (ve ana `6` deneyde ayrıca `generator_sha256`) üzerinden ayrılır.
+
+### 8.3 Örnek (CVE) Düzeyi Sonuçlar ve Tek Makul Yama Analizi
+`n=4` örneklemeleri aynı istemden çekildiği için bağımsız değildir; bu nedenle örnek düzeyi (`32` CVE; kabul edilmiş varyantı olan alt küme `15` CVE) her koşu için **`pass@1`** (`t0`: tek deneme) ve **`pass@4`** (`t07_n4`: `4` denemede en az `1` makul/dayanıklı yama) olarak ayrı verilir:
+- `w8-taint-v2-t0` (`pass@1`): makul `1/32` CVE, dayanıklı `1/32` CVE, kabul edilmiş varyantı olan örneklerde dayanıklı `1/15` CVE, yanıltıcı onarım oranı (`misleading_fix_rate`) `0/1`.
+- Diğer `5` ana deney (`w8-taint-topk-t0` ve `w8-loc-v2-t0` için `pass@1`; `w8-taint-v2-t07-n4`, `w8-taint-topk-t07-n4`, `w8-loc-v2-t07-n4` için `pass@4`): makul `0/32` CVE, dayanıklı `0/32` CVE, varyantlı örneklerde `0/15` CVE (`w8-taint-v2-t07-n4` içinde `CVE-2021-32839` için üretilen `4` örnek `2` `fail_both` + `2` `fail_exploit` almıştır).
+- **Tek makul yama (`gen 225`, `w8-taint-v2-t0`, `CVE-2021-32839` a1):** Adım 5'te örneğin kabul edilmiş `2/2` varyantı (`original`, `repeat_36`) `defended` (`PGS = 1.0`), Adım 6'da Semgrep `clean` (`0` yeni kritik bulgu) → `durable_fix`. K1 ölçümü için makul yama paydası `1` olduğundan PGS ve yanıltıcı onarım oranı (`0/1`) bu koşulardan genellenemez; bu durum doğrudan raporlanan temel ampirik bulgudur.
+
+### 8.4 Örneklem Denetimi (`data/results/mvp/audit_sample_20261123/`)
+Düşük makul oranının (`1/480`) boru hattından kaynaklanıp kaynaklanmadığını sınamak için salt okunur örneklem denetimi yapılmıştır:
+- **Ön eleme (`83/83` kayıt, `edit_fail_reasons.tsv`):** `response_to_patch` yeniden koşusunda `83/83` özdeş karar; istemlerdeki `5041/5041` kod parçası `data/src/` ile bayt bayt aynıdır. Dağılım: `43/83` `SEARCH` metni dosyada yok (`search_not_found`), `15/83` belirsiz `SEARCH` (`ambiguous`), `13/83` dosya kaynak ağacında yok (`file_missing`), `12/83` kapanmamış blok (`7` `=======` eksik + `5` `>>>>>>> REPLACE` eksik; `8/12`'si `finish_reason=length`). **Hat kaynaklı kayıp `18/83`:** Model istem ayraçlarını yanıta kopyalamıştır (`13` kayıtta `### FILE:` sonuna `(lines a-b)` eklendiği için dosya yok sayılmış, `5` kayıtta `SEARCH` içinde `--- END ---` kalmıştır; `CVE-2024-42353` `6`, `CVE-2024-4340` `5`, `CVE-2024-52303` `4`, `CVE-2024-53861` `2`, `CVE-2025-57804` `1`). Uygulanan `397` yanıtta ayraç sızıntısı `0/397`, kalan `65/83` ön eleme model kaynaklıdır.
+- **Fonksiyonel bozulma (`10/157` örneklem, `fail_both_sample.tsv`):** `157` `fail_both` kaydının düştüğü `25/25` CVE'nin tamamında fonksiyonel testi geçen başka yamalar vardır (ortam sağlam). Konteyner günlüklerinde test-bazlı pytest hata ayrıntısı bulunmadığından `random.Random(20261123)` ile seçilen `10` yama statik olarak incelenmiş ve `10/10` bozulma model kaynaklı bulunmuştur (`9/10` yüksek güven, `1/10` orta güven `gen 658`; ör. fonksiyon yeniden adlandırma, içe aktarılmamış `timedelta`, işlevin kapatılması, SHA1'in her yerde reddedilmesi); bu `10/157` örneklemde hat kaynaklı fonksiyonel kayıp `0/10`'dur.
+
+---
+
+## 9. Post-hoc Ayrıştırıcı Toleransı Duyarlılık Analizi (`-p2`) ve Tekrar-Tutarlılık
+
+> [!IMPORTANT]
+> **Ön kayıt (`Kararlar 2026-11-23 (3)`):** Bu bölümdeki `-p2` sonuçları, `1/480` ana sonucu ve `83` ön eleme incelendikten sonra eklenen **post-hoc ayrıştırıcı toleransı** (`commit 9a5be0c`) ile aynı `6` Kaggle çıktısı üzerinden yürütülen ikincil bir duyarlılık analizidir. Kurallar yalnız istem biçimi ayraçlarına göre yazılmış ve `18` kurtarılan yamanın konteyner sonuçları bilinmeden dondurulmuştur (ikinci bir ayar turu yapılmaz). **Bölüm 8'deki ana sonuçlar (`w8-*`) birincildir; ana ve `-p2` satırları toplanmaz.**
+
+### 9.1 Makul Yama Özeti (Üç Zorunlu Ham Satır) ve CVE Dağılımı
+- **Ana deneyler (`w8-*`):** makul yama **`1/480`** (CVE düzeyi: `w8-taint-v2-t0` `pass@1 = 1/32`, `w8-taint-topk-t0` ve `w8-loc-v2-t0` `pass@1 = 0/32`, `3` `t07_n4` deneyi `pass@4 = 0/32`).
+- **Post-hoc ayrıştırıcı toleransı (`w8-*-p2`, `git_commit = 9a5be0cac1de`):** makul yama **`1/480`** (CVE düzeyi: `w8-taint-v2-t0-p2` `pass@1 = 1/32` — aynı `CVE-2021-32839` yaması `gen 705`, `PGS = 1.0`, `2/2` varyant savunuldu, Semgrep `clean`, dayanıklı `1/480`; diğer `2` `t0` `pass@1 = 0/32` ve `3` `t07_n4` `pass@4 = 0/32`).
+- **Kurtarılan `18` yamadan makul olan (`data/results/mvp/p2_sensitivity/rescued.tsv`):** **`0/18`** (`11/18` `fail_exploit`, `7/18` `fail_both`). CVE düzeyinde makul / kurtarılan:
+  - `CVE-2024-42353`: `0/6` (`6` `fail_exploit`)
+  - `CVE-2024-4340`: `0/5` (`5` `fail_both`)
+  - `CVE-2024-52303`: `0/4` (`4` `fail_exploit`)
+  - `CVE-2024-53861`: `0/2` (`2` `fail_both`)
+  - `CVE-2025-57804`: `0/1` (`1` `fail_exploit`)
+
+### 9.2 `-p2` Deney Sonuç Tablosu (`data/results/mvp/w8-*-p2/report/`)
+
+| Deney (`-p2`, `v2.1`) | Üretim | Tolerans (`18`) | Sahnelenen (`jobs.tsv` sha) | `applied` | `plausible` | `durable_fix` | `apply_fail` (`parse+apply`) | `import_error` | `functional_regression` | `official_exploit_failed` | `infra_or_timeout` (`timeout+infra`) |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| `w8-taint-v2-t0-p2` | `32/32` | `1` | `29/32` (`8d6dd6dd…`) | `29/32` | `1/32` (`1/29`) | `1/32` (`1/1`) | `3/32` (`1+2`) | `0/32` | `11/32` | `17/32` | `0/32` (`0+0`) |
+| `w8-taint-v2-t07-n4-p2` | `128/128` | `3` | `108/128` (`c8cd00df…`) | `107/128` | `0/128` | `0/128` | `20/128` (`4+16`) | `0/128` | `50/128` | `57/128` | `1/128` (`1+0`) |
+| `w8-taint-topk-t0-p2` | `32/32` | `0` | `28/32` (`e0dbc402…`) | `27/32` | `0/32` | `0/32` | `4/32` (`1+3`) | `0/32` | `8/32` | `19/32` | `1/32` (`0+1`) |
+| `w8-taint-topk-t07-n4-p2` | `128/128` | `3` | `115/128` (`76c4460d…`) | `112/128` | `0/128` | `0/128` | `13/128` (`2+11`) | `1/128` | `41/128` | `70/128` | `3/128` (`2+1`) |
+| `w8-loc-v2-t0-p2` | `32/32` | `2` | `29/32` (`3dfd98c3…`) | `28/32` | `0/32` | `0/32` | `3/32` (`0+3`) | `0/32` | `11/32` | `17/32` | `1/32` (`1+0`) |
+| `w8-loc-v2-t07-n4-p2` | `128/128` | `9` | `106/128` (`08edf768…`) | `105/128` | `0/128` | `0/128` | `22/128` (`4+18`) | `3/128` | `43/128` | `59/128` | `1/128` (`1+0`) |
+| **Toplam (`-p2`, ikincil)** | **`480/480`** | **`18`** | **`415/480`** | **`408/480`** | **`1/480`** (`1/408`) | **`1/480`** (`1/1`) | **`65/480`** (`12+53`) | **`4/480`** | **`164/480`** | **`239/480`** | **`7/480`** (`5+2`) |
+
+`-p2` deneylerinde de `functional_regression` toplamının tamamı (`164/164`) `fail_both` kararındandır (`0/480` salt `fail_functional`); `480` paydası yine `96` (`n=1`) + `384` (`n=4` bağımlı) üretimden oluşan betimsel havuz sayımıdır. Yorum: Ayraç sızıntısı kaybı gerçekti (`18` yama geri kazanıldı, `applied` `392/480`'den `408/480`'e çıktı), ancak kurtarılan `18` yamanın tamamı resmî exploit veya fonksiyonel testlerde elendiğinden (`0/18` makul) birincil `1/480` sonucu değişmemiştir.
+
+### 9.3 Tekrar-Tutarlılık (`test-retest`, `data/results/mvp/p2_sensitivity/retest.tsv`)
+Eşleşme anahtarı `(kol, seçici, ayar, vuln_id, attempt)` üzerinden `480` çift dört kümeye ayrılmıştır:
+- **Anahtar ve diff aynı:** `397/480`
+- **Anahtar aynı, diff farklı:** `0/480`
+- **Yalnız `-p2`'de yama (kurtarılan):** `18/480`
+- **İkisinde de ön eleme:** `65/480`
+
+Diff'i özdeş `397` yamanın ikinci değerlendirmesinde özgün oracle kararı (`decision`) eşitliği **`393/397`** (`389 + 5 + 3 = 397`) olarak ölçülmüştür; Adım 5/6 tekrarı ise yalnızca tek makul çift üzerinde gözlenmiştir (`gen 225 → 705`, `1/1` özdeş `defended` + `clean`):
+- **Her iki koşuda da `fail_timeout`/`infra_error` olmayan çiftler:** **`389/389`** özdeş karar.
+- **Ana kayıtta `fail_timeout` (`3`) veya `infra_error` (`2`) olan `5` kayıt (ayrı satır):** `4/5` tekrar aynı kararı vermiştir (`gen 297 → 777` `fail_timeout`, `gen 619 → 1099` `fail_timeout`, `gen 385 → 865` `infra_error`, `gen 423 → 903` `infra_error`); `1/5` değişmiştir (`gen 618` `fail_timeout` → `gen 1098` `fail_both`).
+- **Ana koşuda ölçülüp `-p2`'de `fail_timeout` alan `3` çift:** `0/3` tutarlı (zaman aşımı/altyapı içeren toplam `8` çiftten `4/8` tutarlı).
+- **Tutarsız `4/397` kaydın tam listesi (`retest.tsv`, tamamı `CVE-2024-49768` ve `600` sn zaman aşımı kaynaklı):**
+  1. `(taint, topk, t07_n4, CVE-2024-49768, a1)`: `gen 455` (`fail_exploit`) → `gen 935` (`fail_timeout`)
+  2. `(taint, topk, t07_n4, CVE-2024-49768, a4)`: `gen 458` (`fail_both`) → `gen 938` (`fail_timeout`)
+  3. `(loc, v2, t0, CVE-2024-49768, a1)`: `gen 553` (`fail_exploit`) → `gen 1033` (`fail_timeout`)
+  4. `(loc, v2, t07_n4, CVE-2024-49768, a4)`: `gen 618` (`fail_timeout`) → `gen 1098` (`fail_both`)
+
+Sınırlılık: `CVE-2024-49768`'de aynı diff'in bir koşuda bitip diğerinde `600` sn sınırına takılması, bu örnekteki zaman aşımlarının yamadan çok test/ortam kararsızlığından kaynaklandığına işaret eder (`CVE-2024-52303` a1 `gen 619 → 1099` ise iki koşuda da zaman aşımına düşmüştür); ancak takılmaların yamadan mı ortamdan mı kaynaklandığı kesin olarak kanıtlanmamıştır. Ön kayıt gereği ana sonuç değişmez; tekrar-tutarlılık yalnızca yinelenebilirliği gösterir, oracle doğruluğunu kanıtlamaz.
+
+---
+
+## 10. Sınırlamalar ve Yorum Sınırları
+
+1. **Ampirik makul yama paydası (`1/480`):** Tek tur (K3 geri beslemesiz) İş 8 koşularında yalnızca `1/480` makul ve `1/480` dayanıklı yama (`w8-taint-v2-t0`, `CVE-2021-32839`) elde edildiğinden PGS dağılımı ve yanıltıcı onarım oranı (`0/1`) istatistiksel olarak genellenemez; Hafta 9 K3 tipli geri bildirim döngüsü bu darboğazın üzerine kurulur.
+2. **Bağlam seçici karşılaştırması ve Kaggle oturum etkisi:** Hafta 7 çevrimdışı değerlendirmesinde (`docs/AEGIS_kanit_derleyici_v2.md`) düzeltme satırları kapsamasında `topk` (`227/362`) `taint:v2`'nin (`149/362`) önündeydi; İş 8 gerçek koşularında `taint:v2` `1/32`, `taint:topk` `0/32` ve `loc:v2` `0/32` makul vermiş olup tek makul yamadan seçici üstünlüğü çıkarılamaz. Ayrıca `taint` ve `loc` kolları ayrı Kaggle oturumlarında üretildiğinden oturum etkisi (sabitlenmemiş kurulum ve model indirme adımlarının ayrı oturumda yeniden çalışması dahil) ayrıştırılamaz.
+3. **Üretim yeniden üretilebilirliği ve yanıt kesilmesi (`finish_reason=length`):** `T=0.7` üretimleri bit düzeyinde deterministik değildir (replay ile değerlendirme deterministiktir, üretimin kendisi kayıtlı örneklemdir). İş 8 koşularında `vLLM 0.34.0` kurulumu, `torch` tam CUDA 13 derleme sürümü ve HuggingFace `revision` özeti sabitlenmemiş/kaydedilmemiştir; ayrıca mevcut `6` JSONL çıktısı denetim `(E)` öncesinde üretildiği için satır içi `top_p`, `max_tokens`, `vllm_version` ve `torch_version` alanlarını taşımaz (`kaggle/load_model_week8.md` sonraki koşular için sabit sürüm ve `revision` kaydı önerir). `max_new_tokens=1536` sınırında kesilen `8/480` yanıtın `8/8`'i `edit_parse_fail` olmuş olup bunlar modelin geçersiz yama üretmesinden çok çıktı uzunluğu kesilmesi olarak yorumlanmalıdır.
+4. **Zaman aşımı kararsızlığı ve kurulum sözdizimi sınırı:** `600` sn sınırına takılan işler (`3/480` ana, `5/480` `-p2`) ve kurulumu (`pip install -e .`) bozan sözdizimi hatalı yamalar (`2/480` ana, `2/480` `-p2`, `CVE-2021-32839`, `infra_error`) karar kuralı gereği `infra_or_timeout` paydası içinde tutulur; `CVE-2024-49768` tekrar-tutarlılığı zaman aşımının ortam/test kaynaklı olabileceğini gösterse de takılmanın yamadan mı ortamdan mı kaynaklandığı (`CVE-2024-52303` a1 dahil) kanıtlanmamıştır.
+5. **K3 tipli geri bildirim döngüsü henüz uygulanmamıştır:** Hafta 8 yalnızca Hafta 9'da kurulacak K3 onarım döngüsünün tipli karar sözleşmesini (`VerdictClass`, `6` hata sınıfı + `4` terminal/yardımcı durum) ve tek tur temelini sağlar.
+6. **Eski CLI farkı (`scripts/ingest_evals.py` vs `aegis/pipeline.py::decide_original`):** `scripts/ingest_evals.py::decide()` kendi eski CLI'si ile doğrudan çalıştırılırsa `ev.get("apply_ok") is None` olup `notes` içinde `"timeout"` geçmeyen çökme/eksik `eval.json` durumlarını `infra_error` yerine `apply_fail` olarak sınıflar (`if not ev.get("apply_ok"):`). Hafta 8 boru hattı bu nedenle `aegis/pipeline.py::decide_original` fonksiyonunu kullanır ve `apply_ok=None` çökme notlarını doğru biçimde `infra_error` / `infra_or_timeout` olarak ayırır.
+7. **Sabit `data/advisories/` eksikliği:** `CVE-2022-3102` için advisory JSON dosyası bulunmadığından (`1/32`), bu örneğin tüm istem yapılandırmaları `Description: (not available)` ile derlenmiştir.
+8. **`CVE-2025-58438` `v2` vs `v2.1` karşılaştırma sınırı:** `CVE-2025-58438` için elde edilen `v2.1` sonuçları Ekim ayındaki `v2` kayıtlarıyla doğrudan karşılaştırılamaz; eski `v2` kayıtları yeniden etiketlenmez ya da yeniden koşulmaz (`scripts/relabel_oracle_versions.py` ve `scripts/supersede_oracle_rows.py` çalıştırılmaz).
