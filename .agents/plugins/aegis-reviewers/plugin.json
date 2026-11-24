@@ -1,0 +1,6 @@
+{
+  "name": "aegis-reviewers",
+  "displayName": "AEGIS Reviewers",
+  "version": "1.0.0",
+  "description": "AEGIS deney bütünlüğü ve kod kalitesi denetçi alt ajanları (salt okunur)."
+}
