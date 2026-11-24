@@ -116,6 +116,10 @@ _VALID_STATIC_DECISIONS = frozenset(sc.DECISIONS)  # ("clean", "new_critical", "
 
 # Asama B on-duzenleme hatalari ile konteyner git-apply hatasi ('apply_fail') ayridir.
 _PRE_EVAL_EDIT_FAILS = frozenset({"edit_parse_fail", "edit_apply_fail"})
+# Rapor `apply_unknown` (Is 8 denetim (C)): bu kararlardan original `apply_ok` degeri NULL olanlar.
+# (Bu kararlar yama uygulandiktan sonra da cikabilir; o zaman `apply_ok` bilinir ve sayilmaz.)
+_APPLY_UNKNOWN_DECISIONS = frozenset({"fail_timeout", "infra_error"})
+
 _NON_APPLIED_DECISIONS = frozenset({
     "edit_parse_fail",
     "edit_apply_fail",
@@ -362,6 +366,9 @@ class PatchRecord:
     verdict_class: str
     prompt_tokens: int | None
     completion_tokens: int | None
+    # Is 8 denetim (C): original satirinin `apply_ok` degeri (patches.tsv'ye yazilmaz).
+    # True/False bilinen; None bilinmeyen (zaman asimi/altyapi) ya da original satiri yok.
+    original_apply_ok: bool | None = None
 
 
 @dataclass(frozen=True)
@@ -1760,7 +1767,7 @@ def _load_report_db_data(
         placeholders = ",".join("?" for _ in gen_ids)
 
         for r in conn.execute(
-            f"""SELECT generation_id, decision
+            f"""SELECT generation_id, decision, apply_ok
                 FROM evaluations
                 WHERE oracle_kind='original' AND oracle_version=?
                   AND generation_id IN ({placeholders})
@@ -1989,8 +1996,27 @@ def _build_patch_records(
             verdict_class=verdict,
             prompt_tokens=int(p_tok) if p_tok is not None else None,
             completion_tokens=int(c_tok) if c_tok is not None else None,
+            original_apply_ok=_original_apply_ok(gid, orig_dec, data["orig_by_gen"].get(gid, ())),
         ))
     return records
+
+
+def _original_apply_ok(gid: int, orig_dec: str, orows: Sequence[sqlite3.Row]) -> bool | None:
+    """Secilen original satirinin `apply_ok` degeri (Is 8 denetim (C)).
+
+    Cift satir durumunda (`edit_apply_fail` + gercek karar) gercek karari tasiyan satir alinir;
+    `_resolve_patch_original_decision` bu satirin tekligini zaten garanti eder. Asagidaki
+    `PipelineError` o garantinin bozulmasina karsi bilerek tutulan bir korumadir.
+    Eslesen satir yoksa (`pending`, ya da karar baska kohorttaki `edit_*_fail`'den geliyorsa)
+    None doner; bu kararlar `_APPLY_UNKNOWN_DECISIONS` disinda oldugu icin sayimi sisirmez.
+    """
+    match = [r for r in orows if str(r["decision"]) == orig_dec]
+    if not match:
+        return None
+    if len(match) != 1:
+        raise PipelineError(f"generation_id={gid}: {orig_dec!r} icin birden cok original satiri")
+    raw = match[0]["apply_ok"]
+    return None if raw is None else bool(raw)
 
 
 def _compute_summary_rows(
@@ -2025,6 +2051,15 @@ def _compute_summary_rows(
         ("static_clean", len(static_clean_funnel), len(pgs1_recs)),
         ("durable_fix", len(durable_recs), len(static_clean_funnel)),
     ]
+    # Is 8 denetim (C): original asamada `apply_ok` degeri bilinmeyen (zaman asimi / altyapi)
+    # uretimler. `applied` tanimi degismez; bunlar `applied` payindan dusmus sayilir, burada
+    # ayrica gorunur kilinir. Huni disi yan satirdir: paydasi onceki adim degil `n_generations`.
+    # Adim 5/6 altyapi hatalari burada sayilmaz. Mevcut satirlar korunur, yeni satir sona eklenir.
+    apply_unknown_recs = [
+        r for r in patch_records
+        if r.original_decision in _APPLY_UNKNOWN_DECISIONS and r.original_apply_ok is None
+    ]
+    funnel_steps.append(("apply_unknown", len(apply_unknown_recs), n_gens))
     funnel_rows = [
         [experiment, oracle_version, step, cnt, den]
         for step, cnt, den in funnel_steps
@@ -2083,6 +2118,29 @@ def _compute_summary_rows(
         ("tokens", "completion_tokens", sum(comp_tok_vals), len(comp_tok_vals)),
         *[("verdict", vc, vcounts.get(vc, 0), n_gens) for vc in ALL_VERDICT_CLASSES],
     ]
+
+    # Is 8 denetim (C): yeni satirlar sona eklenir; mevcut satirlar degismez.
+    # `infra_or_timeout` kirilimi: `timeout` = original `fail_timeout`; `infra` = geri kalan
+    # (original `infra_error`, Adim 5 `apply_fail`/`infra_error`, Adim 6 static `infra_error`).
+    # `timeout` yalniz original asamadaki zaman asimidir; Adim 5/6'da zaman asimi ayri bir
+    # karar olarak tutulmaz ve `infra`'ya duser. Toplam ust sinifa esittir (asagida denetlenir).
+    infra_or_timeout_recs = [
+        r for r in patch_records if r.verdict_class == VerdictClass.INFRA_OR_TIMEOUT.value
+    ]
+    n_iot_timeout = sum(1 for r in infra_or_timeout_recs if r.original_decision == "fail_timeout")
+    n_iot_infra = sum(1 for r in infra_or_timeout_recs if r.original_decision != "fail_timeout")
+    n_timeout_all = sum(1 for r in patch_records if r.original_decision == "fail_timeout")
+    if n_iot_timeout != n_timeout_all or n_iot_timeout + n_iot_infra != len(infra_or_timeout_recs):
+        # `fail_timeout` her zaman `infra_or_timeout`'a gider; gitmiyorsa kirilim yanlis olur.
+        raise PipelineError(
+            f"infra_or_timeout kirilimi tutarsiz: timeout={n_iot_timeout}/{n_timeout_all} "
+            f"infra={n_iot_infra} ust={len(infra_or_timeout_recs)}"
+        )
+    summary_rows.extend([
+        ("patch", "apply_unknown", len(apply_unknown_recs), n_gens),
+        ("verdict_detail", "infra_or_timeout.timeout", n_iot_timeout, n_gens),
+        ("verdict_detail", "infra_or_timeout.infra", n_iot_infra, n_gens),
+    ])
 
     meta_rows = [
         ("experiment", experiment),

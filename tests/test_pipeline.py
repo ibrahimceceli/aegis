@@ -1246,6 +1246,7 @@ def test_report_double_original_rows_and_v21_edit_fail_preservation(tmp_path: Pa
         ("pgs_1", "0", "0"),
         ("static_clean", "0", "0"),
         ("durable_fix", "0", "0"),
+        ("apply_unknown", "0", "3"),  # Is 8 denetim (C): sona eklenir
     ]
     _, v_rows = _read_tsv(rep.files["verdicts"])
     v_map = {r["verdict_class"]: r["count"] for r in v_rows}
@@ -1265,6 +1266,138 @@ def test_report_double_original_rows_and_v21_edit_fail_preservation(tmp_path: Pa
     assert meta_map["experiment"] == "exp-dbl"
     assert meta_map["oracle_version"] == "v2.1"
     assert meta_map["n_generations"] == "3"
+
+
+def test_report_apply_unknown_and_infra_or_timeout_split(tmp_path: Path):
+    """Is 8 denetim (C): `apply_unknown` yalniz `apply_ok` NULL olan fail_timeout/infra_error
+    kayitlarini sayar; infra_or_timeout alt sayilari ust sinifa esittir; mevcut satirlar
+    degismez, yeni satirlar sona eklenir."""
+    cves = ["CVE-TO", "CVE-TA", "CVE-IN", "CVE-IA", "CVE-OK", "CVE-DT"]
+    ws = _make_synthetic_workspace(tmp_path, cves)
+    db_path = tmp_path / "au.db"
+    P.generate_patches(
+        ws["prompts_jsonl"],
+        MockGenerator({(c, 0): _GOOD_SR for c in cves}),
+        db_path=db_path,
+        experiment="exp-au",
+        manifest_path=ws["manifest_path"],
+        src_root=ws["src_root"],
+        runs_dir=tmp_path / "runs",
+        oracle_version="v2",
+    )
+    conn = db.connect(db_path)
+    try:
+        gid = {
+            c: conn.execute("SELECT id FROM generations WHERE vuln_id=?", (c,)).fetchone()[0]
+            for c in cves
+        }
+        for cve, decision, apply_ok in [
+            ("CVE-TO", "fail_timeout", None),   # uygulama bilinmiyor -> apply_unknown
+            ("CVE-TA", "fail_timeout", True),   # uygulandi, testte zaman asimi -> sayilmaz
+            ("CVE-IN", "infra_error", None),    # uygulama bilinmiyor -> apply_unknown
+            ("CVE-IA", "infra_error", True),    # uygulandi, sonra altyapi hatasi -> sayilmaz
+        ]:
+            db.log_evaluation(
+                conn, generation_id=gid[cve], oracle_kind="original",
+                decision=decision, apply_ok=apply_ok, oracle_version="v2",
+            )
+        # Cift original satiri: on-duzenleme `edit_apply_fail` (apply_ok=False) + gercek karar
+        # `fail_timeout` (apply_ok=NULL). Gercek kararin `apply_ok`'u alinmali -> apply_unknown.
+        db.log_evaluation(
+            conn, generation_id=gid["CVE-DT"], oracle_kind="original",
+            decision="edit_apply_fail", apply_ok=False, oracle_version="v2",
+        )
+        db.log_evaluation(
+            conn, generation_id=gid["CVE-DT"], oracle_kind="original",
+            decision="fail_timeout", apply_ok=None, oracle_version="v2",
+        )
+        db.log_evaluation(
+            conn, generation_id=gid["CVE-OK"], oracle_kind="original", decision="plausible",
+            apply_ok=True, functional_rc=0, exploit_rc=0, oracle_version="v2",
+        )
+    finally:
+        conn.close()
+
+    rep = P.report(db_path=db_path, experiment="exp-au", report_dir=tmp_path / "rep", oracle_version="v2")
+
+    _, f_rows = _read_tsv(rep.files["funnel"])
+    assert [(r["step"], r["count"], r["denominator"]) for r in f_rows] == [
+        ("generated", "6", "6"),
+        ("applied", "1", "6"),  # `applied` tanimi degismedi: apply_ok=True olan fail_timeout/infra_error yine disarida
+        ("plausible", "1", "1"),
+        ("pgs_measured", "0", "1"),
+        ("pgs_1", "0", "0"),
+        ("static_clean", "0", "0"),
+        ("durable_fix", "0", "0"),
+        ("apply_unknown", "3", "6"),
+    ]
+
+    _, v_rows = _read_tsv(rep.files["verdicts"])
+    v_map = {r["verdict_class"]: r["count"] for r in v_rows}
+    assert v_map["infra_or_timeout"] == "5"
+    assert "infra_or_timeout.timeout" not in v_map  # verdicts.tsv degismez
+
+    _, s_rows = _read_tsv(rep.files["summary"])
+    s_keys = [(r["scope"], r["key"]) for r in s_rows]
+    s_map = {(r["scope"], r["key"]): (r["numerator"], r["denominator"]) for r in s_rows}
+    assert s_keys[-3:] == [
+        ("patch", "apply_unknown"),
+        ("verdict_detail", "infra_or_timeout.timeout"),
+        ("verdict_detail", "infra_or_timeout.infra"),
+    ]
+    assert len(set(s_keys)) == len(s_keys)
+    assert s_map[("patch", "apply_unknown")] == ("3", "6")
+    # Asimetrik: timeout 3 (TO, TA, DT), infra 2 (IN, IA); dallar yer degistirse yakalanir.
+    assert s_map[("verdict_detail", "infra_or_timeout.timeout")] == ("3", "6")
+    assert s_map[("verdict_detail", "infra_or_timeout.infra")] == ("2", "6")
+    # Alt sayilar ust sinifa esit; `verdict` kapsami toplam uretim sayisini asmaz (yeni kapsam ayri).
+    assert s_map[("verdict", "infra_or_timeout")][0] == "5"
+    assert int(s_map[("verdict_detail", "infra_or_timeout.timeout")][0]) + int(
+        s_map[("verdict_detail", "infra_or_timeout.infra")][0]
+    ) == int(s_map[("verdict", "infra_or_timeout")][0])
+    assert sum(int(r["numerator"]) for r in s_rows if r["scope"] == "verdict") == 6
+
+
+def _summary_record(gid: int, orig: str, verdict: str, apply_ok: bool | None, static: str | None = None) -> P.PatchRecord:
+    return P.PatchRecord(
+        gen_id=gid, experiment="exp-x", vuln_id=f"CVE-{gid}", attempt=0,
+        original_decision=orig, pgs=None, pgs_x=None, n_defended=None, n_accepted=0,
+        static_decision=static, verdict_class=verdict, prompt_tokens=None,
+        completion_tokens=None, original_apply_ok=apply_ok,
+    )
+
+
+def _summary_tables(records: list[P.PatchRecord]) -> dict[str, Any]:
+    return P._compute_summary_rows(
+        experiment="exp-x", oracle_version="v2", patch_records=records,
+        accepted_ids={}, measurable_cves=None, resolved_variant_set=None,
+        static_oracle_version=None,
+    )
+
+
+def test_summary_later_stage_infra_goes_to_infra_not_apply_unknown():
+    """Is 8 denetim (C): original `plausible` iken Adim 6 static `infra_error` ile
+    infra_or_timeout olan kayit `.infra`'ya girer, `apply_unknown`'a girmez; apply_ok=False
+    ve NULL `apply_fail` kayitlari da `apply_unknown` sayilmaz."""
+    recs = [
+        _summary_record(1, "plausible", "infra_or_timeout", True, static="infra_error"),
+        _summary_record(2, "fail_timeout", "infra_or_timeout", None),
+        _summary_record(3, "apply_fail", "apply_fail", False),
+        _summary_record(4, "apply_fail", "apply_fail", None),
+    ]
+    tables = _summary_tables(recs)
+    s_map = {(r[0], r[1]): (r[2], r[3]) for r in tables["summary_rows"]}
+    assert s_map[("patch", "apply_unknown")] == (1, 4)
+    assert s_map[("verdict_detail", "infra_or_timeout.timeout")] == (1, 4)
+    assert s_map[("verdict_detail", "infra_or_timeout.infra")] == (1, 4)
+    assert s_map[("verdict", "infra_or_timeout")] == (2, 4)
+
+
+def test_summary_rejects_fail_timeout_outside_infra_or_timeout():
+    """`fail_timeout` baska sinifa giderse kirilim sessizce eksik saymaz, hata verir."""
+    recs = [_summary_record(1, "fail_timeout", "pending", None)]
+    with pytest.raises(P.PipelineError, match="kirilimi tutarsiz"):
+        _summary_tables(recs)
 
 
 def test_ingest_and_report_reject_clean_functional_missing_non_plausible_static_and_orphan_variants(tmp_path: Path):
