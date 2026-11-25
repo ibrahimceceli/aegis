@@ -11,10 +11,15 @@ Kullanım örnekleri:
     python scripts/run_repair_loop.py build-round --round 3 \
         --report2 typed=data/results/mvp/w9-k3-typed-t0-r2/report/patches.tsv \
         --report2 untyped=data/results/mvp/w9-k3-untyped-t0-r2/report/patches.tsv \
+        --prev-outputs typed=data/outputs/outputs_w9-k3-typed-t0-r2.jsonl \
+        --prev-outputs untyped=data/outputs/outputs_w9-k3-untyped-t0-r2.jsonl \
+        --prev-summary data/results/rq4/check_r2.json \
         --static-dir typed=data/results/mvp/w9-k3-typed-t0-r2/out/static \
         --static-dir untyped=data/results/mvp/w9-k3-untyped-t0-r2/out/static --out-dir data/prompts/k3
     python scripts/run_repair_loop.py trajectory --arm typed \
         --round1 .../patches.tsv --round2 .../patches.tsv --round3 .../patches.tsv --out-dir data/results/rq4
+    python scripts/run_repair_loop.py check-outputs --round 2 \
+        --prompts-dir data/prompts/k3 --outputs-dir data/outputs --out data/results/rq4/check_r2.json
 """
 from __future__ import annotations
 
@@ -33,6 +38,7 @@ if str(ROOT) not in sys.path:
 
 from aegis import db as DB  # noqa: E402
 from aegis import feedback as F  # noqa: E402
+from aegis import k3_outputs as KO  # noqa: E402
 from aegis import pipeline as PL  # noqa: E402
 from aegis import prompting as P  # noqa: E402
 from aegis import repair_loop as R  # noqa: E402
@@ -203,6 +209,18 @@ def _gen_ids(db_path: Path, experiment: str) -> dict[str, int]:
     return {vid: int(gid) for vid, gid in rows}
 
 
+def _db_raw_responses(db_path: Path, experiment: str) -> dict[str, str]:
+    conn = sqlite3.connect(Path(db_path).resolve().as_uri() + "?mode=ro", uri=True)
+    try:
+        rows = conn.execute(
+            "SELECT g.vuln_id, g.raw_response FROM generations g JOIN experiments e ON e.id = g.experiment_id "
+            "WHERE e.name = ? AND g.attempt = 1 ORDER BY g.vuln_id", (experiment,)
+        ).fetchall()
+    finally:
+        conn.close()
+    return {vid: raw for vid, raw in rows}
+
+
 def _dry_count(s: str) -> int:
     return len(s.split())
 
@@ -210,14 +228,27 @@ def _dry_count(s: str) -> int:
 def _run_dry_once(root: Path) -> dict[str, Any]:
     inputs, tur1_report = _write_dry_fixture(root)
     out = root / "out"
+    dry_prev_dir = root / "dry_prev"
+    dry_prev_dir.mkdir(parents=True, exist_ok=True)
     files: dict[str, bytes] = {}
     summaries: dict[str, Any] = {}
     for arm in R.ARMS:
         reports: dict[int, Path] = {1: tur1_report}
         rounds_rows: dict[int, Any] = {1: R.load_round_rows(tur1_report)}
+        prev_out_path: Path | None = None
+        prev_sum_path: Path | None = None
         for t in R.REPAIR_ROUNDS:
-            res = R.build_round(arm=arm, t=t, reports={s: reports.get(s) for s in range(1, t)}, inputs=inputs,
-                                out_dir=out / "prompts", count=_dry_count)
+            has_active = bool(
+                R.active_ids(
+                    R.validate_round_rows(rounds_rows[t - 1], R.experiment_name(arm, t - 1))
+                )
+            )
+            res = R.build_round(
+                arm=arm, t=t, reports={s: reports.get(s) for s in range(1, t)}, inputs=inputs,
+                out_dir=out / "prompts", count=_dry_count,
+                prev_outputs={arm: prev_out_path} if (t == 3 and has_active) else None,
+                prev_summary=prev_sum_path if t == 3 else None,
+            )
             if res.prompts_path is None:
                 files[res.skipped_path.name] = res.skipped_path.read_bytes()
                 rounds_rows[t] = None
@@ -237,6 +268,38 @@ def _run_dry_once(root: Path) -> dict[str, Any]:
             gids = _gen_ids(inputs.db_path, res.experiment)
             if sorted(gids) != active:
                 raise PipelineError(f"dry-run üretim kümesi uyuşmuyor ({res.experiment}): {sorted(gids)}")
+            if t == 2:
+                # akış provası; dosya DB'den yazıldığı için bu bağ dry-run'da döngüsel,
+                # gerçek bağ Kaggle çıktısıyla kurulur.
+                raw_resps = _db_raw_responses(inputs.db_path, res.experiment)
+                prev_out_path = dry_prev_dir / KO.outputs_filename(arm, 2)
+                out_lines = [
+                    json.dumps({
+                        "vuln_id": vid,
+                        "sample_idx": 0,
+                        "experiment": res.experiment,
+                        "round": 2,
+                        "feedback_arm": arm,
+                        "response": raw_resps[vid],
+                    }, ensure_ascii=False, sort_keys=True)
+                    for vid in active
+                ]
+                prev_out_path.write_text("\n".join(out_lines) + "\n", encoding="utf-8")
+                out_sha = hashlib.sha256(prev_out_path.read_bytes()).hexdigest()
+                prev_sum_path = dry_prev_dir / f"check_r2_{arm}.json"
+                prev_sum_path.write_text(
+                    json.dumps({
+                        "round": 2,
+                        "arms": {
+                            arm: {
+                                "status": "ok",
+                                "experiment": res.experiment,
+                                "outputs_sha256": out_sha,
+                            }
+                        },
+                    }, sort_keys=True),
+                    encoding="utf-8",
+                )
             lines = [_verdict_line(gids[vid], res.experiment, vid, scen[vid]) for vid in active]
             reports[t] = _write_report(root / "reports" / f"{res.experiment}.tsv", lines)
             rounds_rows[t] = R.load_round_rows(reports[t])
@@ -293,6 +356,10 @@ def _build_parser() -> argparse.ArgumentParser:
                      help="ortak Tur 1 karar tablosu (patches.tsv)")
     p_b.add_argument("--report2", action="append", default=[],
                      help="kol=yol (Tur 2 patches.tsv); --round 3 için, Tur 2'si boş geçen kolda verilmez")
+    p_b.add_argument("--prev-outputs", action="append", default=[],
+                     help="kol=yol (Tur 2 çıktı JSONL); --round 3'te Tur 3 aktif örneği olan her kol için zorunlu")
+    p_b.add_argument("--prev-summary", type=Path, default=None,
+                     help="Tur 3 için zorunlu Tur 2 check-outputs --out JSON özeti (outputs_sha256 bağı)")
     p_b.add_argument("--static-dir", type=str, action="append", default=[],
                      help="önceki turun statik kayıt dizini (tek yol ya da kol=yol)")
     p_b.add_argument("--out-dir", type=Path, required=True)
@@ -310,6 +377,21 @@ def _build_parser() -> argparse.ArgumentParser:
     p_t.add_argument("--out-dir", type=Path, required=True)
 
     sub.add_parser("dry-run", help="Sentetik 3 tur x 2 kol kuru koşu (iki kez, bayt karşılaştırmalı)")
+
+    p_c = sub.add_parser("check-outputs", help="Kaggle Tur 2-3 çıktılarını istem paketlerine karşı denetle")
+    p_c.add_argument("--round", type=int, required=True, choices=R.REPAIR_ROUNDS)
+    p_c.add_argument("--prompts-dir", type=Path, required=True)
+    p_c.add_argument("--outputs-dir", type=Path, required=True)
+    p_c.add_argument("--report1", type=Path, default=None,
+                     help=f"ortak Tur 1 karar tablosu (patches.tsv); yalnız --round 2 için "
+                          f"(varsayılan: {TUR1_DIR / 'report' / 'patches.tsv'})")
+    p_c.add_argument("--report2", action="append", default=[],
+                     help="kol=yol (Tur 2 patches.tsv); yalnız --round 3 için, Tur 2'si boş geçen kolda verilmez")
+    p_c.add_argument("--out", type=Path, default=None)
+    p_c.add_argument("--overwrite", action="store_true",
+                     help="var olan --out özet dosyasının üzerine yaz")
+    p_c.add_argument("--prev-summary", type=Path, default=None,
+                     help="Tur 3 için zorunlu Tur 2 check-outputs --out JSON özeti (kurulum eşitliği denetimi)")
     return ap
 
 
@@ -329,8 +411,16 @@ def round_reports(t: int, report1: Path, report2: dict[str, Path], arm: str) -> 
 
 def cmd_build_round(args: argparse.Namespace) -> int:
     report2 = _parse_arm_paths(args.report2)
+    prev_outputs = _parse_arm_paths(args.prev_outputs, "--prev-outputs")
     if args.round == 2 and report2:
         raise PipelineError("--report2 yalnız --round 3 ile verilir")
+    if args.round == 2 and prev_outputs:
+        # Tur 1 yanıtları Hafta 8'de ölçüldü ve sabit; Tur 2'de bağ istenmez.
+        raise PipelineError("--prev-outputs yalnız --round 3 ile verilir")
+    if args.round == 2 and args.prev_summary is not None:
+        raise PipelineError("--prev-summary yalnız --round 3 ile verilir")
+    if args.round == 3 and args.prev_summary is None:
+        raise PipelineError("Tur 3 icin --prev-summary zorunlu: Tur 2 ozetindeki outputs_sha256 ile baglanmali")
     static = _static_dirs(args.static_dir)
     count = tokenizer_count(args.tokenizer)
     # Önce iki kol da diske yazılmadan kurulur; biri hata verirse hiçbir dosya yazılmaz.
@@ -342,19 +432,26 @@ def cmd_build_round(args: argparse.Namespace) -> int:
             graphs_dir=args.graphs, paths_tsv=args.paths_tsv, candidates_tsv=args.candidates_tsv,
             python_version=args.python_version,
         )
-        plans.append(R.plan_round(
+        plan = R.plan_round(
             arm=arm, t=args.round, reports=round_reports(args.round, args.report1, report2, arm),
             inputs=inputs, out_dir=args.out_dir, count=count,
-        ))
+            prev_outputs=prev_outputs if args.round == 3 else None,
+            prev_summary=args.prev_summary if args.round == 3 else None,
+        )
+        plans.append(plan)
     for plan in plans:
         res = R.write_round(plan)
         if res.prompts_path is None:
             print(f"OK {res.experiment}: boş tur ({res.n_active}/{res.n_prev}) -> {res.skipped_path}")
         else:
             ests = [r["est_prompt_tokens"] for r in res.records]
+            prev_sha_part = (
+                f", prev_outputs_sha256={res.prev_outputs_sha256}"
+                if res.prev_outputs_sha256 is not None else ""
+            )
             print(f"OK {res.experiment}: aktif {res.n_active}/{res.n_prev}, max_est={max(ests)}, "
-                  f"kırpılan={sum(bool(r['budget_trimmed']) for r in res.records)}/{res.n_active} "
-                  f"-> {res.prompts_path}")
+                  f"kırpılan={sum(bool(r['budget_trimmed']) for r in res.records)}/{res.n_active}"
+                  f"{prev_sha_part} -> {res.prompts_path}")
     return 0
 
 
@@ -366,6 +463,35 @@ def cmd_trajectory(args: argparse.Namespace) -> int:
     tsv, js = R.write_trajectory(traj, args.out_dir)
     print(f"OK trajectory {args.arm}: n={traj.n} final_durable_fix={traj.summary['final_durable_fix']} "
           f"-> {tsv}, {js}")
+    return 0
+
+
+def cmd_check_outputs(args: argparse.Namespace) -> int:
+    if args.round == 2:
+        if args.report2:
+            raise PipelineError("--report2 yalnız --round 3 ile verilir")
+        report1 = args.report1 if args.report1 is not None else (TUR1_DIR / "report" / "patches.tsv")
+        prev_reports: dict[str, Path | None] = {arm: report1 for arm in R.ARMS}
+    else:
+        if args.report1 is not None:
+            raise PipelineError("--report1 yalnız --round 2 ile verilir")
+        if args.prev_summary is None:
+            raise PipelineError("Tur 3 icin --prev-summary zorunlu: Tur 2 ve Tur 3 kurulum esitligi denetlenmeli")
+        report2 = _parse_arm_paths(args.report2)
+        prev_reports = {arm: report2.get(arm) for arm in R.ARMS}
+    summary = KO.check_outputs(
+        args.round,
+        args.prompts_dir,
+        args.outputs_dir,
+        prev_reports=prev_reports,
+        prev_summary=args.prev_summary,
+    )
+    if args.out is not None and not args.overwrite and (args.out.exists() or args.out.is_symlink()):
+        raise PipelineError(f"--out zaten var: {args.out}; eski ozet korunur")
+    if args.out is not None:
+        KO.write_summary(summary, args.out)
+    for line in KO.format_summary_lines(summary):
+        print(line)
     return 0
 
 
@@ -381,6 +507,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return cmd_build_round(args)
         if args.command == "trajectory":
             return cmd_trajectory(args)
+        if args.command == "check-outputs":
+            return cmd_check_outputs(args)
     except (PipelineError, OSError, ValueError, sqlite3.Error, ImportError) as exc:
         # ValueError json.JSONDecodeError'ı da kapsar.
         print(f"HATA: {type(exc).__name__}: {exc}", file=sys.stderr)

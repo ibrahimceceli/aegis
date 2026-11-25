@@ -464,6 +464,7 @@ def _build_parser() -> argparse.ArgumentParser:
     p_gen.add_argument("--runs-dir", type=Path, required=True)
     p_gen.add_argument("--provider", choices=("replay", "openai"), default="replay")
     p_gen.add_argument("--replay-jsonl", type=Path, default=None)
+    p_gen.add_argument("--check-summary", type=Path, default=None)
     p_gen.add_argument("--base-url", default=None)
     p_gen.add_argument("--model", default=None)
     p_gen.add_argument("--api-key-env", default="AEGIS_API_KEY")
@@ -519,6 +520,12 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 0
 
         if args.command == "generate":
+            if (
+                args.provider == "replay"
+                and args.experiment.startswith(P.K3_EXPERIMENT_PREFIX)
+                and args.check_summary is None
+            ):
+                raise P.PipelineError(P._require_k3_check_summary_msg(args.experiment))
             gen = _build_generator(args)
             res = P.generate_patches(
                 args.prompts,
@@ -534,6 +541,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 temperature=args.temperature,
                 seed=args.seed,
                 notes=args.notes,
+                check_summary=args.check_summary,
             )
             print(
                 f"OK generate: exp={res.experiment} generated={res.n_generated} "

@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import csv
 import hashlib
+import io
 import json
 import sqlite3
 from collections import Counter
@@ -329,6 +330,8 @@ class RoundResult:
     meta_path: Path | None
     skipped_path: Path | None
     records: tuple[dict[str, Any], ...]
+    prev_outputs_sha256: str | None = None
+    prev_summary_sha256: str | None = None
 
 
 def _json_line(obj: Any) -> str:
@@ -359,7 +362,7 @@ def resolve_chain(
     Tur t'nin aktif kümesi ve Tur t-1 raporunun sha256'sı (yoksa `None`).
     """
     if set(reports) != set(range(1, t)):
-        raise PipelineError(f"Tur {t} için Tur 1..{t - 1} raporları gerekli: {sorted(reports)}")
+        raise PipelineError(f"Tur {t} için Tur 1..{t - 1} raporları gerekli: {sorted(reports, key=repr)}")
     r1_path = reports[1]
     if r1_path is None:
         raise PipelineError("Tur 1 raporu zorunlu")
@@ -383,6 +386,203 @@ def resolve_chain(
     return by_vid, active, sha
 
 
+def _reject_json_constant(token: str) -> Any:
+    raise ValueError(f"geçersiz JSON sabiti: {token}")
+
+
+def _normalize_prev_outputs(
+    prev_outputs: Mapping[str, str | Path | None] | None,
+) -> dict[str, Path | None]:
+    if prev_outputs is None:
+        return {}
+    if not isinstance(prev_outputs, Mapping):
+        raise PipelineError(f"prev_outputs eşleme olmalı: {type(prev_outputs).__name__}")
+    unknown = sorted(set(prev_outputs) - set(ARMS), key=repr)
+    if unknown:
+        raise PipelineError(f"prev_outputs bilinmeyen kollar içeriyor: {unknown}")
+    out: dict[str, Path | None] = {}
+    for arm, val in prev_outputs.items():
+        if val is None:
+            out[arm] = None
+        elif isinstance(val, Path):
+            if not str(val).strip():
+                raise PipelineError(f"{arm} için geçersiz prev_outputs yolu: {val!r}")
+            out[arm] = val
+        elif isinstance(val, str):
+            if not val.strip():
+                raise PipelineError(f"{arm} için geçersiz prev_outputs yolu: {val!r}")
+            out[arm] = Path(val)
+        else:
+            raise PipelineError(f"{arm} için geçersiz prev_outputs yolu: {val!r}")
+    return out
+
+
+def _normalize_prev_summary(prev_summary: str | Path | None) -> Path | None:
+    if prev_summary is None:
+        return None
+    if isinstance(prev_summary, Path):
+        if not str(prev_summary).strip():
+            raise PipelineError(f"geçersiz prev_summary yolu: {prev_summary!r}")
+        return prev_summary
+    if isinstance(prev_summary, str):
+        if not prev_summary.strip():
+            raise PipelineError(f"geçersiz prev_summary yolu: {prev_summary!r}")
+        return Path(prev_summary)
+    raise PipelineError(f"geçersiz prev_summary yolu: {prev_summary!r}")
+
+
+def _load_prev_summary(
+    path: Path,
+    arm: str,
+    prev_t: int,
+    prev_exp: str,
+    *,
+    require_ok: bool,
+    has_prev_rows: bool,
+) -> tuple[str, str | None]:
+    """Tur t-1 `check-outputs` JSON özetini okur, doğrular ve `(summary_sha256, outputs_sha256)` döner."""
+    if not path.is_file():
+        raise PipelineError(f"{path}:1: Tur {prev_t} özet dosyası bulunamadı")
+    try:
+        raw_bytes = path.read_bytes()
+    except OSError as exc:
+        raise PipelineError(f"{path}:1: Tur {prev_t} özet dosyası okunamadı: {exc}") from exc
+    summary_sha = hashlib.sha256(raw_bytes).hexdigest()
+    try:
+        text = raw_bytes.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        err_line = raw_bytes[:exc.start].count(b"\n") + 1
+        raise PipelineError(
+            f"{path}:{err_line}: Tur {prev_t} özet dosyası UTF-8 olarak çözülemedi: {exc}"
+        ) from exc
+    try:
+        doc = json.loads(text, parse_constant=_reject_json_constant)
+    except (json.JSONDecodeError, ValueError) as exc:
+        raise PipelineError(f"{path}:1: bozuk özet JSON: {exc}") from None
+    if not isinstance(doc, dict):
+        raise PipelineError(f"{path}:1: Tur {prev_t} özeti JSON nesnesi (dict) bekleniyor")
+
+    doc_round = doc.get("round")
+    if isinstance(doc_round, bool) or not isinstance(doc_round, int) or doc_round != prev_t:
+        raise PipelineError(f"{path}:1: prev_summary round={doc_round!r} != {prev_t}")
+
+    arms = doc.get("arms")
+    if not isinstance(arms, Mapping) or arm not in arms or not isinstance(arms[arm], Mapping):
+        raise PipelineError(f"{path}:1: prev_summary arms.{arm} alanı eksik veya geçersiz")
+    arm_info = arms[arm]
+
+    if arm_info.get("experiment") != prev_exp:
+        raise PipelineError(
+            f"{path}:1: prev_summary arms.{arm}.experiment={arm_info.get('experiment')!r} != {prev_exp!r}"
+        )
+
+    status = arm_info.get("status")
+    if require_ok:
+        if status != "ok":
+            raise PipelineError(
+                f"{path}:1: prev_summary arms.{arm}.status={status!r} != 'ok'"
+            )
+        out_sha = arm_info.get("outputs_sha256")
+        if (
+            not isinstance(out_sha, str)
+            or len(out_sha) != 64
+            or any(c not in "0123456789abcdef" for c in out_sha)
+        ):
+            raise PipelineError(
+                f"{path}:1: prev_summary arms.{arm}.outputs_sha256 geçersiz: {out_sha!r}"
+            )
+        return summary_sha, out_sha
+
+    expected_status = "ok" if has_prev_rows else "skipped_empty_round"
+    if status != expected_status:
+        raise PipelineError(
+            f"{path}:1: prev_summary arms.{arm}.status={status!r} != {expected_status!r}"
+        )
+    return summary_sha, None
+
+
+def _load_prev_output_responses(
+    path: Path,
+    arm: str,
+    prev_t: int,
+    prev_exp: str,
+) -> tuple[dict[str, str], str]:
+    """Önceki tur çıktı JSONL'sini bir kez bayt olarak okur, doğrular ve `vuln_id -> response` döner."""
+    if not path.is_file():
+        raise PipelineError(f"{path}:1: Tur {prev_t} çıktı dosyası bulunamadı")
+    try:
+        raw_bytes = path.read_bytes()
+    except OSError as exc:
+        raise PipelineError(f"{path}:1: Tur {prev_t} çıktı dosyası okunamadı: {exc}") from exc
+    sha = hashlib.sha256(raw_bytes).hexdigest()
+    try:
+        text = raw_bytes.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        err_line = raw_bytes[:exc.start].count(b"\n") + 1
+        raise PipelineError(
+            f"{path}:{err_line}: Tur {prev_t} çıktı dosyası UTF-8 olarak çözülemedi: {exc}"
+        ) from exc
+
+    responses: dict[str, str] = {}
+    for lineno, raw in enumerate(io.StringIO(text), start=1):
+        if not raw.strip():
+            continue
+        try:
+            obj = json.loads(raw, parse_constant=_reject_json_constant)
+        except (json.JSONDecodeError, ValueError) as exc:
+            raise PipelineError(f"{path}:{lineno}: bozuk JSON satırı: {exc}") from None
+        if not isinstance(obj, dict):
+            raise PipelineError(f"{path}:{lineno}: JSON nesnesi (dict) bekleniyor")
+        vid = obj.get("vuln_id")
+        if not isinstance(vid, str) or not vid:
+            raise PipelineError(f"{path}:{lineno}: vuln_id eksik veya geçersiz: {vid!r}")
+        if vid in responses:
+            raise PipelineError(f"{path}:{lineno}: yinelenen vuln_id: {vid}")
+        exp = obj.get("experiment")
+        if exp != prev_exp:
+            raise PipelineError(f"{path}:{lineno} ({vid}): experiment={exp!r} != {prev_exp!r}")
+        rec_round = obj.get("round")
+        if isinstance(rec_round, bool) or not isinstance(rec_round, int) or rec_round != prev_t:
+            raise PipelineError(f"{path}:{lineno} ({vid}): round={rec_round!r} != {prev_t}")
+        if "feedback_arm" in obj and obj["feedback_arm"] != arm:
+            raise PipelineError(
+                f"{path}:{lineno} ({vid}): feedback_arm={obj['feedback_arm']!r} != {arm!r}"
+            )
+        if "response" not in obj:
+            raise PipelineError(f"{path}:{lineno} ({vid}): response alanı eksik")
+        resp = obj["response"]
+        if not isinstance(resp, str):
+            raise PipelineError(
+                f"{path}:{lineno} ({vid}): response str olmalı, gelen={type(resp).__name__}"
+            )
+        responses[vid] = resp
+    return responses, sha
+
+
+def _verify_prev_outputs(
+    path: Path,
+    arm: str,
+    prev_t: int,
+    prev_exp: str,
+    active: Sequence[str],
+    prevs: Mapping[str, PrevGeneration],
+) -> str:
+    """DB `raw_response` değerlerini Tur t-1 çıktı dosyasındaki `response` ile birebir doğrular."""
+    responses, sha = _load_prev_output_responses(path, arm, prev_t, prev_exp)
+    for vid in active:
+        if vid not in responses:
+            raise PipelineError(
+                f"{arm} {vid}: Tur {prev_t} çıktı dosyasında aktif örnek yok ({path})"
+            )
+        prev_gen = prevs[vid]
+        if prev_gen.raw_response is None or responses[vid] != prev_gen.raw_response:
+            raise PipelineError(
+                f"{arm} {vid}: DB raw_response Tur {prev_t} cikti dosyasindaki response ile ayni degil "
+                f"(gen_id={prev_gen.gen_id})"
+            )
+    return sha
+
+
 def plan_round(
     *,
     arm: str,
@@ -391,11 +591,21 @@ def plan_round(
     inputs: RoundInputs,
     out_dir: str | Path,
     count: F.CountFn,
+    prev_outputs: Mapping[str, str | Path | None] | None = None,
+    prev_summary: str | Path | None = None,
 ) -> RoundPlan:
     """Tur 1..t-1 kararlarından Tur t paketini kurar; diske yazmaz."""
     _check_arm(arm)
     if t not in REPAIR_ROUNDS:
         raise PipelineError(f"onarım turu 2 ya da 3 olmalı: {t!r}")
+    norm_prev_outputs = _normalize_prev_outputs(prev_outputs)
+    prev_summary_path = _normalize_prev_summary(prev_summary)
+    prev_out_path = norm_prev_outputs.get(arm)
+    if t == 2:
+        if any(p is not None for p in norm_prev_outputs.values()):
+            raise PipelineError("Tur 2 için prev_outputs verilmemeli")
+        if prev_summary_path is not None:
+            raise PipelineError("Tur 2 için prev_summary verilmemeli")
     exp = experiment_name(arm, t)
     prev_exp = experiment_name(arm, t - 1)
     by_vid, active, prev_sha = resolve_chain(arm, t, reports)
@@ -408,6 +618,14 @@ def plan_round(
     if not active:
         if prompts_path.exists() or meta_path.exists():
             raise PipelineError(f"boş tur ama eski istem paketi duruyor: {prompts_path}")
+        if prev_out_path is not None:
+            raise PipelineError(f"{arm} Tur {t} bos tur: prev_outputs verilmemeli")
+        prev_sum_sha: str | None = None
+        if t >= 3 and prev_summary_path is not None:
+            prev_sum_sha, _ = _load_prev_summary(
+                prev_summary_path, arm, t - 1, prev_exp,
+                require_ok=False, has_prev_rows=bool(by_vid),
+            )
         doc = {
             "status": "skipped_empty_round",
             "experiment": exp,
@@ -418,17 +636,46 @@ def plan_round(
             "n_prev": len(by_vid),
             "n_active": 0,
         }
-        res = RoundResult(arm, t, exp, prev_exp, len(by_vid), 0, None, None, skipped_path, ())
+        res = RoundResult(
+            arm, t, exp, prev_exp, len(by_vid), 0, None, None, skipped_path, (),
+            prev_outputs_sha256=None, prev_summary_sha256=prev_sum_sha,
+        )
         return RoundPlan(res, doc, ())
 
     if skipped_path.exists():
         raise PipelineError(f"aktif örnek var ama boş tur bildirimi duruyor: {skipped_path}")
+
+    prev_sum_sha = None
+    want_prev_out_sha: str | None = None
+    if t >= 3:
+        if prev_out_path is None:
+            raise PipelineError(
+                f"Tur {t} icin prev_outputs[{arm}] zorunlu: DB yaniti denetlenmis Tur {t - 1} ciktisiyla baglanmali"
+            )
+        if prev_summary_path is None:
+            raise PipelineError(
+                f"Tur {t} icin prev_summary zorunlu: Tur {t - 1} ozetindeki outputs_sha256 ile baglanmali"
+            )
+        prev_sum_sha, want_prev_out_sha = _load_prev_summary(
+            prev_summary_path, arm, t - 1, prev_exp,
+            require_ok=True, has_prev_rows=True,
+        )
 
     tur1 = load_tur1_records(inputs.tur1_prompts)
     missing = [v for v in active if v not in tur1]
     if missing:
         raise PipelineError(f"Tur 1 istemi olmayan aktif örnek: {missing}")
     prevs = load_prev_generations(inputs.db_path, by_vid, active, prev_exp)
+    prev_out_sha: str | None = None
+    if prev_out_path is not None:
+        prev_out_sha = _verify_prev_outputs(
+            prev_out_path, arm, t - 1, prev_exp, active, prevs
+        )
+        if want_prev_out_sha is not None and prev_out_sha != want_prev_out_sha:
+            raise PipelineError(
+                f"{arm} Tur {t - 1} cikti SHA-256 prev_summary ile uyusmuyor "
+                f"(dosya={prev_out_sha}, ozet={want_prev_out_sha})"
+            )
     manifest_rows = _read_manifest(inputs.manifest_path)
 
     records: list[dict[str, Any]] = []
@@ -487,6 +734,8 @@ def plan_round(
     res = RoundResult(
         arm, t, exp, prev_exp, len(by_vid), len(active),
         prompts_path, meta_path, None, tuple(records),
+        prev_outputs_sha256=prev_out_sha,
+        prev_summary_sha256=prev_sum_sha,
     )
     return RoundPlan(res, None, tuple(meta_rows))
 
@@ -516,9 +765,22 @@ def build_round(
     inputs: RoundInputs,
     out_dir: str | Path,
     count: F.CountFn,
+    prev_outputs: Mapping[str, str | Path | None] | None = None,
+    prev_summary: str | Path | None = None,
 ) -> RoundResult:
     """Tur 1..t-1 kararlarından Tur t istem paketini (ya da boş tur bildirimini) yazar."""
-    return write_round(plan_round(arm=arm, t=t, reports=reports, inputs=inputs, out_dir=out_dir, count=count))
+    return write_round(
+        plan_round(
+            arm=arm,
+            t=t,
+            reports=reports,
+            inputs=inputs,
+            out_dir=out_dir,
+            count=count,
+            prev_outputs=prev_outputs,
+            prev_summary=prev_summary,
+        )
+    )
 
 
 # ----------------------------------------------------------------- yörünge birleştirme
@@ -543,7 +805,7 @@ def merge_trajectory(
     """
     _check_arm(arm)
     if set(rounds) - {1, *REPAIR_ROUNDS}:
-        raise PipelineError(f"beklenmeyen tur anahtarları: {sorted(rounds)}")
+        raise PipelineError(f"beklenmeyen tur anahtarları: {sorted(rounds, key=repr)}")
     if rounds.get(1) is None:
         raise PipelineError("Tur 1 karar satırları zorunlu")
     r1 = validate_round_rows(rounds[1], experiment_name(arm, 1))

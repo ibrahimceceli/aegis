@@ -736,3 +736,724 @@ def test_cli_build_round_real_tokenizer(tmp_path, capsys):
         reqs = load_prompt_jsonl(out / R.prompts_filename(arm, 2))
         assert [q.vuln_id for q in reqs] == ["V2", "V3", "V4"]
     assert "aktif 3/4" in capsys.readouterr().out
+
+
+# ------------------------------------------------- Tur 2 cikti <-> DB bagi (G4)
+
+
+def _make_r2_env(
+    tmp_path: Path,
+    *,
+    r2_classes_by_arm: dict[str, dict[str, str]] | None = None,
+    r2_responses_by_arm: dict[str, dict[str, str]] | None = None,
+):
+    """Tur 1 -> Tur 2 DB kayitlari, Tur 2 patches.tsv ve Tur 2 cikti JSONL'leri kurar."""
+    inputs, rep1 = make_env(tmp_path)
+    r2_classes_by_arm = r2_classes_by_arm or {
+        "typed": {"V2": "durable_fix", "V3": "import_error", "V4": "apply_fail"},
+        "untyped": {"V2": "durable_fix", "V3": "apply_fail", "V4": "import_error"},
+    }
+    default_resp_for_vc = {
+        "durable_fix": GOOD_RESP,
+        "plausible_unmeasured": GOOD_RESP,
+        "official_exploit_failed": GOOD_RESP,
+        "apply_fail": APPLY_FAIL_RESP,
+        "import_error": IMPORT_ERR_RESP,
+        "new_static_vulnerability": GOOD_RESP,
+        "infra_or_timeout": GOOD_RESP,
+    }
+    files = {rel: _text(lines) for rel, lines in SRC.items() if not rel.startswith("tests/")}
+    conn = DB.connect(inputs.db_path)
+    r2_reports: dict[str, Path] = {}
+    r2_outputs: dict[str, Path] = {}
+    r2_gen_ids: dict[str, dict[str, int]] = {}
+    try:
+        for arm in R.ARMS:
+            exp2 = R.experiment_name(arm, 2)
+            exp_id = DB.get_or_create_experiment(conn, exp2)
+            cls_map = r2_classes_by_arm[arm]
+            resp_map = (r2_responses_by_arm or {}).get(arm, {})
+            report_lines = ["\t".join(F.VERDICT_COLUMNS)]
+            out_lines = []
+            gids: dict[str, int] = {}
+            for vid in sorted(cls_map):
+                vc = cls_map[vid]
+                resp = resp_map.get(vid, default_resp_for_vc[vc])
+                patch_res = response_to_patch(resp, files)
+                gid = DB.log_generation(
+                    conn, experiment_id=exp_id, vuln_id=vid, model="m", provider="p",
+                    prompt_version="v", raw_response=resp, patch_diff=patch_res.diff,
+                )
+                gids[vid] = gid
+                orig = (
+                    "plausible"
+                    if vc in ("durable_fix", "new_static_vulnerability", "plausible_unmeasured")
+                    else ("infra_error" if vc == "infra_or_timeout" else "fail_exploit")
+                )
+                static = {
+                    "durable_fix": "clean",
+                    "new_static_vulnerability": "new_critical",
+                    "plausible_unmeasured": "clean",
+                }.get(vc, "-")
+                report_lines.append("\t".join([str(gid), exp2, vid, "1", orig, static, vc]))
+                if vc == "new_static_vulnerability":
+                    (inputs.static_dir / f"{gid}.json").write_text(
+                        json.dumps({"decision": "new_critical", "new_findings": [
+                            {"check_id": "python.lang.eval", "path": "app/core.py", "start_line": 12}
+                        ]}),
+                        encoding="utf-8",
+                    )
+                out_lines.append(json.dumps({
+                    "vuln_id": vid, "sample_idx": 0, "experiment": exp2, "round": 2, "response": resp,
+                }, ensure_ascii=False))
+            rep2 = tmp_path / f"r2_{arm}.tsv"
+            rep2.write_text("\n".join(report_lines) + "\n", encoding="utf-8")
+            out2 = tmp_path / f"outputs_{exp2}.jsonl"
+            out2.write_text("\n".join(out_lines) + "\n", encoding="utf-8")
+            r2_reports[arm] = rep2
+            r2_outputs[arm] = out2
+            r2_gen_ids[arm] = gids
+        conn.commit()
+    finally:
+        conn.close()
+    return inputs, rep1, r2_reports, r2_outputs, r2_gen_ids
+
+
+def _make_r2_summary(
+    path: Path,
+    r2_outputs: dict[str, Path],
+    *,
+    round_num: object = 2,
+    status_by_arm: dict[str, object] | None = None,
+    exp_by_arm: dict[str, object] | None = None,
+    sha_by_arm: dict[str, object] | None = None,
+) -> Path:
+    arms: dict[str, dict[str, object]] = {}
+    for arm in R.ARMS:
+        st = (status_by_arm or {}).get(arm, "ok")
+        exp = (exp_by_arm or {}).get(arm, R.experiment_name(arm, 2))
+        info: dict[str, object] = {"status": st, "experiment": exp}
+        if st == "ok":
+            sha = (sha_by_arm or {}).get(arm)
+            if sha is None:
+                sha = hashlib.sha256(r2_outputs[arm].read_bytes()).hexdigest()
+            info["outputs_sha256"] = sha
+        arms[arm] = info
+    path.write_text(json.dumps({"round": round_num, "arms": arms}, indent=2), encoding="utf-8")
+    return path
+
+
+def test_build_round_prev_outputs_happy_path_byte_identical_and_extra_terminal_vid(tmp_path):
+    inputs, rep1, r2_reports, r2_outputs, _ = _make_r2_env(tmp_path)
+    # V2 Tur 2'de terminal (durable_fix) oldugu icin Tur 3 aktif kumesinde yok; dosyada bulunmasi serbest.
+    # Ayrica aktif kumede olmayan baska bir fazladan vid (V99) de gecerli satirla kabul edilir.
+    extra_line = json.dumps({
+        "vuln_id": "V99", "sample_idx": 0, "experiment": R.experiment_name("typed", 2),
+        "round": 2, "response": GOOD_RESP,
+    })
+    r2_outputs["typed"].write_text(
+        r2_outputs["typed"].read_text(encoding="utf-8") + extra_line + "\n",
+        encoding="utf-8",
+    )
+    want_sha = hashlib.sha256(r2_outputs["typed"].read_bytes()).hexdigest()
+    r2_summary = _make_r2_summary(tmp_path / "check_r2.json", r2_outputs)
+    want_sum_sha = hashlib.sha256(r2_summary.read_bytes()).hexdigest()
+
+    res_a = R.build_round(
+        arm="typed", t=3, reports={1: rep1, 2: r2_reports["typed"]},
+        inputs=inputs, out_dir=tmp_path / "a", count=count,
+        prev_outputs={"typed": r2_outputs["typed"]},
+        prev_summary=r2_summary,
+    )
+    res_b = R.build_round(
+        arm="typed", t=3, reports={1: rep1, 2: r2_reports["typed"]},
+        inputs=inputs, out_dir=tmp_path / "b", count=count,
+        prev_outputs={"typed": r2_outputs["typed"]},
+        prev_summary=r2_summary,
+    )
+    assert res_a.prev_outputs_sha256 == want_sha
+    assert res_a.prev_summary_sha256 == want_sum_sha
+    assert [r["vuln_id"] for r in res_a.records] == ["V3", "V4"]
+    assert res_a.prompts_path.read_bytes() == res_b.prompts_path.read_bytes()
+    assert res_a.meta_path.read_bytes() == res_b.meta_path.read_bytes()
+    meta_header = res_a.meta_path.read_text(encoding="utf-8").splitlines()[0].split("\t")
+    assert meta_header == list(R.ROUND_META_COLUMNS)
+
+
+def test_build_round_prev_outputs_unicode_crlf_trailing_ws_exact_match(tmp_path):
+    unicode_crlf_fail = (
+        "Açıklama: ğüşıöçİ 🔒\r\n"
+        "### FILE: app/core.py\r\n"
+        "<<<<<<< SEARCH\r\n"
+        "not_in_file = 1\r\n"
+        "=======\r\n"
+        "x = 2\r\n"
+        ">>>>>>> REPLACE\r\n"
+        "\t  \r\n\n"
+    )
+    unicode_crlf_ok = (
+        "Açıklama: ğüşıöçÜ 🧪\r\n"
+        "### FILE: app/core.py\r\n"
+        "<<<<<<< SEARCH\r\n"
+        "line_12 = 12\r\n"
+        "=======\r\n"
+        "line_12 = 120\r\n"
+        ">>>>>>> REPLACE\r\n"
+        "   \r\n\n  "
+    )
+    inputs, rep1, r2_reports, r2_outputs, r2_gids = _make_r2_env(
+        tmp_path,
+        r2_classes_by_arm={
+            "typed": {"V2": "durable_fix", "V3": "apply_fail", "V4": "official_exploit_failed"},
+            "untyped": {"V2": "durable_fix", "V3": "durable_fix", "V4": "durable_fix"},
+        },
+        r2_responses_by_arm={"typed": {"V3": unicode_crlf_fail, "V4": unicode_crlf_ok}},
+    )
+    r2_summary = _make_r2_summary(tmp_path / "check_r2.json", r2_outputs)
+    res = R.build_round(
+        arm="typed", t=3, reports={1: rep1, 2: r2_reports["typed"]},
+        inputs=inputs, out_dir=tmp_path / "ok", count=count,
+        prev_outputs={"typed": r2_outputs["typed"]},
+        prev_summary=r2_summary,
+    )
+    assert [r["vuln_id"] for r in res.records] == ["V3", "V4"]
+
+    orig_lines = [json.loads(ln) for ln in r2_outputs["typed"].read_text(encoding="utf-8").splitlines()]
+    variants = [
+        ("V4", unicode_crlf_ok.replace("\r\n", "\n")),
+        ("V4", unicode_crlf_ok.rstrip()),
+        ("V3", unicode_crlf_fail.replace("İ", "I")),
+    ]
+    for i, (target_vid, bad_resp) in enumerate(variants):
+        mutated = tmp_path / f"mut_{i}.jsonl"
+        mut_lines = [
+            json.dumps({**rec, "response": bad_resp} if rec["vuln_id"] == target_vid else rec, ensure_ascii=False)
+            for rec in orig_lines
+        ]
+        mutated.write_text("\n".join(mut_lines) + "\n", encoding="utf-8")
+        out_bad = tmp_path / f"bad_{i}"
+        with pytest.raises(PipelineError) as exc_info:
+            R.build_round(
+                arm="typed", t=3, reports={1: rep1, 2: r2_reports["typed"]},
+                inputs=inputs, out_dir=out_bad, count=count,
+                prev_outputs={"typed": mutated},
+                prev_summary=r2_summary,
+            )
+        msg = str(exc_info.value)
+        assert "typed" in msg and target_vid in msg and f"gen_id={r2_gids['typed'][target_vid]}" in msg
+        assert not out_bad.exists()
+
+
+def test_build_round_prev_outputs_response_mismatch_raises_with_arm_vid_gen_id(tmp_path):
+    inputs, rep1, r2_reports, r2_outputs, r2_gids = _make_r2_env(tmp_path)
+    r2_summary = _make_r2_summary(tmp_path / "check_r2.json", r2_outputs)
+    recs = [json.loads(ln) for ln in r2_outputs["typed"].read_text(encoding="utf-8").splitlines()]
+    for rec in recs:
+        if rec["vuln_id"] == "V3":
+            rec["response"] = rec["response"] + "\n# extra"
+    bad_out = tmp_path / "bad_resp.jsonl"
+    bad_out.write_text("\n".join(json.dumps(r) for r in recs) + "\n", encoding="utf-8")
+    out_dir = tmp_path / "out"
+    with pytest.raises(PipelineError) as exc_info:
+        R.build_round(
+            arm="typed", t=3, reports={1: rep1, 2: r2_reports["typed"]},
+            inputs=inputs, out_dir=out_dir, count=count,
+            prev_outputs={"typed": bad_out},
+            prev_summary=r2_summary,
+        )
+    msg = str(exc_info.value)
+    assert f"typed V3: DB raw_response Tur 2 cikti dosyasindaki response ile ayni degil (gen_id={r2_gids['typed']['V3']})" == msg
+    assert not out_dir.exists()
+
+
+def test_build_round_prev_outputs_missing_active_vid_raises(tmp_path):
+    inputs, rep1, r2_reports, r2_outputs, _ = _make_r2_env(tmp_path)
+    r2_summary = _make_r2_summary(tmp_path / "check_r2.json", r2_outputs)
+    recs = [json.loads(ln) for ln in r2_outputs["typed"].read_text(encoding="utf-8").splitlines()
+            if json.loads(ln)["vuln_id"] != "V4"]
+    bad_out = tmp_path / "missing_v4.jsonl"
+    bad_out.write_text("\n".join(json.dumps(r) for r in recs) + "\n", encoding="utf-8")
+    out_dir = tmp_path / "out"
+    with pytest.raises(PipelineError, match="V4"):
+        R.build_round(
+            arm="typed", t=3, reports={1: rep1, 2: r2_reports["typed"]},
+            inputs=inputs, out_dir=out_dir, count=count,
+            prev_outputs={"typed": bad_out},
+            prev_summary=r2_summary,
+        )
+    assert not out_dir.exists()
+
+
+def test_build_round_prev_outputs_duplicate_vid_raises(tmp_path):
+    inputs, rep1, r2_reports, r2_outputs, _ = _make_r2_env(tmp_path)
+    r2_summary = _make_r2_summary(tmp_path / "check_r2.json", r2_outputs)
+    lines = r2_outputs["typed"].read_text(encoding="utf-8").splitlines()
+    bad_out = tmp_path / "dup.jsonl"
+    bad_out.write_text("\n".join([*lines, lines[-1]]) + "\n", encoding="utf-8")
+    with pytest.raises(PipelineError, match="yinelenen"):
+        R.build_round(
+            arm="typed", t=3, reports={1: rep1, 2: r2_reports["typed"]},
+            inputs=inputs, out_dir=tmp_path / "out", count=count,
+            prev_outputs={"typed": bad_out},
+            prev_summary=r2_summary,
+        )
+
+
+def test_build_round_prev_outputs_wrong_experiment_raises(tmp_path):
+    inputs, rep1, r2_reports, r2_outputs, _ = _make_r2_env(tmp_path)
+    r2_summary = _make_r2_summary(tmp_path / "check_r2.json", r2_outputs)
+    recs = [json.loads(ln) for ln in r2_outputs["typed"].read_text(encoding="utf-8").splitlines()]
+    recs[-1]["experiment"] = R.experiment_name("untyped", 2)
+    bad_out = tmp_path / "wrong_exp.jsonl"
+    bad_out.write_text("\n".join(json.dumps(r) for r in recs) + "\n", encoding="utf-8")
+    with pytest.raises(PipelineError, match="experiment"):
+        R.build_round(
+            arm="typed", t=3, reports={1: rep1, 2: r2_reports["typed"]},
+            inputs=inputs, out_dir=tmp_path / "out", count=count,
+            prev_outputs={"typed": bad_out},
+            prev_summary=r2_summary,
+        )
+
+
+@pytest.mark.parametrize("bad_round", [1, 3, True, False, "2", None])
+def test_build_round_prev_outputs_wrong_round_or_bool_raises(tmp_path, bad_round):
+    inputs, rep1, r2_reports, r2_outputs, _ = _make_r2_env(tmp_path)
+    r2_summary = _make_r2_summary(tmp_path / "check_r2.json", r2_outputs)
+    recs = [json.loads(ln) for ln in r2_outputs["typed"].read_text(encoding="utf-8").splitlines()]
+    recs[-1]["round"] = bad_round
+    bad_out = tmp_path / "wrong_round.jsonl"
+    bad_out.write_text("\n".join(json.dumps(r) for r in recs) + "\n", encoding="utf-8")
+    with pytest.raises(PipelineError, match="round"):
+        R.build_round(
+            arm="typed", t=3, reports={1: rep1, 2: r2_reports["typed"]},
+            inputs=inputs, out_dir=tmp_path / "out", count=count,
+            prev_outputs={"typed": bad_out},
+            prev_summary=r2_summary,
+        )
+
+
+def test_build_round_prev_outputs_wrong_feedback_arm_raises(tmp_path):
+    inputs, rep1, r2_reports, r2_outputs, _ = _make_r2_env(tmp_path)
+    r2_summary = _make_r2_summary(tmp_path / "check_r2.json", r2_outputs)
+    recs = [json.loads(ln) for ln in r2_outputs["typed"].read_text(encoding="utf-8").splitlines()]
+    for bad_arm in ("untyped", None):
+        bad_recs = [dict(r) for r in recs]
+        bad_recs[-1]["feedback_arm"] = bad_arm
+        bad_out = tmp_path / f"wrong_arm_{bad_arm}.jsonl"
+        bad_out.write_text("\n".join(json.dumps(r) for r in bad_recs) + "\n", encoding="utf-8")
+        with pytest.raises(PipelineError, match="feedback_arm"):
+            R.build_round(
+                arm="typed", t=3, reports={1: rep1, 2: r2_reports["typed"]},
+                inputs=inputs, out_dir=tmp_path / f"out_{bad_arm}", count=count,
+                prev_outputs={"typed": bad_out},
+                prev_summary=r2_summary,
+            )
+
+
+def test_build_round_prev_outputs_malformed_json_non_dict_and_bad_utf8_raises(tmp_path):
+    inputs, rep1, r2_reports, r2_outputs, _ = _make_r2_env(tmp_path)
+    r2_summary = _make_r2_summary(tmp_path / "check_r2.json", r2_outputs)
+    first_line = r2_outputs["typed"].read_text(encoding="utf-8").splitlines()[0]
+
+    broken = tmp_path / "broken.jsonl"
+    broken.write_text(first_line + "\n{broken\n", encoding="utf-8")
+    with pytest.raises(PipelineError, match=":2:"):
+        R.build_round(
+            arm="typed", t=3, reports={1: rep1, 2: r2_reports["typed"]},
+            inputs=inputs, out_dir=tmp_path / "o1", count=count,
+            prev_outputs={"typed": broken},
+            prev_summary=r2_summary,
+        )
+
+    non_dict = tmp_path / "non_dict.jsonl"
+    non_dict.write_text(first_line + "\n[1, 2]\n", encoding="utf-8")
+    with pytest.raises(PipelineError, match=":2:"):
+        R.build_round(
+            arm="typed", t=3, reports={1: rep1, 2: r2_reports["typed"]},
+            inputs=inputs, out_dir=tmp_path / "o2", count=count,
+            prev_outputs={"typed": non_dict},
+            prev_summary=r2_summary,
+        )
+
+    bad_utf8 = tmp_path / "bad_utf8.jsonl"
+    bad_utf8.write_bytes((first_line + "\n").encode("utf-8") + b"\xff\xfe\n")
+    with pytest.raises(PipelineError, match=":2:"):
+        R.build_round(
+            arm="typed", t=3, reports={1: rep1, 2: r2_reports["typed"]},
+            inputs=inputs, out_dir=tmp_path / "o3", count=count,
+            prev_outputs={"typed": bad_utf8},
+            prev_summary=r2_summary,
+        )
+
+    nan_json = tmp_path / "nan.jsonl"
+    nan_json.write_text(
+        json.dumps({"vuln_id": "V3", "experiment": R.experiment_name("typed", 2), "round": 2})[:-1]
+        + ', "response": NaN}\n',
+        encoding="utf-8",
+    )
+    with pytest.raises(PipelineError, match=":1:"):
+        R.build_round(
+            arm="typed", t=3, reports={1: rep1, 2: r2_reports["typed"]},
+            inputs=inputs, out_dir=tmp_path / "o4", count=count,
+            prev_outputs={"typed": nan_json},
+            prev_summary=r2_summary,
+        )
+
+    with pytest.raises(PipelineError, match="bulunamadı"):
+        R.build_round(
+            arm="typed", t=3, reports={1: rep1, 2: r2_reports["typed"]},
+            inputs=inputs, out_dir=tmp_path / "o5", count=count,
+            prev_outputs={"typed": tmp_path / "missing.jsonl"},
+            prev_summary=r2_summary,
+        )
+
+    with pytest.raises(PipelineError, match="bilinmeyen"):
+        R.build_round(
+            arm="typed", t=3, reports={1: rep1, 2: r2_reports["typed"]},
+            inputs=inputs, out_dir=tmp_path / "o6", count=count,
+            prev_outputs={"other": r2_outputs["typed"]},
+            prev_summary=r2_summary,
+        )
+
+    # Karisik tipli bilinmeyen anahtarlar TypeError yerine PipelineError vermeli.
+    with pytest.raises(PipelineError, match="bilinmeyen"):
+        R.plan_round(
+            arm="typed", t=3, reports={1: rep1, 2: r2_reports["typed"]},
+            inputs=inputs, out_dir=tmp_path / "o7", count=count,
+            prev_outputs={1: r2_outputs["typed"], "other": r2_outputs["typed"]},  # type: ignore[dict-item]
+            prev_summary=r2_summary,
+        )
+
+
+def test_plan_and_build_round_api_enforces_prev_outputs_and_empty_round_and_t2(tmp_path):
+    inputs, rep1, r2_reports, r2_outputs, _ = _make_r2_env(
+        tmp_path,
+        r2_classes_by_arm={
+            "typed": {"V2": "durable_fix", "V3": "import_error", "V4": "apply_fail"},
+            "untyped": {"V2": "durable_fix", "V3": "plausible_unmeasured", "V4": "durable_fix"},
+        },
+    )
+    r2_summary = _make_r2_summary(tmp_path / "check_r2.json", r2_outputs)
+
+    # 1) API'de t=3 aktif kol + prev_outputs yok / None / {} / {kol: None} -> PipelineError
+    for missing_po in (None, {}, {"typed": None}):
+        out_missing = tmp_path / "out_missing"
+        with pytest.raises(PipelineError, match=r"Tur 3 icin prev_outputs\[typed\] zorunlu"):
+            R.plan_round(
+                arm="typed", t=3, reports={1: rep1, 2: r2_reports["typed"]},
+                inputs=inputs, out_dir=out_missing, count=count,
+                prev_outputs=missing_po, prev_summary=r2_summary,
+            )
+        with pytest.raises(PipelineError, match=r"Tur 3 icin prev_outputs\[typed\] zorunlu"):
+            R.build_round(
+                arm="typed", t=3, reports={1: rep1, 2: r2_reports["typed"]},
+                inputs=inputs, out_dir=out_missing, count=count,
+                prev_outputs=missing_po, prev_summary=r2_summary,
+            )
+        assert not out_missing.exists()
+
+    # 2) Bos tur kola yol verilirse sessizce yok saymak yerine PipelineError
+    out_empty_bad = tmp_path / "out_empty_bad"
+    with pytest.raises(PipelineError, match="untyped Tur 3 bos tur: prev_outputs verilmemeli"):
+        R.build_round(
+            arm="untyped", t=3, reports={1: rep1, 2: r2_reports["untyped"]},
+            inputs=inputs, out_dir=out_empty_bad, count=count,
+            prev_outputs={"untyped": r2_outputs["untyped"]},
+            prev_summary=r2_summary,
+        )
+    assert not out_empty_bad.exists()
+
+    # Bos tur kola prev_outputs verilmezse (veya None) basariyla skipped_empty_round yazar.
+    res_empty = R.build_round(
+        arm="untyped", t=3, reports={1: rep1, 2: r2_reports["untyped"]},
+        inputs=inputs, out_dir=tmp_path / "out_empty_ok", count=count,
+        prev_outputs={"untyped": None},
+        prev_summary=r2_summary,
+    )
+    assert res_empty.prompts_path is None and res_empty.n_active == 0
+    assert res_empty.prev_outputs_sha256 is None
+    assert res_empty.skipped_path is not None and res_empty.skipped_path.is_file()
+
+    # 3) t=2'de prev_outputs veya prev_summary verilirse hata
+    with pytest.raises(PipelineError, match="Tur 2 için prev_outputs verilmemeli"):
+        R.plan_round(
+            arm="typed", t=2, reports={1: rep1}, inputs=inputs,
+            out_dir=tmp_path / "o_t2_a", count=count,
+            prev_outputs={"typed": r2_outputs["typed"]},
+        )
+    with pytest.raises(PipelineError, match="Tur 2 için prev_summary verilmemeli"):
+        R.build_round(
+            arm="typed", t=2, reports={1: rep1}, inputs=inputs,
+            out_dir=tmp_path / "o_t2_b", count=count,
+            prev_summary=r2_summary,
+        )
+
+
+def test_plan_and_build_round_prev_summary_validation_errors(tmp_path):
+    inputs, rep1, r2_reports, r2_outputs, _ = _make_r2_env(tmp_path)
+
+    # 1) t=3 aktif kolda prev_summary=None -> hata
+    with pytest.raises(PipelineError, match="Tur 3 icin prev_summary zorunlu"):
+        R.plan_round(
+            arm="typed", t=3, reports={1: rep1, 2: r2_reports["typed"]},
+            inputs=inputs, out_dir=tmp_path / "o_none", count=count,
+            prev_outputs={"typed": r2_outputs["typed"]}, prev_summary=None,
+        )
+
+    # 2) Ozet SHA farkli -> hata
+    bad_sha_sum = _make_r2_summary(tmp_path / "bad_sha.json", r2_outputs, sha_by_arm={"typed": "0" * 64})
+    with pytest.raises(PipelineError, match="SHA-256"):
+        R.build_round(
+            arm="typed", t=3, reports={1: rep1, 2: r2_reports["typed"]},
+            inputs=inputs, out_dir=tmp_path / "o_sha", count=count,
+            prev_outputs={"typed": r2_outputs["typed"]}, prev_summary=bad_sha_sum,
+        )
+
+    # 3) status skipped -> hata
+    bad_status_sum = _make_r2_summary(
+        tmp_path / "bad_status.json", r2_outputs, status_by_arm={"typed": "skipped_empty_round"}
+    )
+    with pytest.raises(PipelineError, match="status"):
+        R.build_round(
+            arm="typed", t=3, reports={1: rep1, 2: r2_reports["typed"]},
+            inputs=inputs, out_dir=tmp_path / "o_st", count=count,
+            prev_outputs={"typed": r2_outputs["typed"]}, prev_summary=bad_status_sum,
+        )
+
+    # 4) experiment yanlis -> hata
+    bad_exp_sum = _make_r2_summary(
+        tmp_path / "bad_exp.json", r2_outputs, exp_by_arm={"typed": R.experiment_name("untyped", 2)}
+    )
+    with pytest.raises(PipelineError, match="experiment"):
+        R.build_round(
+            arm="typed", t=3, reports={1: rep1, 2: r2_reports["typed"]},
+            inputs=inputs, out_dir=tmp_path / "o_exp", count=count,
+            prev_outputs={"typed": r2_outputs["typed"]}, prev_summary=bad_exp_sum,
+        )
+
+    # 5) round yanlis (1, 3, True) -> hata
+    for bad_r in (1, 3, True):
+        bad_r_sum = _make_r2_summary(tmp_path / f"bad_r_{bad_r}.json", r2_outputs, round_num=bad_r)
+        with pytest.raises(PipelineError, match="round="):
+            R.build_round(
+                arm="typed", t=3, reports={1: rep1, 2: r2_reports["typed"]},
+                inputs=inputs, out_dir=tmp_path / f"o_r_{bad_r}", count=count,
+                prev_outputs={"typed": r2_outputs["typed"]}, prev_summary=bad_r_sum,
+            )
+
+    # 6) NaN / Infinity JSON sabiti -> PipelineError
+    nan_sum = tmp_path / "nan_sum.json"
+    nan_sum.write_text('{"round": 2, "extra": NaN, "arms": {}}\n', encoding="utf-8")
+    with pytest.raises(PipelineError, match="bozuk özet JSON"):
+        R.build_round(
+            arm="typed", t=3, reports={1: rep1, 2: r2_reports["typed"]},
+            inputs=inputs, out_dir=tmp_path / "o_nan", count=count,
+            prev_outputs={"typed": r2_outputs["typed"]}, prev_summary=nan_sum,
+        )
+
+
+def test_cli_build_round_r3_prev_outputs_and_errors(tmp_path, monkeypatch, capsys):
+    mod = _load_script()
+    monkeypatch.setattr(mod, "tokenizer_count", lambda _p: count)
+
+    inputs, rep1, r2_reports, r2_outputs, _ = _make_r2_env(tmp_path)
+    r2_summary = _make_r2_summary(tmp_path / "check_r2.json", r2_outputs)
+    out = tmp_path / "cli_out"
+    common = [
+        "--report1", str(rep1), "--out-dir", str(out), "--db", str(inputs.db_path),
+        "--tur1-prompts", str(inputs.tur1_prompts), "--advisories", str(inputs.advisories_dir),
+        "--manifest", str(inputs.manifest_path), "--src", str(inputs.src_root),
+        "--graphs", str(inputs.graphs_dir), "--paths-tsv", str(inputs.paths_tsv),
+        "--candidates-tsv", str(inputs.candidates_tsv),
+        "--static-dir", str(inputs.static_dir),
+    ]
+    r3_reports = [
+        "--report2", f"typed={r2_reports['typed']}",
+        "--report2", f"untyped={r2_reports['untyped']}",
+    ]
+
+    # 0) --round 3 ile --prev-summary eksik -> cikis 1, hicbir dosya yazilmaz.
+    assert mod.main([
+        "build-round", "--round", "3", *r3_reports,
+        "--prev-outputs", f"typed={r2_outputs['typed']}",
+        "--prev-outputs", f"untyped={r2_outputs['untyped']}", *common,
+    ]) == 1
+    assert "--prev-summary zorunlu" in capsys.readouterr().err
+    assert not out.exists() or not any(out.iterdir())
+
+    # 0b) --round 2 ile --prev-summary -> cikis 1, dosya yazilmaz.
+    assert mod.main([
+        "build-round", "--round", "2",
+        "--prev-summary", str(r2_summary), *common,
+    ]) == 1
+    assert "--prev-summary" in capsys.readouterr().err
+    assert not out.exists() or not any(out.iterdir())
+
+    # 1) --round 3 ile --prev-outputs eksik -> cikis 1, hicbir dosya yazilmaz.
+    assert mod.main([
+        "build-round", "--round", "3", *r3_reports,
+        "--prev-summary", str(r2_summary), *common,
+    ]) == 1
+    assert "Tur 3 icin prev_outputs[typed] zorunlu" in capsys.readouterr().err
+    assert not out.exists() or not any(out.iterdir())
+
+    # 2) Yalniz bir aktif kol verilirse diger aktif kol icin de eksik sayilir -> cikis 1, atomik (dosya yazilmaz).
+    assert mod.main([
+        "build-round", "--round", "3", *r3_reports,
+        "--prev-outputs", f"typed={r2_outputs['typed']}",
+        "--prev-summary", str(r2_summary), *common,
+    ]) == 1
+    assert "Tur 3 icin prev_outputs[untyped] zorunlu" in capsys.readouterr().err
+    assert not out.exists() or not any(out.iterdir())
+
+    # 3) --round 2 ile --prev-outputs -> cikis 1, dosya yazilmaz.
+    assert mod.main([
+        "build-round", "--round", "2",
+        "--prev-outputs", f"typed={r2_outputs['typed']}", *common,
+    ]) == 1
+    assert "--prev-outputs" in capsys.readouterr().err
+    assert not out.exists() or not any(out.iterdir())
+
+    # 4) Bilinmeyen / yinelenen kol -> cikis 1, dosya yazilmaz.
+    assert mod.main([
+        "build-round", "--round", "3", *r3_reports,
+        "--prev-outputs", f"other={r2_outputs['typed']}",
+        "--prev-summary", str(r2_summary), *common,
+    ]) == 1
+    assert "--prev-outputs" in capsys.readouterr().err
+    assert mod.main([
+        "build-round", "--round", "3", *r3_reports,
+        "--prev-outputs", f"typed={r2_outputs['typed']}",
+        "--prev-outputs", f"typed={r2_outputs['typed']}",
+        "--prev-summary", str(r2_summary), *common,
+    ]) == 1
+    assert "yinelenen kol" in capsys.readouterr().err
+    assert not out.exists() or not any(out.iterdir())
+
+    # 5) Ikinci kolda response uyusmazligi -> ilk kol bellekte kurulsa bile hicbir dosya yazilmaz.
+    u_recs = [json.loads(ln) for ln in r2_outputs["untyped"].read_text(encoding="utf-8").splitlines()]
+    u_recs[-1]["response"] = "degisti"
+    bad_u = tmp_path / "bad_untyped.jsonl"
+    bad_u.write_text("\n".join(json.dumps(r) for r in u_recs) + "\n", encoding="utf-8")
+    assert mod.main([
+        "build-round", "--round", "3", *r3_reports,
+        "--prev-outputs", f"typed={r2_outputs['typed']}",
+        "--prev-outputs", f"untyped={bad_u}",
+        "--prev-summary", str(r2_summary), *common,
+    ]) == 1
+    assert "DB raw_response Tur 2" in capsys.readouterr().err
+    assert not out.exists() or not any(out.iterdir())
+
+    # 6) Mutlu yol: iki kolda da cikti baglanir, sha256 stdout'a yazilir, round_meta degismez.
+    assert mod.main([
+        "build-round", "--round", "3", *r3_reports,
+        "--prev-outputs", f"typed={r2_outputs['typed']}",
+        "--prev-outputs", f"untyped={r2_outputs['untyped']}",
+        "--prev-summary", str(r2_summary), *common,
+    ]) == 0
+    stdout = capsys.readouterr().out
+    t_sha = hashlib.sha256(r2_outputs["typed"].read_bytes()).hexdigest()
+    u_sha = hashlib.sha256(r2_outputs["untyped"].read_bytes()).hexdigest()
+    assert f"prev_outputs_sha256={t_sha}" in stdout
+    assert f"prev_outputs_sha256={u_sha}" in stdout
+    for arm in R.ARMS:
+        meta = (out / f"{R.experiment_name(arm, 3)}.{R.ROUND_META_FILE}").read_text(encoding="utf-8")
+        assert meta.splitlines()[0].split("\t") == list(R.ROUND_META_COLUMNS)
+
+
+def test_cli_build_round_r3_empty_arm_needs_no_prev_outputs(tmp_path, monkeypatch, capsys):
+    mod = _load_script()
+    monkeypatch.setattr(mod, "tokenizer_count", lambda _p: count)
+
+    inputs, rep1, r2_reports, r2_outputs, _ = _make_r2_env(
+        tmp_path,
+        r2_classes_by_arm={
+            "typed": {"V2": "durable_fix", "V3": "import_error", "V4": "apply_fail"},
+            "untyped": {"V2": "durable_fix", "V3": "plausible_unmeasured", "V4": "durable_fix"},
+        },
+    )
+    r2_summary = _make_r2_summary(tmp_path / "check_r2.json", r2_outputs)
+    out = tmp_path / "cli_empty_arm"
+
+    # Bos tur koluna --prev-outputs verilirse hata vermeli ve dosya yazilmamali.
+    assert mod.main([
+        "build-round", "--round", "3",
+        "--report1", str(rep1),
+        "--report2", f"typed={r2_reports['typed']}",
+        "--report2", f"untyped={r2_reports['untyped']}",
+        "--prev-outputs", f"typed={r2_outputs['typed']}",
+        "--prev-outputs", f"untyped={r2_outputs['untyped']}",
+        "--prev-summary", str(r2_summary),
+        "--static-dir", str(inputs.static_dir),
+        "--out-dir", str(out), "--db", str(inputs.db_path),
+        "--tur1-prompts", str(inputs.tur1_prompts), "--advisories", str(inputs.advisories_dir),
+        "--manifest", str(inputs.manifest_path), "--src", str(inputs.src_root),
+        "--graphs", str(inputs.graphs_dir), "--paths-tsv", str(inputs.paths_tsv),
+        "--candidates-tsv", str(inputs.candidates_tsv),
+    ]) == 1
+    assert "untyped Tur 3 bos tur: prev_outputs verilmemeli" in capsys.readouterr().err
+    assert not out.exists() or not any(out.iterdir())
+
+    assert mod.main([
+        "build-round", "--round", "3",
+        "--report1", str(rep1),
+        "--report2", f"typed={r2_reports['typed']}",
+        "--report2", f"untyped={r2_reports['untyped']}",
+        "--prev-outputs", f"typed={r2_outputs['typed']}",
+        "--prev-summary", str(r2_summary),
+        "--static-dir", str(inputs.static_dir),
+        "--out-dir", str(out), "--db", str(inputs.db_path),
+        "--tur1-prompts", str(inputs.tur1_prompts), "--advisories", str(inputs.advisories_dir),
+        "--manifest", str(inputs.manifest_path), "--src", str(inputs.src_root),
+        "--graphs", str(inputs.graphs_dir), "--paths-tsv", str(inputs.paths_tsv),
+        "--candidates-tsv", str(inputs.candidates_tsv),
+    ]) == 0
+    stdout = capsys.readouterr().out
+    t_sha = hashlib.sha256(r2_outputs["typed"].read_bytes()).hexdigest()
+    assert f"prev_outputs_sha256={t_sha}" in stdout
+    assert "boş tur" in stdout
+    assert (out / R.prompts_filename("typed", 3)).is_file()
+    assert (out / f"{R.experiment_name('untyped', 3)}.{R.SKIPPED_FILE}").is_file()
+
+
+def test_cli_check_outputs_refuses_overwrite_unless_flag_set(tmp_path, capsys):
+    mod = _load_script()
+    inputs, rep1 = make_env(tmp_path, {v: "durable_fix" for v in VIDS})
+    prompts_dir = tmp_path / "prompts"
+    outputs_dir = tmp_path / "outputs"
+    outputs_dir.mkdir()
+    for arm in R.ARMS:
+        R.build_round(arm=arm, t=2, reports={1: rep1}, inputs=inputs, out_dir=prompts_dir, count=count)
+
+    out_json = tmp_path / "check_r2.json"
+    sentinel = b'{"keep": "exact-bytes"}\n'
+    out_json.write_bytes(sentinel)
+
+    # --out zaten varsa --overwrite olmadan cikis 1 ve dosya baytlari korunur.
+    rc = mod.main([
+        "check-outputs", "--round", "2",
+        "--prompts-dir", str(prompts_dir),
+        "--outputs-dir", str(outputs_dir),
+        "--report1", str(rep1),
+        "--out", str(out_json),
+    ])
+    assert rc == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert f"--out zaten var: {out_json}; eski ozet korunur" in captured.err
+    assert out_json.read_bytes() == sentinel
+
+    # --overwrite ile uzerine yazilir.
+    rc_ow = mod.main([
+        "check-outputs", "--round", "2",
+        "--prompts-dir", str(prompts_dir),
+        "--outputs-dir", str(outputs_dir),
+        "--report1", str(rep1),
+        "--out", str(out_json),
+        "--overwrite",
+    ])
+    assert rc_ow == 0
+    assert "OK env:" in capsys.readouterr().out
+    doc = json.loads(out_json.read_text(encoding="utf-8"))
+    assert doc["round"] == 2
+    assert doc["arms"]["typed"]["status"] == "skipped_empty_round"

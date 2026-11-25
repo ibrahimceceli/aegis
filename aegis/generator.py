@@ -269,6 +269,260 @@ def load_prompt_jsonl(
     return requests
 
 
+def canonical_messages_sha256(messages: Sequence[Mapping[str, str]]) -> str:
+    """`kaggle/generate_week9.py::prompt_sha256` ile ozdes kanonik JSON SHA-256 karmasi.
+
+    Bilinen fark, guvenli taraf (replay durur): `load_prompt_jsonl` her mesaji
+    `{"role", "content"}` sozlugune indirgedigi icin ham istem satirindaki bir
+    mesajda fazladan anahtar varsa Kaggle ve `check_outputs` ham mesajlardan
+    hesapladigi karmayi kabul etse bile `OfflineReplayGenerator` bunu reddeder.
+    """
+    blob = json.dumps(list(messages), ensure_ascii=False, sort_keys=True).encode("utf-8")
+    return hashlib.sha256(blob).hexdigest()
+
+
+def is_finite_real(val: Any) -> bool:
+    """`bool` haric sonlu gercek sayi (`int`/`float`, NaN/inf ve tasmasiz) mi?"""
+    if isinstance(val, bool) or not isinstance(val, (int, float)):
+        return False
+    try:
+        return math.isfinite(float(val))
+    except OverflowError:
+        return False
+
+
+_K3_METADATA_KEYS: tuple[str, ...] = ("experiment", "round", "feedback_arm")
+_K3_STRATEGY_PREFIX = "k3-"
+# Hafta 8 `context_strategy` degerleri (`aegis/prompting.py` icindeki "whole_files",
+# "enclosing_functions", "truncated", "partial", "truncated_partial", "over_budget",
+# "empty" ile `aegis/evidence_prompt.py` icindeki "empty", "over_budget" ve
+# `{taint,loc}:{v2,v2a,v2b,v1,topk,naive,whole_file}:...`) hicbiri "k3-" ile baslamaz.
+
+
+def _has_k3_strategy(val: Any) -> bool:
+    return isinstance(val, str) and val.startswith(_K3_STRATEGY_PREFIX)
+
+
+def _is_k3_replay_pair(req: GenerationRequest, row: Mapping[str, Any]) -> bool:
+    """Istek veya kayit K3 izi tasiyorsa K3 kipini secer."""
+    return (
+        any(k in req.metadata for k in _K3_METADATA_KEYS)
+        or any(k in row for k in _K3_METADATA_KEYS)
+        or "prompt_sha256" in row
+        or _has_k3_strategy(req.context_strategy)
+        or _has_k3_strategy(row.get("context_strategy"))
+    )
+
+
+def _normalize_context(ctx: Sequence[Any]) -> list[Any]:
+    # JSON yalniz list uretir; Python tarafinda req.context ic ogeleri tuple olarak
+    # kurulmus olsa bile JSON'dan gelen ic listelerle karsilastirilabilsin diye iki
+    # taraf da list(list(...)) bicimine normalize edilir.
+    return [_normalize_context(x) if isinstance(x, (list, tuple)) else x for x in ctx]
+
+
+def _same_context_values(a: Any, b: Any) -> bool:
+    """Python'da `True == 1` tuzagina dusmeden normalize edilmis context esitligi."""
+    if isinstance(a, bool) != isinstance(b, bool):
+        return False
+    if isinstance(a, list) and isinstance(b, list):
+        return len(a) == len(b) and all(_same_context_values(x, y) for x, y in zip(a, b))
+    if isinstance(a, dict) and isinstance(b, dict):
+        return set(a) == set(b) and all(_same_context_values(a[k], b[k]) for k in a)
+    return a == b
+
+
+def _validate_k3_record_str(
+    row: Mapping[str, Any],
+    key: tuple[str, int],
+    field_name: str,
+) -> None:
+    if field_name not in row:
+        raise GeneratorError(
+            f"Offline replay {field_name} eksik ({key}): "
+            f"K3 kaydinda '{field_name}' eksik, kayit=<eksik>"
+        )
+    val = row[field_name]
+    if not isinstance(val, str) or not val.strip():
+        raise GeneratorError(
+            f"Offline replay {field_name} gecersiz ({key}): "
+            f"K3 kaydinda '{field_name}' bos olmayan str olmali, kayit={val!r}"
+        )
+
+
+def _validate_k3_str_match(
+    row: Mapping[str, Any],
+    key: tuple[str, int],
+    field_name: str,
+    expected: str,
+) -> None:
+    if field_name not in row:
+        raise GeneratorError(
+            f"Offline replay {field_name} eksik ({key}): "
+            f"istek={expected!r}, kayit=<eksik>"
+        )
+    rec_val = row[field_name]
+    if not isinstance(rec_val, str) or not rec_val.strip():
+        raise GeneratorError(
+            f"Offline replay {field_name} gecersiz ({key}): "
+            f"istek={expected!r}, kayit={rec_val!r}"
+        )
+    if rec_val != expected:
+        raise GeneratorError(
+            f"Offline replay {field_name} uyusmazligi ({key}): "
+            f"istek={expected!r}, kayit={rec_val!r}"
+        )
+
+
+def _validate_k3_real_match(
+    row: Mapping[str, Any],
+    key: tuple[str, int],
+    field_name: str,
+    expected: float,
+) -> None:
+    if field_name not in row:
+        raise GeneratorError(
+            f"Offline replay {field_name} eksik ({key}): "
+            f"istek={expected!r}, kayit=<eksik>"
+        )
+    rec_val = row[field_name]
+    if not is_finite_real(rec_val):
+        raise GeneratorError(
+            f"Offline replay {field_name} gecersiz ({key}): "
+            f"istek={expected!r}, kayit={rec_val!r}"
+        )
+    if not math.isclose(float(rec_val), float(expected), rel_tol=1e-9, abs_tol=1e-9):
+        raise GeneratorError(
+            f"Offline replay {field_name} uyusmazligi ({key}): "
+            f"istek={expected!r}, kayit={rec_val!r}"
+        )
+
+
+def _validate_k3_int_match(
+    row: Mapping[str, Any],
+    key: tuple[str, int],
+    field_name: str,
+    expected: int,
+) -> None:
+    if field_name not in row:
+        raise GeneratorError(
+            f"Offline replay {field_name} eksik ({key}): "
+            f"istek={expected!r}, kayit=<eksik>"
+        )
+    rec_val = row[field_name]
+    if isinstance(rec_val, bool) or not isinstance(rec_val, int):
+        raise GeneratorError(
+            f"Offline replay {field_name} gecersiz ({key}): "
+            f"istek={expected!r}, kayit={rec_val!r}"
+        )
+    if rec_val != expected:
+        raise GeneratorError(
+            f"Offline replay {field_name} uyusmazligi ({key}): "
+            f"istek={expected!r}, kayit={rec_val!r}"
+        )
+
+
+def _validate_k3_replay_row(
+    row: Mapping[str, Any],
+    req: GenerationRequest,
+    key: tuple[str, int],
+) -> None:
+    """Hafta 9 K3 istek veya kayitlari icin siki replay denetimi."""
+    want_sha = canonical_messages_sha256(req.messages)
+    if "prompt_sha256" not in row:
+        raise GeneratorError(
+            f"Offline replay prompt_sha256 eksik ({key}): "
+            f"K3 istemi icin kayitta prompt_sha256 yok (istek={want_sha!r}, kayit=<eksik>)"
+        )
+    _validate_k3_str_match(row, key, "prompt_sha256", want_sha)
+
+    for meta_key in _K3_METADATA_KEYS:
+        in_row = meta_key in row
+        in_meta = meta_key in req.metadata
+        if in_row and not in_meta:
+            raise GeneratorError(
+                f"Offline replay {meta_key} eksik ({key}): "
+                f"istek=<eksik: istem paketinde {meta_key} yok>, kayit={row[meta_key]!r}"
+            )
+        if in_meta and not in_row:
+            raise GeneratorError(
+                f"Offline replay {meta_key} eksik ({key}): "
+                f"istek={req.metadata[meta_key]!r}, kayit=<eksik>"
+            )
+        if not in_row:
+            raise GeneratorError(
+                f"Offline replay {meta_key} eksik ({key}): "
+                f"hem istekte hem kayitta {meta_key} eksik (istek=<eksik>, kayit=<eksik>)"
+            )
+        req_val = req.metadata[meta_key]
+        rec_val = row[meta_key]
+        if meta_key == "round":
+            if (
+                isinstance(rec_val, bool)
+                or not isinstance(rec_val, int)
+                or isinstance(req_val, bool)
+                or not isinstance(req_val, int)
+            ):
+                raise GeneratorError(
+                    f"Offline replay round gecersiz ({key}): "
+                    f"istek={req_val!r}, kayit={rec_val!r}"
+                )
+            if rec_val != req_val:
+                raise GeneratorError(
+                    f"Offline replay round uyusmazligi ({key}): "
+                    f"istek={req_val!r}, kayit={rec_val!r}"
+                )
+        else:
+            if (
+                not isinstance(rec_val, str)
+                or not rec_val.strip()
+                or not isinstance(req_val, str)
+                or not req_val.strip()
+            ):
+                raise GeneratorError(
+                    f"Offline replay {meta_key} gecersiz ({key}): "
+                    f"istek={req_val!r}, kayit={rec_val!r}"
+                )
+            if rec_val != req_val:
+                raise GeneratorError(
+                    f"Offline replay {meta_key} uyusmazligi ({key}): "
+                    f"istek={req_val!r}, kayit={rec_val!r}"
+                )
+
+    for rec_str_field in ("model", "provider"):
+        _validate_k3_record_str(row, key, rec_str_field)
+
+    if "context" not in row:
+        raise GeneratorError(
+            f"Offline replay context eksik ({key}): "
+            f"istek={req.context!r}, kayit=<eksik>"
+        )
+    if not isinstance(row["context"], list):
+        raise GeneratorError(
+            f"Offline replay context gecersiz ({key}): "
+            f"istek={req.context!r}, kayit={row['context']!r}"
+        )
+    if not isinstance(req.context, (list, tuple)):
+        raise GeneratorError(
+            f"Offline replay context gecersiz ({key}): "
+            f"istek={req.context!r} liste olmali, kayit={row['context']!r}"
+        )
+    norm_req_ctx = _normalize_context(req.context)
+    norm_rec_ctx = _normalize_context(row["context"])
+    if not _same_context_values(norm_rec_ctx, norm_req_ctx):
+        raise GeneratorError(
+            f"Offline replay context uyusmazligi ({key}): "
+            f"istek={norm_req_ctx!r}, kayit={norm_rec_ctx!r}"
+        )
+
+    _validate_k3_str_match(row, key, "prompt_version", req.prompt_version)
+    _validate_k3_str_match(row, key, "context_strategy", req.context_strategy)
+    _validate_k3_real_match(row, key, "temperature", req.temperature)
+    _validate_k3_int_match(row, key, "seed", req.seed)
+    _validate_k3_real_match(row, key, "top_p", 1.0)
+    _validate_k3_int_match(row, key, "max_tokens", req.max_new_tokens)
+
+
 class OfflineReplayGenerator:
     """`kaggle/generate*.py` cikti JSONL dosyasini belirlenimci tekrar oynatir."""
 
@@ -325,11 +579,19 @@ class OfflineReplayGenerator:
                         f"Offline replay kaydi bulunamadi: vuln_id={req.vuln_id!r}, sample_idx={sample_idx}"
                     )
 
+                is_k3 = _is_k3_replay_pair(req, row)
+                if is_k3 and not self.strict_match:
+                    raise GeneratorError(
+                        f"K3 replay strict_match=False ile yapilamaz ({key})"
+                    )
+                if self.strict_match and is_k3:
+                    _validate_k3_replay_row(row, req, key)
+
                 rec_pv = row.get("prompt_version")
                 rec_cs = row.get("context_strategy")
                 temp_val = _optional_float(row.get("temperature"), "temperature", ctx)
                 seed_val = _optional_int(row.get("seed"), "seed", ctx)
-                if self.strict_match:
+                if self.strict_match and not is_k3:
                     if rec_pv is not None and rec_pv != req.prompt_version:
                         raise GeneratorError(
                             f"Offline replay prompt_version uyusmazligi ({key}): "
@@ -353,14 +615,26 @@ class OfflineReplayGenerator:
                             f"istek={req.seed!r}, kayit={seed_val!r}"
                         )
                 extra = {k: v for k, v in row.items() if k not in _REPLAY_KNOWN_KEYS}
+                if self.strict_match and is_k3:
+                    cand_model = row["model"]
+                    cand_provider = row["provider"]
+                    cand_context = list(row["context"])
+                else:
+                    cand_model = str(row.get("model") or "unknown")
+                    cand_provider = str(row.get("provider") or "offline-replay")
+                    cand_context = (
+                        list(row["context"])
+                        if isinstance(row.get("context"), list)
+                        else list(req.context)
+                    )
                 out.append(GeneratedCandidate(
                     vuln_id=req.vuln_id,
                     sample_idx=sample_idx,
-                    model=str(row.get("model") or "unknown"),
-                    provider=str(row.get("provider") or "offline-replay"),
+                    model=cand_model,
+                    provider=cand_provider,
                     prompt_version=str(rec_pv if rec_pv is not None else req.prompt_version),
                     context_strategy=str(rec_cs if rec_cs is not None else req.context_strategy),
-                    context=list(row["context"]) if isinstance(row.get("context"), list) else list(req.context),
+                    context=cand_context,
                     temperature=temp_val if temp_val is not None else req.temperature,
                     seed=seed_val if seed_val is not None else req.seed,
                     prompt_tokens=_optional_int(row.get("prompt_tokens"), "prompt_tokens", ctx),

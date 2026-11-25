@@ -684,6 +684,230 @@ def _verify_existing_generations(
     return existing
 
 
+K3_EXPERIMENT_PREFIX = "w9-k3-"
+_K3_ARMS: tuple[str, ...] = ("typed", "untyped")
+_K3_REPAIR_ROUNDS: tuple[int, ...] = (2, 3)
+_K3_METADATA_KEYS: tuple[str, ...] = ("experiment", "round", "feedback_arm")
+
+
+def _k3_experiment_name(arm: str, round_num: int) -> str:
+    """`aegis/repair_loop.py::experiment_name` ile ozdes K3 deney adi (dongusel import'u onler)."""
+    if arm not in _K3_ARMS:
+        raise PipelineError(f"Gecersiz K3 feedback_arm: {arm!r}")
+    if isinstance(round_num, bool) or not isinstance(round_num, int) or round_num not in _K3_REPAIR_ROUNDS:
+        raise PipelineError(f"Gecersiz K3 round: {round_num!r}")
+    return f"{K3_EXPERIMENT_PREFIX}{arm}-t0-r{round_num}"
+
+
+def _require_k3_check_summary_msg(experiment: str) -> str:
+    return f"K3 replay uretimi icin check_summary (--check-summary) zorunlu: {experiment!r}"
+
+
+def _reject_json_constant(token: str) -> Any:
+    raise ValueError(f"gecersiz JSON sabiti: {token}")
+
+
+def _hash_regular_file(path: Path, label: str) -> str:
+    if path.is_symlink():
+        raise PipelineError(f"{label} sembolik bag olamaz: {path}")
+    if not path.is_file():
+        raise PipelineError(f"{label} bulunamadi: {path}")
+    try:
+        return _sha256_bytes(path.read_bytes())
+    except OSError as exc:
+        raise PipelineError(f"{label} okunamadi ({path}): {exc}") from exc
+
+
+def _validate_k3_prompt_metadata(
+    requests: Sequence[GenerationRequest],
+    experiment: str,
+) -> tuple[str, int] | None:
+    """K3 istem metadata'si ile `experiment` argumaninin tutarliligini denetler."""
+    has_k3_meta = any(
+        key in req.metadata for req in requests for key in _K3_METADATA_KEYS
+    )
+    is_k3_exp = experiment.startswith(K3_EXPERIMENT_PREFIX)
+    if not has_k3_meta and not is_k3_exp:
+        return None
+
+    expected_arm: str | None = None
+    expected_round: int | None = None
+    for req in requests:
+        for key in _K3_METADATA_KEYS:
+            if key not in req.metadata:
+                raise PipelineError(
+                    f"K3 isteminde zorunlu metadata alani eksik ({req.vuln_id}): {key!r}"
+                )
+        meta_exp = req.metadata["experiment"]
+        if not isinstance(meta_exp, str) or not meta_exp.strip():
+            raise PipelineError(
+                f"K3 isteminde gecersiz metadata['experiment'] ({req.vuln_id}): {meta_exp!r}"
+            )
+        if meta_exp != experiment:
+            raise PipelineError(
+                f"Istem metadata['experiment'] deney adiyla uyusmuyor ({req.vuln_id}): "
+                f"metadata={meta_exp!r}, experiment={experiment!r}"
+            )
+
+        arm = req.metadata["feedback_arm"]
+        if not isinstance(arm, str) or arm not in _K3_ARMS:
+            raise PipelineError(
+                f"K3 isteminde gecersiz metadata['feedback_arm'] ({req.vuln_id}): {arm!r}"
+            )
+        round_num = req.metadata["round"]
+        if (
+            isinstance(round_num, bool)
+            or not isinstance(round_num, int)
+            or round_num not in _K3_REPAIR_ROUNDS
+        ):
+            raise PipelineError(
+                f"K3 isteminde gecersiz metadata['round'] ({req.vuln_id}): {round_num!r}"
+            )
+
+        if expected_arm is None:
+            expected_arm = arm
+            expected_round = round_num
+        else:
+            if arm != expected_arm:
+                raise PipelineError(
+                    f"Istem satirlari arasinda feedback_arm farkli ({req.vuln_id}): "
+                    f"{arm!r} != {expected_arm!r}"
+                )
+            if round_num != expected_round:
+                raise PipelineError(
+                    f"Istem satirlari arasinda round farkli ({req.vuln_id}): "
+                    f"{round_num!r} != {expected_round!r}"
+                )
+
+    if expected_arm is None or expected_round is None:
+        raise PipelineError("K3 istem listesi bos olamaz")
+    want_exp = _k3_experiment_name(expected_arm, expected_round)
+    if experiment != want_exp:
+        raise PipelineError(
+            f"K3 deney adi uyusmazligi: experiment={experiment!r}, "
+            f"beklenen={want_exp!r} (feedback_arm={expected_arm!r}, round={expected_round})"
+        )
+    return expected_arm, expected_round
+
+
+def _validate_check_summary(
+    check_summary: Path | str | None,
+    *,
+    prompts_jsonl: Path,
+    experiment: str,
+    k3_meta: tuple[str, int] | None,
+    generator: PatchGenerator,
+) -> tuple[Path, str] | None:
+    """`check-outputs` ozetini dogrular; replay kullaniliyorsa `(replay_path, pre_sha)` doner."""
+    is_replay = isinstance(generator, gen_mod.OfflineReplayGenerator)
+    if check_summary is None:
+        if is_replay and experiment.startswith(K3_EXPERIMENT_PREFIX):
+            raise PipelineError(_require_k3_check_summary_msg(experiment))
+        return None
+
+    if isinstance(check_summary, str) and not check_summary.strip():
+        raise PipelineError(f"Gecersiz check_summary yolu: {check_summary!r}")
+    summary_path = Path(check_summary)
+    if isinstance(check_summary, Path) and not str(summary_path).strip():
+        raise PipelineError(f"Gecersiz check_summary yolu: {check_summary!r}")
+    if summary_path.is_symlink():
+        raise PipelineError(f"check_summary sembolik bag olamaz: {summary_path}")
+    if not summary_path.is_file():
+        raise PipelineError(f"check_summary dosyasi bulunamadi: {summary_path}")
+
+    try:
+        raw_bytes = summary_path.read_bytes()
+    except OSError as exc:
+        raise PipelineError(f"check_summary dosyasi okunamadi ({summary_path}): {exc}") from exc
+    try:
+        text = raw_bytes.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise PipelineError(
+            f"check_summary UTF-8 olarak cozulemedi ({summary_path}): {exc}"
+        ) from exc
+    try:
+        doc = json.loads(text, parse_constant=_reject_json_constant)
+    except (json.JSONDecodeError, ValueError) as exc:
+        raise PipelineError(f"check_summary gecersiz JSON ({summary_path}): {exc}") from None
+    if not isinstance(doc, dict):
+        raise PipelineError(f"check_summary JSON nesnesi (dict) bekleniyor: {summary_path}")
+
+    arms = doc.get("arms")
+    if not isinstance(arms, Mapping):
+        raise PipelineError(
+            f"check_summary icinde 'arms' nesnesi eksik veya gecersiz: {summary_path}"
+        )
+
+    if k3_meta is not None:
+        arm, round_num = k3_meta
+        doc_round = doc.get("round")
+        if isinstance(doc_round, bool) or not isinstance(doc_round, int) or doc_round != round_num:
+            raise PipelineError(
+                f"check_summary round uyusmazligi ({summary_path}): "
+                f"ozet={doc_round!r}, istem={round_num!r}"
+            )
+        if arm not in arms or not isinstance(arms[arm], Mapping):
+            raise PipelineError(
+                f"check_summary arms icinde {arm!r} kolu yok veya gecersiz: {summary_path}"
+            )
+        arm_info = arms[arm]
+        arm_label = f"arms.{arm}"
+    else:
+        matches = [
+            (k, v)
+            for k, v in arms.items()
+            if isinstance(v, Mapping) and v.get("experiment") == experiment
+        ]
+        if len(matches) != 1:
+            raise PipelineError(
+                f"check_summary icinde {experiment!r} deneyine eslesen tek kol bulunamadi: {summary_path}"
+            )
+        arm, arm_info = matches[0]
+        arm_label = f"arms.{arm}"
+
+    status = arm_info.get("status")
+    if status != "ok":
+        raise PipelineError(
+            f"check_summary {arm_label}.status 'ok' olmali ({summary_path}): gelen={status!r}"
+        )
+    sum_exp = arm_info.get("experiment")
+    if sum_exp != experiment:
+        raise PipelineError(
+            f"check_summary {arm_label}.experiment uyusmazligi ({summary_path}): "
+            f"ozet={sum_exp!r}, beklenen={experiment!r}"
+        )
+
+    if "prompts_sha256" in arm_info:
+        want_prompts_sha = arm_info["prompts_sha256"]
+        if not isinstance(want_prompts_sha, str) or not _SHA256_HEX_RE.match(want_prompts_sha):
+            raise PipelineError(
+                f"check_summary {arm_label}.prompts_sha256 gecersiz ({summary_path}): {want_prompts_sha!r}"
+            )
+        actual_prompts_sha = _hash_regular_file(prompts_jsonl, "Istem JSONL dosyasi")
+        if actual_prompts_sha != want_prompts_sha:
+            raise PipelineError(
+                f"Istem JSONL SHA-256 check_summary ile uyusmuyor ({prompts_jsonl}): "
+                f"dosya={actual_prompts_sha}, ozet={want_prompts_sha}"
+            )
+
+    if not is_replay:
+        return None
+
+    want_outputs_sha = arm_info.get("outputs_sha256")
+    if not isinstance(want_outputs_sha, str) or not _SHA256_HEX_RE.match(want_outputs_sha):
+        raise PipelineError(
+            f"check_summary {arm_label}.outputs_sha256 gecersiz ({summary_path}): {want_outputs_sha!r}"
+        )
+    replay_path = Path(generator.jsonl_path)
+    pre_replay_sha = _hash_regular_file(replay_path, "Replay dosyasi")
+    if pre_replay_sha != want_outputs_sha:
+        raise PipelineError(
+            f"Replay dosyasi SHA-256 check_summary ile uyusmuyor ({replay_path}): "
+            f"dosya={pre_replay_sha}, ozet={want_outputs_sha}"
+        )
+    return replay_path, pre_replay_sha
+
+
 def generate_patches(
     prompts_jsonl: Path | str,
     generator: PatchGenerator,
@@ -700,13 +924,15 @@ def generate_patches(
     temperature: float | None = None,
     seed: int | None = None,
     notes: str | None = None,
+    check_summary: Path | str | None = None,
 ) -> GenerateResult:
     """Asama B: istemlerden yama uretir, tam-kaynak diff cikarir ve idempotent DB'ye yazar."""
     oracle_version = _validate_oracle_version(oracle_version)
     _validate_safe_segment(experiment, "experiment")
+    prompts_path = Path(prompts_jsonl)
     try:
         requests = load_prompt_jsonl(
-            prompts_jsonl, n=n, temperature=temperature, seed=seed
+            prompts_path, n=n, temperature=temperature, seed=seed
         )
     except GeneratorError as exc:
         raise PipelineError(str(exc)) from exc
@@ -714,6 +940,20 @@ def generate_patches(
     if not requests:
         raise PipelineError(f"Istem JSONL dosyasi bos: {prompts_jsonl}")
     _validate_unique_prompt_requests(requests)
+    k3_meta = _validate_k3_prompt_metadata(requests, experiment)
+    if (
+        k3_meta is not None
+        and isinstance(generator, gen_mod.OfflineReplayGenerator)
+        and not generator.strict_match
+    ):
+        raise PipelineError("K3 replay strict_match=False ile yapilamaz")
+    replay_guard = _validate_check_summary(
+        check_summary,
+        prompts_jsonl=prompts_path,
+        experiment=experiment,
+        k3_meta=k3_meta,
+        generator=generator,
+    )
 
     mpath = Path(manifest_path)
     sroot = Path(src_root)
@@ -727,10 +967,19 @@ def generate_patches(
         except GeneratorError as exc:
             raise PipelineError(str(exc)) from exc
 
-    conn = db.connect(db_path)
+    conn: sqlite3.Connection | None = None
+    exp_id: int | None = None
+    existing_attempts: set[tuple[str, int]] = set()
+    db_file = Path(db_path)
     try:
-        exp_id = db.get_or_create_experiment(conn, experiment, notes=notes)
-        existing_attempts = _verify_existing_generations(conn, exp_id)
+        if db_file.is_file():
+            conn = db.connect(db_file)
+            row = conn.execute(
+                "SELECT id FROM experiments WHERE name = ?", (experiment,)
+            ).fetchone()
+            if row is not None:
+                exp_id = int(row["id"])
+                existing_attempts = _verify_existing_generations(conn, exp_id)
 
         pending_requests: list[GenerationRequest] = []
         expected_new_keys: set[tuple[str, int]] = set()
@@ -751,6 +1000,15 @@ def generate_patches(
             generator.generate(pending_requests) if pending_requests else []
         )
 
+        if replay_guard is not None:
+            replay_path, pre_replay_sha = replay_guard
+            post_replay_sha = _hash_regular_file(replay_path, "Replay dosyasi")
+            if post_replay_sha != pre_replay_sha:
+                raise PipelineError(
+                    f"Replay dosyasi uretim sirasinda degisti (TOCTOU, {replay_path}): "
+                    f"once={pre_replay_sha}, sonra={post_replay_sha}"
+                )
+
         cand_by_key: dict[tuple[str, int], GeneratedCandidate] = {}
         for cand in candidates:
             if cand.vuln_id not in loaded_sources:
@@ -769,27 +1027,41 @@ def generate_patches(
                 f"Uretici beklenen adaylari donmedi: {missing_keys}"
             )
 
-        n_generated = 0
-        n_patch_ready = 0
-        n_edit_fail = 0
-        n_delimiter_fixed = 0
-        diff_paths: list[Path] = []
         tol_path = _tolerance_tsv_path(rdir, experiment)
         tol_rows = _load_tolerance_rows(tol_path)
         if tol_path.exists():
             # Uzlastirma: tsv varsa bu deneyin DB uretimleriyle birebir ayni
             # gen_id kumesini tasimali (kesilen kosu ya da eski DB'ye donus).
-            db_gids = {
-                int(r[0]) for r in conn.execute(
-                    "SELECT id FROM generations WHERE experiment_id=?", (exp_id,)
-                )
-            }
+            db_gids = (
+                {
+                    int(r[0]) for r in conn.execute(
+                        "SELECT id FROM generations WHERE experiment_id=?", (exp_id,)
+                    )
+                }
+                if (conn is not None and exp_id is not None)
+                else set()
+            )
             if set(tol_rows) != db_gids:
                 raise PipelineError(
                     f"tolerance.tsv ile DB uyusmuyor ({tol_path}): "
                     f"yalniz_tsv={sorted(set(tol_rows) - db_gids)[:10]} "
                     f"yalniz_db={sorted(db_gids - set(tol_rows))[:10]}"
                 )
+
+        if conn is None:
+            conn = db.connect(db_file)
+        if exp_id is None:
+            exp_id = db.get_or_create_experiment(conn, experiment, notes=notes)
+
+        # Ingest sonrasi ayri bir DB <-> dosya dogrulama komutu gerekmez:
+        # K3 replay uretimi, check_outputs ozetindeki outputs_sha256 ile uretim
+        # oncesi ve sonrasi (TOCTOU) dogrulanmis dosyadan strict_match=True ile
+        # okunan cand.response degerini dogrudan DB raw_response sutununa yazar.
+        n_generated = 0
+        n_patch_ready = 0
+        n_edit_fail = 0
+        n_delimiter_fixed = 0
+        diff_paths: list[Path] = []
 
         for key in sorted(expected_new_keys):
             cand = cand_by_key[key]
@@ -876,7 +1148,8 @@ def generate_patches(
     except GeneratorError as exc:
         raise PipelineError(str(exc)) from exc
     finally:
-        conn.close()
+        if conn is not None:
+            conn.close()
 
 
 generate = generate_patches

@@ -1212,3 +1212,790 @@ def test_kaggle_generate_week8_version_fallback_and_top_p_resume_guard(
     assert rec["torch_version"] is None
     assert rec["top_p"] == 1.0
     assert rec["max_tokens"] == 1536
+
+
+# ---- OfflineReplayGenerator Hafta 9 K3 siki eslesme testleri ---------------
+
+def _w9_kaggle_prompt_sha256():
+    """`kaggle/generate_week9.py::prompt_sha256` fonksiyonunu AST'den yukler."""
+    k9 = ROOT / "kaggle" / "generate_week9.py"
+    tree = ast.parse(k9.read_text(encoding="utf-8"), filename=str(k9))
+    fn = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "prompt_sha256")
+    ns: dict[str, object] = {"json": json, "hashlib": hashlib}
+    exec(compile(ast.Module(body=[fn], type_ignores=[]), str(k9), "exec"), ns)
+    return ns["prompt_sha256"]
+
+
+def _make_k3_prompt_row(
+    vuln_id: str = "CVE-2026-0001",
+    *,
+    arm: str = "typed",
+    round_num: int = 2,
+    user_content: str = "fix bug",
+    temperature: float = 0.0,
+    seed: int = 0,
+    max_new_tokens: int = 1536,
+    prompt_version: str = "aegis-feedback-v1",
+    context_strategy: str | None = None,
+) -> dict[str, object]:
+    exp = f"w9-k3-{arm}-t0-r{round_num}"
+    return {
+        "vuln_id": vuln_id,
+        "prompt_version": prompt_version,
+        "context_strategy": context_strategy or f"k3-{arm}:taint:v2:tau90:b6000",
+        "context": [["pkg/mod.py", 1, 10]],
+        "est_prompt_tokens": 120,
+        "max_new_tokens": max_new_tokens,
+        "temperature": temperature,
+        "n": 1,
+        "seed": seed,
+        "messages": [
+            {"role": "system", "content": "system"},
+            {"role": "user", "content": user_content},
+        ],
+        "feedback_arm": arm,
+        "round": round_num,
+        "experiment": exp,
+        "prev_experiment": "w8-taint-v2-t0-p2" if round_num == 2 else f"w9-k3-{arm}-t0-r2",
+        "prev_gen_id": 101,
+        "prev_verdict_class": "official_exploit_failed",
+        "budget_trimmed": False,
+        "n_tur1_nodes_dropped": 0,
+        "n_added_nodes": 1,
+        "prev_report_sha256": "a" * 64,
+        "refresh_fallback": False,
+        "prev_truncated": False,
+        "feedback_truncated": False,
+    }
+
+
+def _make_k3_output_record(
+    prompt_row: dict[str, object],
+    *,
+    response: str = "patch-resp",
+    sha_fn=None,
+) -> dict[str, object]:
+    calc_sha = sha_fn or _w9_kaggle_prompt_sha256()
+    return {
+        "vuln_id": prompt_row["vuln_id"],
+        "sample_idx": 0,
+        "model": "Qwen/Qwen2.5-Coder-32B-Instruct-AWQ",
+        "model_revision": "rev-0123456789abcdef",
+        "provider": "kaggle-vllm",
+        "prompt_version": prompt_row["prompt_version"],
+        "context_strategy": prompt_row["context_strategy"],
+        "context": prompt_row["context"],
+        "prompt_sha256": calc_sha(prompt_row),
+        "temperature": prompt_row["temperature"],
+        "top_p": 1.0,
+        "max_tokens": prompt_row["max_new_tokens"],
+        "seed": prompt_row["seed"],
+        "vllm_version": "0.34.0",
+        "torch_version": "2.4.0",
+        "prompt_tokens": 132,
+        "completion_tokens": 12,
+        "finish_reason": "stop",
+        "batch_wall_s": 1.5,
+        "batch_size": 1,
+        "response": response,
+        "feedback_arm": prompt_row["feedback_arm"],
+        "round": prompt_row["round"],
+        "experiment": prompt_row["experiment"],
+        "prev_experiment": prompt_row["prev_experiment"],
+        "prev_gen_id": prompt_row["prev_gen_id"],
+        "prev_verdict_class": prompt_row["prev_verdict_class"],
+        "est_prompt_tokens": prompt_row["est_prompt_tokens"],
+        "budget_trimmed": prompt_row["budget_trimmed"],
+        "n_tur1_nodes_dropped": prompt_row["n_tur1_nodes_dropped"],
+        "n_added_nodes": prompt_row["n_added_nodes"],
+        "prev_report_sha256": prompt_row["prev_report_sha256"],
+        "refresh_fallback": prompt_row["refresh_fallback"],
+        "prev_truncated": prompt_row["prev_truncated"],
+        "feedback_truncated": prompt_row["feedback_truncated"],
+    }
+
+
+def test_offline_replay_k3_happy_path_and_extra_preserved(tmp_path: Path) -> None:
+    prompt_row = _make_k3_prompt_row("CVE-2026-0001", arm="typed", round_num=2)
+    prompts_path = tmp_path / "k3.prompts.jsonl"
+    prompts_path.write_text(json.dumps(prompt_row) + "\n", encoding="utf-8")
+    reqs = load_prompt_jsonl(prompts_path)
+    assert reqs[0].metadata["experiment"] == "w9-k3-typed-t0-r2"
+    assert reqs[0].metadata["round"] == 2
+    assert reqs[0].metadata["feedback_arm"] == "typed"
+
+    out_rec = _make_k3_output_record(prompt_row, response="resp-k3")
+    out_path = tmp_path / "k3_outputs.jsonl"
+    out_path.write_text(json.dumps(out_rec, ensure_ascii=False) + "\n", encoding="utf-8")
+
+    cands = OfflineReplayGenerator(out_path, strict_match=True).generate(reqs)
+    assert len(cands) == 1
+    cand = cands[0]
+    assert cand.vuln_id == "CVE-2026-0001"
+    assert cand.sample_idx == 0
+    assert cand.model == "Qwen/Qwen2.5-Coder-32B-Instruct-AWQ"
+    assert cand.provider == "kaggle-vllm"
+    assert cand.prompt_version == "aegis-feedback-v1"
+    assert cand.context_strategy == "k3-typed:taint:v2:tau90:b6000"
+    assert cand.temperature == 0.0
+    assert cand.seed == 0
+    assert cand.response == "resp-k3"
+    assert cand.extra["prompt_sha256"] == out_rec["prompt_sha256"]
+    assert cand.extra["experiment"] == "w9-k3-typed-t0-r2"
+    assert cand.extra["round"] == 2
+    assert cand.extra["feedback_arm"] == "typed"
+    assert cand.extra["top_p"] == 1.0
+    assert cand.extra["max_tokens"] == 1536
+
+
+def test_offline_replay_k3_rejects_round2_file_for_round3_prompt(tmp_path: Path) -> None:
+    r2_prompt = _make_k3_prompt_row("CVE-2026-0001", arm="typed", round_num=2, user_content="round 2 body")
+    r3_prompt = _make_k3_prompt_row("CVE-2026-0001", arm="typed", round_num=3, user_content="round 3 body")
+    r3_prompts_path = tmp_path / "r3.prompts.jsonl"
+    r3_prompts_path.write_text(json.dumps(r3_prompt) + "\n", encoding="utf-8")
+    r3_reqs = load_prompt_jsonl(r3_prompts_path)
+
+    r2_out_rec = _make_k3_output_record(r2_prompt, response="stale-r2")
+    r2_out_path = tmp_path / "r2_outputs.jsonl"
+    r2_out_path.write_text(json.dumps(r2_out_rec) + "\n", encoding="utf-8")
+
+    with pytest.raises(GeneratorError) as exc_info:
+        OfflineReplayGenerator(r2_out_path, strict_match=True).generate(r3_reqs)
+    msg = str(exc_info.value)
+    assert "('CVE-2026-0001', 0)" in msg
+    assert "prompt_sha256" in msg
+
+    # prompt_sha256 r3 ile esit olsa bile experiment/round farki yine yakalanir.
+    sha_fn = _w9_kaggle_prompt_sha256()
+    spoof_exp = dict(r2_out_rec, prompt_sha256=sha_fn(r3_prompt))
+    spoof_path = tmp_path / "r2_spoof_exp.jsonl"
+    spoof_path.write_text(json.dumps(spoof_exp) + "\n", encoding="utf-8")
+    with pytest.raises(GeneratorError, match="experiment"):
+        OfflineReplayGenerator(spoof_path, strict_match=True).generate(r3_reqs)
+
+    spoof_round = dict(spoof_exp, experiment=r3_prompt["experiment"])
+    spoof_round_path = tmp_path / "r2_spoof_round.jsonl"
+    spoof_round_path.write_text(json.dumps(spoof_round) + "\n", encoding="utf-8")
+    with pytest.raises(GeneratorError, match="round"):
+        OfflineReplayGenerator(spoof_round_path, strict_match=True).generate(r3_reqs)
+
+
+def test_offline_replay_k3_rejects_field_mismatches_and_bool_traps(tmp_path: Path) -> None:
+    sha_fn = _w9_kaggle_prompt_sha256()
+
+    def run_bad(prompt_row: dict[str, object], overrides: dict[str, object], field: str) -> None:
+        prompts_path = tmp_path / "p.jsonl"
+        prompts_path.write_text(json.dumps(prompt_row) + "\n", encoding="utf-8")
+        reqs = load_prompt_jsonl(prompts_path)
+        rec = _make_k3_output_record(prompt_row, sha_fn=sha_fn)
+        rec.update(overrides)
+        out_path = tmp_path / "o.jsonl"
+        out_path.write_text(json.dumps(rec) + "\n", encoding="utf-8")
+        with pytest.raises(GeneratorError) as exc_info:
+            OfflineReplayGenerator(out_path, strict_match=True).generate(reqs)
+        msg = str(exc_info.value)
+        assert f"('{prompt_row['vuln_id']}', 0)" in msg
+        assert field in msg
+        assert "istek=" in msg and "kayit=" in msg
+
+    base = _make_k3_prompt_row("CVE-2026-0001")
+    run_bad(base, {"prompt_sha256": "0" * 64}, "prompt_sha256")
+    run_bad(base, {"experiment": "w9-k3-untyped-t0-r2"}, "experiment")
+    run_bad(base, {"round": 3}, "round")
+    run_bad(base, {"feedback_arm": "untyped"}, "feedback_arm")
+    run_bad(base, {"top_p": 0.95}, "top_p")
+    run_bad(base, {"top_p": True}, "top_p")
+    run_bad(base, {"max_tokens": 512}, "max_tokens")
+
+    # Python'da True == 1 tuzagi: round=1 iken True, max_new_tokens=1 iken max_tokens=True reddedilir.
+    round1_prompt = _make_k3_prompt_row("CVE-2026-0002", round_num=1)
+    run_bad(round1_prompt, {"round": True}, "round")
+
+    mt1_prompt = _make_k3_prompt_row("CVE-2026-0003", max_new_tokens=1)
+    run_bad(mt1_prompt, {"max_tokens": True}, "max_tokens")
+
+    # top_p NaN / Infinity da reddedilir.
+    prompts_path = tmp_path / "p_nan.jsonl"
+    prompts_path.write_text(json.dumps(base) + "\n", encoding="utf-8")
+    reqs = load_prompt_jsonl(prompts_path)
+    for bad_top_p in (float("nan"), float("inf")):
+        rec = _make_k3_output_record(base, sha_fn=sha_fn)
+        rec["top_p"] = bad_top_p
+        out_path = tmp_path / "o_nan.jsonl"
+        out_path.write_text(json.dumps(rec, allow_nan=True) + "\n", encoding="utf-8")
+        with pytest.raises(GeneratorError) as exc_info:
+            OfflineReplayGenerator(out_path, strict_match=True).generate(reqs)
+        msg = str(exc_info.value)
+        assert "('CVE-2026-0001', 0)" in msg and "top_p" in msg
+
+
+@pytest.mark.parametrize(
+    "field",
+    ["temperature", "seed", "prompt_version", "context_strategy", "top_p", "max_tokens"],
+)
+@pytest.mark.parametrize("mode", ["missing", "null"])
+def test_offline_replay_k3_rejects_missing_and_null_required_fields(
+    tmp_path: Path, field: str, mode: str
+) -> None:
+    prompt_row = _make_k3_prompt_row("CVE-2026-0001")
+    prompts_path = tmp_path / "p.jsonl"
+    prompts_path.write_text(json.dumps(prompt_row) + "\n", encoding="utf-8")
+    reqs = load_prompt_jsonl(prompts_path)
+
+    rec = _make_k3_output_record(prompt_row)
+    if mode == "missing":
+        rec.pop(field)
+    else:
+        rec[field] = None
+    out_path = tmp_path / "o.jsonl"
+    out_path.write_text(json.dumps(rec) + "\n", encoding="utf-8")
+
+    with pytest.raises(GeneratorError) as exc_info:
+        OfflineReplayGenerator(out_path, strict_match=True).generate(reqs)
+    msg = str(exc_info.value)
+    assert "('CVE-2026-0001', 0)" in msg
+    assert field in msg
+    assert "istek=" in msg and "kayit=" in msg
+
+
+@pytest.mark.parametrize("field", ["experiment", "round", "feedback_arm"])
+def test_offline_replay_k3_rejects_metadata_missing_in_prompt_or_record(
+    tmp_path: Path, field: str
+) -> None:
+    prompt_row = _make_k3_prompt_row("CVE-2026-0001")
+    rec_full = _make_k3_output_record(prompt_row)
+
+    # 1) Kayitta var ama istem metadata'sinda yok -> "istem paketinde X yok"
+    prompt_without = {k: v for k, v in prompt_row.items() if k != field}
+    p_no_meta = tmp_path / "p_no_meta.jsonl"
+    p_no_meta.write_text(json.dumps(prompt_without) + "\n", encoding="utf-8")
+    reqs_no_meta = load_prompt_jsonl(p_no_meta)
+    out_full = tmp_path / "o_full.jsonl"
+    out_full.write_text(json.dumps(rec_full) + "\n", encoding="utf-8")
+    with pytest.raises(GeneratorError, match=f"istem paketinde {field} yok") as exc_info:
+        OfflineReplayGenerator(out_full, strict_match=True).generate(reqs_no_meta)
+    assert "('CVE-2026-0001', 0)" in str(exc_info.value)
+
+    # 2) Istem metadata'sinda var ama K3 kaydinda yok -> reddedilir
+    p_full = tmp_path / "p_full.jsonl"
+    p_full.write_text(json.dumps(prompt_row) + "\n", encoding="utf-8")
+    reqs_full = load_prompt_jsonl(p_full)
+    rec_without = {k: v for k, v in rec_full.items() if k != field}
+    out_no_field = tmp_path / "o_no_field.jsonl"
+    out_no_field.write_text(json.dumps(rec_without) + "\n", encoding="utf-8")
+    with pytest.raises(GeneratorError) as exc_info2:
+        OfflineReplayGenerator(out_no_field, strict_match=True).generate(reqs_full)
+    msg2 = str(exc_info2.value)
+    assert "('CVE-2026-0001', 0)" in msg2 and field in msg2
+
+
+def test_offline_replay_k3_extra_message_key_normalization_fails_safe(tmp_path: Path) -> None:
+    # Ham istem satirinda fazladan mesaj anahtari varsa Kaggle ham satiri karmalar,
+    # load_prompt_jsonl ise {"role", "content"} olarak normalize eder; bu durumda
+    # K3 denetimi yanlis pozitif uretmek yerine guvenli tarafta hata vermelidir.
+    prompt_row = _make_k3_prompt_row("CVE-2026-0001")
+    prompt_row["messages"] = [
+        {"role": "system", "content": "system"},
+        {"role": "user", "content": "fix bug", "name": "extra-key"},
+    ]
+    prompts_path = tmp_path / "p_extra_msg_key.jsonl"
+    prompts_path.write_text(json.dumps(prompt_row) + "\n", encoding="utf-8")
+    reqs = load_prompt_jsonl(prompts_path)
+
+    out_rec = _make_k3_output_record(prompt_row)
+    out_path = tmp_path / "o_extra_msg_key.jsonl"
+    out_path.write_text(json.dumps(out_rec) + "\n", encoding="utf-8")
+
+    with pytest.raises(GeneratorError, match="prompt_sha256"):
+        OfflineReplayGenerator(out_path, strict_match=True).generate(reqs)
+
+
+def test_offline_replay_week8_backward_compat_without_prompt_sha256(tmp_path: Path) -> None:
+    # Hafta 8 kaydi: prompt_sha256 yok, temperature/seed/top_p/max_tokens da yok -> eskisi gibi gecer.
+    w8_path = tmp_path / "w8.jsonl"
+    w8_path.write_text(
+        json.dumps({"vuln_id": "V1", "sample_idx": 0, "response": "w8-ok"}) + "\n",
+        encoding="utf-8",
+    )
+    cands = OfflineReplayGenerator(w8_path, strict_match=True).generate([_make_request("V1")])
+    assert len(cands) == 1
+    assert cands[0].response == "w8-ok"
+    assert cands[0].temperature == 0.0
+    assert cands[0].seed == 0
+
+
+def test_offline_replay_k3_rejects_strict_match_false(tmp_path: Path) -> None:
+    # Y2: K3 cifti tespit edildiginde strict_match=False da reddedilir.
+    prompt_row = _make_k3_prompt_row("CVE-2026-0001", arm="typed", round_num=3)
+    prompts_path = tmp_path / "p.jsonl"
+    prompts_path.write_text(json.dumps(prompt_row) + "\n", encoding="utf-8")
+    reqs = load_prompt_jsonl(prompts_path)
+
+    good_rec = _make_k3_output_record(prompt_row, response="k3-strict-only")
+    out_good = tmp_path / "o_good.jsonl"
+    out_good.write_text(json.dumps(good_rec) + "\n", encoding="utf-8")
+    with pytest.raises(GeneratorError, match="K3 replay strict_match=False ile yapilamaz"):
+        OfflineReplayGenerator(out_good, strict_match=False).generate(reqs)
+
+    bad_rec = _make_k3_output_record(prompt_row, response="mismatch-blocked")
+    bad_rec.update({
+        "prompt_sha256": "0" * 64,
+        "experiment": "w9-k3-untyped-t0-r2",
+        "round": 2,
+        "feedback_arm": "untyped",
+        "prompt_version": "other-pv",
+        "context_strategy": "other-cs",
+        "temperature": 0.7,
+        "seed": 42,
+        "top_p": 0.95,
+        "max_tokens": 512,
+    })
+    out_bad = tmp_path / "o_bad.jsonl"
+    out_bad.write_text(json.dumps(bad_rec) + "\n", encoding="utf-8")
+    with pytest.raises(GeneratorError, match="K3 replay strict_match=False ile yapilamaz"):
+        OfflineReplayGenerator(out_bad, strict_match=False).generate(reqs)
+
+    # Tur 1 istemi + K3 kayit izi (ornegin yalniz k3- stratejisi) ile de strict_match=False reddedilir.
+    tur1_req = _make_request("CVE-2026-0001")
+    k3_trace_rec = {
+        "vuln_id": "CVE-2026-0001",
+        "sample_idx": 0,
+        "context_strategy": "k3-typed:taint:v2:tau90:b6000",
+        "response": "k3-leak",
+    }
+    out_trace = tmp_path / "o_trace.jsonl"
+    out_trace.write_text(json.dumps(k3_trace_rec) + "\n", encoding="utf-8")
+    with pytest.raises(GeneratorError, match="K3 replay strict_match=False ile yapilamaz"):
+        OfflineReplayGenerator(out_trace, strict_match=False).generate([tur1_req])
+
+    # Hafta 8 ciftinde strict_match=False davranisi eskisi gibi gecer.
+    w8_rec = {
+        "vuln_id": "CVE-2026-0001",
+        "sample_idx": 0,
+        "prompt_version": "other-pv",
+        "context_strategy": "taint:v2:b6000",
+        "temperature": 0.7,
+        "seed": 42,
+        "response": "w8-ok",
+    }
+    out_w8 = tmp_path / "o_w8.jsonl"
+    out_w8.write_text(json.dumps(w8_rec) + "\n", encoding="utf-8")
+    cands = OfflineReplayGenerator(out_w8, strict_match=False).generate([tur1_req])
+    assert len(cands) == 1
+    assert cands[0].response == "w8-ok"
+    assert cands[0].temperature == 0.7
+    assert cands[0].seed == 42
+
+
+def test_offline_replay_k3_prompt_sha256_matches_kaggle_week9(tmp_path: Path) -> None:
+    from aegis.generator import canonical_messages_sha256
+
+    kaggle_sha = _w9_kaggle_prompt_sha256()
+    prompt_row = _make_k3_prompt_row(
+        "CVE-2026-0001",
+        user_content="Turkce: şğüöçıİ — satir1\nsatir2",
+    )
+    # Anahtar sirasi farkli olsa da kanonik JSON karmasi esit olmali.
+    prompt_row["messages"] = [
+        {"content": "system", "role": "system"},
+        {"content": "Turkce: şğüöçıİ — satir1\nsatir2", "role": "user"},
+    ]
+    prompts_path = tmp_path / "p_unicode.jsonl"
+    prompts_path.write_text(json.dumps(prompt_row, ensure_ascii=False) + "\n", encoding="utf-8")
+    reqs = load_prompt_jsonl(prompts_path)
+
+    assert canonical_messages_sha256(reqs[0].messages) == kaggle_sha(prompt_row)
+
+    out_rec = _make_k3_output_record(prompt_row, sha_fn=kaggle_sha)
+    out_path = tmp_path / "o_unicode.jsonl"
+    out_path.write_text(json.dumps(out_rec, ensure_ascii=False) + "\n", encoding="utf-8")
+    cands = OfflineReplayGenerator(out_path, strict_match=True).generate(reqs)
+    assert len(cands) == 1
+
+
+def test_offline_replay_k3_raises_on_later_invalid_record(tmp_path: Path) -> None:
+    """Ilk iki K3 kaydi gecerli, ucuncu kayit bozuk oldugunda generate() liste donmeden GeneratorError yukseltir."""
+    p1 = _make_k3_prompt_row("CVE-2026-0001", user_content="first")
+    p2 = _make_k3_prompt_row("CVE-2026-0002", user_content="second")
+    p3 = _make_k3_prompt_row("CVE-2026-0003", user_content="third")
+    prompts_path = tmp_path / "three.prompts.jsonl"
+    prompts_path.write_text(
+        "\n".join(json.dumps(p) for p in (p1, p2, p3)) + "\n",
+        encoding="utf-8",
+    )
+    reqs = load_prompt_jsonl(prompts_path)
+
+    o1 = _make_k3_output_record(p1, response="ok-1")
+    o2 = _make_k3_output_record(p2, response="ok-2")
+    o3 = _make_k3_output_record(p3, response="bad-3")
+    o3["prompt_sha256"] = "f" * 64
+    out_path = tmp_path / "three.outputs.jsonl"
+    out_path.write_text(
+        "\n".join(json.dumps(o) for o in (o1, o2, o3)) + "\n",
+        encoding="utf-8",
+    )
+
+    cands = None
+    with pytest.raises(GeneratorError) as exc_info:
+        cands = OfflineReplayGenerator(out_path, strict_match=True).generate(reqs)
+    assert cands is None
+    assert "('CVE-2026-0003', 0)" in str(exc_info.value)
+
+
+def _assert_k3_bad_record(
+    tmp_path: Path,
+    prompt_row: dict[str, object],
+    rec: dict[str, object],
+    field: str,
+    *,
+    expect_istek_kayit: bool = True,
+) -> str:
+    prompts_path = tmp_path / "p_bad.jsonl"
+    prompts_path.write_text(json.dumps(prompt_row) + "\n", encoding="utf-8")
+    reqs = load_prompt_jsonl(prompts_path)
+    out_path = tmp_path / "o_bad.jsonl"
+    out_path.write_text(json.dumps(rec) + "\n", encoding="utf-8")
+    with pytest.raises(GeneratorError) as exc_info:
+        OfflineReplayGenerator(out_path, strict_match=True).generate(reqs)
+    msg = str(exc_info.value)
+    assert f"('{prompt_row['vuln_id']}', 0)" in msg
+    assert field in msg
+    if expect_istek_kayit:
+        assert "istek=" in msg and "kayit=" in msg
+    return msg
+
+
+@pytest.mark.parametrize(
+    ("overrides", "field"),
+    [
+        ({"prompt_version": "other-pv"}, "prompt_version"),
+        ({"context_strategy": "k3-typed:other"}, "context_strategy"),
+        ({"seed": 42}, "seed"),
+        ({"seed": False}, "seed"),
+        ({"temperature": False}, "temperature"),
+        ({"temperature": "0.0"}, "temperature"),
+        ({"prompt_version": "   \t "}, "prompt_version"),
+        ({"context_strategy": "  \n "}, "context_strategy"),
+    ],
+)
+def test_offline_replay_k3_rejects_wrong_non_null_values_and_type_traps(
+    tmp_path: Path, overrides: dict[str, object], field: str
+) -> None:
+    prompt_row = _make_k3_prompt_row("CVE-2026-0001", temperature=0.0, seed=0)
+    rec = _make_k3_output_record(prompt_row)
+    rec.update(overrides)
+    _assert_k3_bad_record(tmp_path, prompt_row, rec, field)
+
+
+def test_offline_replay_k3_g1_mode_detection_and_metadata_rules(tmp_path: Path) -> None:
+    base = _make_k3_prompt_row("CVE-2026-0001")
+
+    # 1) K3 istegi + prompt_sha256'si silinmis kayit -> hata
+    rec_no_sha = _make_k3_output_record(base)
+    rec_no_sha.pop("prompt_sha256")
+    msg_no_sha = _assert_k3_bad_record(tmp_path, base, rec_no_sha, "prompt_sha256")
+    assert "K3 istemi icin kayitta prompt_sha256 yok" in msg_no_sha
+
+    # 2) K3 istegi + Hafta 8 bicimli kayit -> hata
+    w8_rec: dict[str, object] = {
+        "vuln_id": "CVE-2026-0001",
+        "sample_idx": 0,
+        "response": "w8-patch",
+    }
+    msg_w8 = _assert_k3_bad_record(tmp_path, base, w8_rec, "prompt_sha256")
+    assert "K3 istemi icin kayitta prompt_sha256 yok" in msg_w8
+
+    # 3) Yalniz tek bir K3 metadata anahtari (experiment / round / feedback_arm) varsa da K3 kipi acilir
+    for single_key in ("experiment", "round", "feedback_arm"):
+        p_single = {k: v for k, v in base.items() if k not in ("experiment", "round", "feedback_arm")}
+        p_single[single_key] = base[single_key]
+        msg_single = _assert_k3_bad_record(tmp_path, p_single, rec_no_sha, "prompt_sha256")
+        assert "K3 istemi icin kayitta prompt_sha256 yok" in msg_single
+
+    # 4) experiment/round/feedback_arm iki tarafta da yok ama kayitta prompt_sha256 var -> hata
+    p_none_meta = {k: v for k, v in base.items() if k not in ("experiment", "round", "feedback_arm")}
+    rec_none_meta = _make_k3_output_record(base)
+    for k in ("experiment", "round", "feedback_arm"):
+        rec_none_meta.pop(k)
+    _assert_k3_bad_record(tmp_path, p_none_meta, rec_none_meta, "experiment")
+
+    for missing_both in ("experiment", "round", "feedback_arm"):
+        p_miss = {k: v for k, v in base.items() if k != missing_both}
+        rec_miss = _make_k3_output_record(base)
+        rec_miss.pop(missing_both)
+        _assert_k3_bad_record(tmp_path, p_miss, rec_miss, missing_both)
+
+    # 5) experiment null / bosluk ve round str ("2") hem kayitta hem istekte reddedilir
+    rec_exp_null = _make_k3_output_record(base)
+    rec_exp_null["experiment"] = None
+    _assert_k3_bad_record(tmp_path, base, rec_exp_null, "experiment")
+
+    rec_exp_blank = _make_k3_output_record(base)
+    rec_exp_blank["experiment"] = "   "
+    _assert_k3_bad_record(tmp_path, base, rec_exp_blank, "experiment")
+
+    p_exp_null = dict(base, experiment=None)
+    _assert_k3_bad_record(tmp_path, p_exp_null, _make_k3_output_record(base), "experiment")
+
+    rec_round_str = _make_k3_output_record(base)
+    rec_round_str["round"] = "2"
+    _assert_k3_bad_record(tmp_path, base, rec_round_str, "round")
+
+    p_round_str = dict(base, round="2")
+    _assert_k3_bad_record(tmp_path, p_round_str, _make_k3_output_record(base), "round")
+
+
+def test_offline_replay_k3_g2_context_model_and_provider(tmp_path: Path) -> None:
+    base = _make_k3_prompt_row("CVE-2026-0001")
+
+    # 1) context farkli / eksik / null / bool tuzagi -> hata
+    rec_diff_ctx = _make_k3_output_record(base)
+    rec_diff_ctx["context"] = [["pkg/other.py", 1, 10]]
+    _assert_k3_bad_record(tmp_path, base, rec_diff_ctx, "context")
+
+    rec_bool_ctx = _make_k3_output_record(base)
+    rec_bool_ctx["context"] = [["pkg/mod.py", True, 10]]
+    _assert_k3_bad_record(tmp_path, base, rec_bool_ctx, "context")
+
+    rec_no_ctx = _make_k3_output_record(base)
+    rec_no_ctx.pop("context")
+    _assert_k3_bad_record(tmp_path, base, rec_no_ctx, "context")
+
+    rec_null_ctx = _make_k3_output_record(base)
+    rec_null_ctx["context"] = None
+    _assert_k3_bad_record(tmp_path, base, rec_null_ctx, "context")
+
+    # 2) Python tarafinda ic tuple'li req.context, JSON ic listeleriyle eslesir
+    tuple_req = GenerationRequest(
+        vuln_id="CVE-2026-0001",
+        prompt_version=str(base["prompt_version"]),
+        context_strategy=str(base["context_strategy"]),
+        context=[("pkg/mod.py", 1, 10)],
+        messages=list(base["messages"]),  # type: ignore[arg-type]
+        temperature=0.0,
+        n=1,
+        seed=0,
+        max_new_tokens=1536,
+        metadata={
+            "experiment": base["experiment"],
+            "round": base["round"],
+            "feedback_arm": base["feedback_arm"],
+        },
+    )
+    tuple_out = tmp_path / "o_tuple.jsonl"
+    tuple_out.write_text(json.dumps(_make_k3_output_record(base)) + "\n", encoding="utf-8")
+    tuple_cands = OfflineReplayGenerator(tuple_out, strict_match=True).generate([tuple_req])
+    assert len(tuple_cands) == 1
+    assert tuple_cands[0].context == [["pkg/mod.py", 1, 10]]
+
+    # 3) model ve provider eksik / null / bos / bosluk -> hata
+    for field in ("model", "provider"):
+        rec_missing = _make_k3_output_record(base)
+        rec_missing.pop(field)
+        _assert_k3_bad_record(tmp_path, base, rec_missing, field, expect_istek_kayit=False)
+
+        for bad_str in ("", "   ", None):
+            rec_bad = _make_k3_output_record(base)
+            rec_bad[field] = bad_str
+            _assert_k3_bad_record(tmp_path, base, rec_bad, field, expect_istek_kayit=False)
+
+    # 4) Mutlu yolda adayin model ve provider alani kayittaki degerle ayni
+    prompts_path = tmp_path / "p_ok.jsonl"
+    prompts_path.write_text(json.dumps(base) + "\n", encoding="utf-8")
+    reqs = load_prompt_jsonl(prompts_path)
+    custom_rec = _make_k3_output_record(base)
+    custom_rec["model"] = "custom/qwen-coder-32b"
+    custom_rec["provider"] = "custom-vllm"
+    custom_out = tmp_path / "o_ok.jsonl"
+    custom_out.write_text(json.dumps(custom_rec) + "\n", encoding="utf-8")
+    cands = OfflineReplayGenerator(custom_out, strict_match=True).generate(reqs)
+    assert cands[0].model == "custom/qwen-coder-32b"
+    assert cands[0].provider == "custom-vllm"
+
+    # 5) Hafta 8 dalinda "unknown"/"offline-replay" geri donusu korunur
+    w8_out = tmp_path / "w8_fallback.jsonl"
+    w8_out.write_text(
+        json.dumps({"vuln_id": "V1", "sample_idx": 0, "response": "w8-ok"}) + "\n",
+        encoding="utf-8",
+    )
+    w8_cands = OfflineReplayGenerator(w8_out, strict_match=True).generate([_make_request("V1")])
+    assert w8_cands[0].model == "unknown"
+    assert w8_cands[0].provider == "offline-replay"
+
+
+def test_is_finite_real_and_public_sha256_api() -> None:
+    import aegis.generator as gen_mod
+    from aegis.generator import canonical_messages_sha256, is_finite_real
+
+    assert not hasattr(gen_mod, "_canonical_messages_sha256")
+    assert not hasattr(gen_mod, "_is_finite_real")
+
+    assert is_finite_real(0) is True
+    assert is_finite_real(0.0) is True
+    assert is_finite_real(-3.5) is True
+    assert is_finite_real(True) is False
+    assert is_finite_real(False) is False
+    assert is_finite_real(float("nan")) is False
+    assert is_finite_real(float("inf")) is False
+    assert is_finite_real(float("-inf")) is False
+    assert is_finite_real(10**400) is False
+    assert is_finite_real("0.0") is False
+    assert is_finite_real(None) is False
+
+    msgs = [{"role": "user", "content": "hi"}]
+    assert canonical_messages_sha256(msgs) == hashlib.sha256(
+        json.dumps(msgs, ensure_ascii=False, sort_keys=True).encode("utf-8")
+    ).hexdigest()
+
+
+def test_offline_replay_k3_y2_record_triggers_reject_tur1_mismatch(tmp_path: Path) -> None:
+    """Y2: Tur 1 isteklerine dusen K3 kayit izleri gevsek Hafta 8 dalina gecemez."""
+    from aegis.generator import canonical_messages_sha256
+
+    tur1_req = _make_request("CVE-2026-0001")
+    tur1_sha = canonical_messages_sha256(tur1_req.messages)
+
+    # 1) Tur 1 bicimli istek (K3 metadata yok) + prompt_sha256'si silinmis K3 kaydi -> hata
+    k3_prompt = _make_k3_prompt_row("CVE-2026-0001", arm="typed", round_num=2)
+    k3_no_sha = _make_k3_output_record(k3_prompt)
+    k3_no_sha.pop("prompt_sha256")
+    out_no_sha = tmp_path / "k3_no_sha.jsonl"
+    out_no_sha.write_text(json.dumps(k3_no_sha) + "\n", encoding="utf-8")
+    with pytest.raises(GeneratorError) as exc_no_sha:
+        OfflineReplayGenerator(out_no_sha, strict_match=True).generate([tur1_req])
+    msg_no_sha = str(exc_no_sha.value)
+    assert "prompt_sha256" in msg_no_sha
+    assert "eksik" in msg_no_sha
+    assert "K3 istemi icin kayitta prompt_sha256 yok" in msg_no_sha
+    assert "uyusmazligi" not in msg_no_sha
+
+    # 2) Tur 1 istek + yalniz `experiment` tasiyan kayit -> K3 kipine girer ve hata
+    exp_only = {"vuln_id": "CVE-2026-0001", "sample_idx": 0, "experiment": "w9-k3-typed-t0-r2", "response": "r"}
+    out_exp = tmp_path / "exp_only.jsonl"
+    out_exp.write_text(json.dumps(exp_only) + "\n", encoding="utf-8")
+    with pytest.raises(GeneratorError) as exc_exp:
+        OfflineReplayGenerator(out_exp, strict_match=True).generate([tur1_req])
+    assert "eksik" in str(exc_exp.value) and "prompt_sha256" in str(exc_exp.value)
+
+    # Tur 1 mesaj karmasi eslesse bile `experiment` istekte eksik oldugu icin yine yakalanir
+    exp_with_sha = dict(exp_only, prompt_sha256=tur1_sha)
+    out_exp_sha = tmp_path / "exp_with_sha.jsonl"
+    out_exp_sha.write_text(json.dumps(exp_with_sha) + "\n", encoding="utf-8")
+    with pytest.raises(GeneratorError) as exc_exp_sha:
+        OfflineReplayGenerator(out_exp_sha, strict_match=True).generate([tur1_req])
+    msg_exp_sha = str(exc_exp_sha.value)
+    assert "experiment" in msg_exp_sha
+    assert "eksik" in msg_exp_sha
+    assert "istem paketinde experiment yok" in msg_exp_sha
+    assert "uyusmazligi" not in msg_exp_sha
+
+    # 3) Tur 1 istek + yalniz `round` veya `feedback_arm` tasiyan kayit -> K3 kipine girer ve hata
+    for single_rec_key, single_val in (("round", 2), ("feedback_arm", "typed")):
+        single_rec = {"vuln_id": "CVE-2026-0001", "sample_idx": 0, single_rec_key: single_val, "response": "r"}
+        out_single = tmp_path / f"only_{single_rec_key}.jsonl"
+        out_single.write_text(json.dumps(single_rec) + "\n", encoding="utf-8")
+        with pytest.raises(GeneratorError, match="K3 istemi icin kayitta prompt_sha256 yok"):
+            OfflineReplayGenerator(out_single, strict_match=True).generate([tur1_req])
+
+    # 4) Yalniz context_strategy "k3-typed:..." tasiyan kayit -> K3 kipine girer ve hata
+    cs_only = {
+        "vuln_id": "CVE-2026-0001",
+        "sample_idx": 0,
+        "context_strategy": "k3-typed:taint:v2:tau90:b6000",
+        "response": "r",
+    }
+    out_cs = tmp_path / "cs_only.jsonl"
+    out_cs.write_text(json.dumps(cs_only) + "\n", encoding="utf-8")
+    with pytest.raises(GeneratorError) as exc_cs:
+        OfflineReplayGenerator(out_cs, strict_match=True).generate([tur1_req])
+    assert "K3 istemi icin kayitta prompt_sha256 yok" in str(exc_cs.value)
+    assert "eksik" in str(exc_cs.value)
+
+    # 5) Istekte K3 metadata yok ama context_strategy "k3-..." -> K3 kipine girer ve Hafta 8 kaydini reddeder
+    k3_cs_req = _make_request("CVE-2026-0001", context_strategy="k3-untyped:taint:v2:tau90:b6000")
+    w8_rec = {"vuln_id": "CVE-2026-0001", "sample_idx": 0, "response": "w8"}
+    out_w8 = tmp_path / "w8_for_k3_cs.jsonl"
+    out_w8.write_text(json.dumps(w8_rec) + "\n", encoding="utf-8")
+    with pytest.raises(GeneratorError, match="K3 istemi icin kayitta prompt_sha256 yok"):
+        OfflineReplayGenerator(out_w8, strict_match=True).generate([k3_cs_req])
+
+
+def test_offline_replay_k3_error_message_classification(tmp_path: Path) -> None:
+    """Eksik -> 'eksik', gecersiz tip/bosluk -> 'gecersiz', farkli deger -> 'uyusmazligi'."""
+    base = _make_k3_prompt_row("CVE-2026-0001", temperature=0.0, seed=0)
+
+    # Eksik alanlar "eksik" icermeli ve "uyusmazligi" icermemeli
+    for missing_field in (
+        "prompt_sha256",
+        "experiment",
+        "round",
+        "feedback_arm",
+        "model",
+        "provider",
+        "context",
+        "prompt_version",
+        "context_strategy",
+        "temperature",
+        "seed",
+        "top_p",
+        "max_tokens",
+    ):
+        rec = _make_k3_output_record(base)
+        rec.pop(missing_field)
+        msg = _assert_k3_bad_record(
+            tmp_path,
+            base,
+            rec,
+            missing_field,
+            expect_istek_kayit=missing_field not in ("model", "provider"),
+        )
+        assert "eksik" in msg, f"{missing_field} eksik iletisi 'eksik' icermiyor: {msg!r}"
+        assert "uyusmazligi" not in msg, f"{missing_field} eksik iletisi 'uyusmazligi' icermemeli: {msg!r}"
+
+    # Gecersiz tip veya bos string "gecersiz" icermeli ve "uyusmazligi" icermemeli
+    invalid_cases = [
+        ("prompt_sha256", None, True),
+        ("prompt_sha256", 123, True),
+        ("experiment", "   ", True),
+        ("round", "2", True),
+        ("round", True, True),
+        ("feedback_arm", None, True),
+        ("model", 123, False),
+        ("provider", "   ", False),
+        ("context", "not-a-list", True),
+        ("prompt_version", None, True),
+        ("context_strategy", "  ", True),
+        ("temperature", False, True),
+        ("seed", False, True),
+        ("top_p", True, True),
+        ("max_tokens", True, True),
+    ]
+    for field, bad_val, has_istek_kayit in invalid_cases:
+        rec = _make_k3_output_record(base)
+        rec[field] = bad_val
+        msg = _assert_k3_bad_record(
+            tmp_path, base, rec, field, expect_istek_kayit=has_istek_kayit
+        )
+        assert "gecersiz" in msg, f"{field}={bad_val!r} gecersiz iletisi 'gecersiz' icermiyor: {msg!r}"
+        assert "uyusmazligi" not in msg, f"{field}={bad_val!r} 'uyusmazligi' icermemeli: {msg!r}"
+
+    # Deger farkliliginda "uyusmazligi" korunur
+    mismatch_cases = [
+        ("prompt_sha256", "0" * 64),
+        ("experiment", "w9-k3-untyped-t0-r2"),
+        ("round", 3),
+        ("feedback_arm", "untyped"),
+        ("context", [["pkg/other.py", 1, 10]]),
+        ("prompt_version", "other-pv"),
+        ("context_strategy", "k3-typed:other"),
+        ("temperature", 0.7),
+        ("seed", 42),
+        ("top_p", 0.95),
+        ("max_tokens", 512),
+    ]
+    for field, diff_val in mismatch_cases:
+        rec = _make_k3_output_record(base)
+        rec[field] = diff_val
+        msg = _assert_k3_bad_record(tmp_path, base, rec, field)
+        assert "uyusmazligi" in msg, f"{field} deger farkinda 'uyusmazligi' icermeli: {msg!r}"
+

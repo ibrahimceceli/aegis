@@ -22,8 +22,9 @@ import pytest
 from aegis import code_digest
 from aegis import db
 from aegis import pipeline as P
+from aegis import repair_loop as R
 from aegis import static_check as sc
-from aegis.generator import MockGenerator, OfflineReplayGenerator
+from aegis.generator import MockGenerator, OfflineReplayGenerator, canonical_messages_sha256
 from aegis.patch_variants import summarize as pv_summarize
 from aegis.patch_variants import variant_set_digest
 
@@ -2667,6 +2668,436 @@ def test_ingest_eval_stage_none_v21_requires_meta_and_v2_optional_meta(tmp_path:
         stage_dir=None, oracle_version="v2",
     )
     assert res_v2.n_original_written == 1
+
+
+# ---- 10. Hafta 9 K3 generate kapisi (Y3 + Y4) ------------------------------
+
+def _make_k3_workspace(
+    root: Path,
+    cve_ids: list[str],
+    *,
+    arm: str = "typed",
+    round_num: int = 2,
+    experiment: str | None = None,
+    row_mutator: Any = None,
+) -> dict[str, Any]:
+    ws = _make_synthetic_workspace(root, cve_ids)
+    exp = experiment if experiment is not None else R.experiment_name(arm, round_num)
+    base_rows = [
+        json.loads(ln)
+        for ln in ws["prompts_jsonl"].read_text(encoding="utf-8").splitlines()
+        if ln.strip()
+    ]
+    k3_rows: list[dict[str, Any]] = []
+    replay_rows: list[dict[str, Any]] = []
+    for idx, row in enumerate(base_rows):
+        row = dict(row)
+        row["context_strategy"] = f"k3-{arm}:{row['context_strategy']}"
+        row["experiment"] = exp
+        row["round"] = round_num
+        row["feedback_arm"] = arm
+        if row_mutator is not None:
+            row_mutator(idx, row)
+        k3_rows.append(row)
+        replay_rows.append({
+            "vuln_id": row["vuln_id"],
+            "sample_idx": 0,
+            "model": "qwen-test",
+            "provider": "kaggle-vllm",
+            "prompt_version": row["prompt_version"],
+            "context_strategy": row["context_strategy"],
+            "context": row["context"],
+            "prompt_sha256": canonical_messages_sha256(row["messages"]),
+            "temperature": row["temperature"],
+            "top_p": 1.0,
+            "max_tokens": row["max_new_tokens"],
+            "seed": row["seed"],
+            "prompt_tokens": 110,
+            "completion_tokens": 25,
+            "finish_reason": "stop",
+            "response": _GOOD_SR,
+            "experiment": exp,
+            "round": round_num,
+            "feedback_arm": arm,
+        })
+
+    ws["prompts_jsonl"].write_text(
+        "\n".join(json.dumps(r) for r in k3_rows) + "\n", encoding="utf-8", newline="\n"
+    )
+    replay_jsonl = root / "replay_k3.jsonl"
+    replay_jsonl.write_text(
+        "\n".join(json.dumps(r) for r in replay_rows) + "\n", encoding="utf-8", newline="\n"
+    )
+    summary_path = root / "check_summary.json"
+    summary_doc = {
+        "round": round_num,
+        "arms": {
+            arm: {
+                "status": "ok",
+                "experiment": exp,
+                "outputs_sha256": _sha256_bytes(replay_jsonl.read_bytes()),
+                "prompts_sha256": _sha256_bytes(ws["prompts_jsonl"].read_bytes()),
+            }
+        },
+    }
+    summary_path.write_text(json.dumps(summary_doc, sort_keys=True), encoding="utf-8", newline="\n")
+    return {
+        **ws,
+        "experiment": exp,
+        "replay_jsonl": replay_jsonl,
+        "summary_path": summary_path,
+        "summary_doc": summary_doc,
+    }
+
+
+def _assert_no_exp_or_gen_rows(db_path: Path) -> None:
+    conn = db.connect(db_path)
+    try:
+        assert conn.execute("SELECT COUNT(*) FROM experiments").fetchone()[0] == 0
+        assert conn.execute("SELECT COUNT(*) FROM generations").fetchone()[0] == 0
+    finally:
+        conn.close()
+
+
+def test_k3_experiment_name_matches_repair_loop():
+    for arm in R.ARMS:
+        for rnd in R.REPAIR_ROUNDS:
+            assert P._k3_experiment_name(arm, rnd) == R.experiment_name(arm, rnd)
+
+
+def test_generate_k3_y3_metadata_and_experiment_name_guards(tmp_path: Path):
+    # 1) metadata["experiment"] != experiment argumani
+    ws1 = _make_k3_workspace(tmp_path / "c1", ["CVE-1"], arm="typed", round_num=2)
+    db1 = tmp_path / "db1.db"
+    db.connect(db1).close()
+    runs1 = tmp_path / "runs1"
+    with pytest.raises(P.PipelineError, match="uyusmuyor"):
+        P.generate_patches(
+            ws1["prompts_jsonl"],
+            MockGenerator({("CVE-1", 0): _GOOD_SR}),
+            db_path=db1,
+            experiment="w9-k3-untyped-t0-r2",
+            manifest_path=ws1["manifest_path"],
+            src_root=ws1["src_root"],
+            runs_dir=runs1,
+        )
+    _assert_no_exp_or_gen_rows(db1)
+    assert not runs1.exists()
+
+    # 2) Satirlar arasi farkli feedback_arm
+    def flip_arm(idx: int, row: dict[str, Any]) -> None:
+        if idx == 1:
+            row["feedback_arm"] = "untyped"
+
+    ws2 = _make_k3_workspace(tmp_path / "c2", ["CVE-1", "CVE-2"], arm="typed", round_num=2, row_mutator=flip_arm)
+    db2 = tmp_path / "db2.db"
+    db.connect(db2).close()
+    with pytest.raises(P.PipelineError, match="feedback_arm farkli"):
+        P.generate_patches(
+            ws2["prompts_jsonl"],
+            MockGenerator({("CVE-1", 0): _GOOD_SR, ("CVE-2", 0): _GOOD_SR}),
+            db_path=db2,
+            experiment="w9-k3-typed-t0-r2",
+            manifest_path=ws2["manifest_path"],
+            src_root=ws2["src_root"],
+            runs_dir=tmp_path / "runs2",
+        )
+    _assert_no_exp_or_gen_rows(db2)
+
+    # 3) Satirlar arasi farkli round
+    def flip_round(idx: int, row: dict[str, Any]) -> None:
+        if idx == 1:
+            row["round"] = 3
+
+    ws3 = _make_k3_workspace(tmp_path / "c3", ["CVE-1", "CVE-2"], arm="typed", round_num=2, row_mutator=flip_round)
+    db3 = tmp_path / "db3.db"
+    db.connect(db3).close()
+    with pytest.raises(P.PipelineError, match="round farkli"):
+        P.generate_patches(
+            ws3["prompts_jsonl"],
+            MockGenerator({("CVE-1", 0): _GOOD_SR, ("CVE-2", 0): _GOOD_SR}),
+            db_path=db3,
+            experiment="w9-k3-typed-t0-r2",
+            manifest_path=ws3["manifest_path"],
+            src_root=ws3["src_root"],
+            runs_dir=tmp_path / "runs3",
+        )
+    _assert_no_exp_or_gen_rows(db3)
+
+    # 4) Kismi K3 metadata (ikinci satirda anahtar eksik)
+    def drop_arm(idx: int, row: dict[str, Any]) -> None:
+        if idx == 1:
+            row.pop("feedback_arm")
+
+    ws4 = _make_k3_workspace(tmp_path / "c4", ["CVE-1", "CVE-2"], arm="typed", round_num=2, row_mutator=drop_arm)
+    db4 = tmp_path / "db4.db"
+    db.connect(db4).close()
+    with pytest.raises(P.PipelineError, match="eksik"):
+        P.generate_patches(
+            ws4["prompts_jsonl"],
+            MockGenerator({("CVE-1", 0): _GOOD_SR, ("CVE-2", 0): _GOOD_SR}),
+            db_path=db4,
+            experiment="w9-k3-typed-t0-r2",
+            manifest_path=ws4["manifest_path"],
+            src_root=ws4["src_root"],
+            runs_dir=tmp_path / "runs4",
+        )
+    _assert_no_exp_or_gen_rows(db4)
+
+    # 5) Adin repair_loop.experiment_name ile uyusmamasi (metadata ile ayni olsa bile)
+    ws5 = _make_k3_workspace(
+        tmp_path / "c5", ["CVE-1"], arm="typed", round_num=2, experiment="w9-k3-typed-t0-r2-typo"
+    )
+    db5 = tmp_path / "db5.db"
+    db.connect(db5).close()
+    with pytest.raises(P.PipelineError, match="deney adi uyusmazligi"):
+        P.generate_patches(
+            ws5["prompts_jsonl"],
+            MockGenerator({("CVE-1", 0): _GOOD_SR}),
+            db_path=db5,
+            experiment="w9-k3-typed-t0-r2-typo",
+            manifest_path=ws5["manifest_path"],
+            src_root=ws5["src_root"],
+            runs_dir=tmp_path / "runs5",
+        )
+    _assert_no_exp_or_gen_rows(db5)
+
+    # 6) w9-k3- adi + metadata'siz istem -> hata
+    ws6 = _make_synthetic_workspace(tmp_path / "c6", ["CVE-1"])
+    db6 = tmp_path / "db6.db"
+    db.connect(db6).close()
+    with pytest.raises(P.PipelineError, match="metadata alani eksik"):
+        P.generate_patches(
+            ws6["prompts_jsonl"],
+            MockGenerator({("CVE-1", 0): _GOOD_SR}),
+            db_path=db6,
+            experiment="w9-k3-typed-t0-r2",
+            manifest_path=ws6["manifest_path"],
+            src_root=ws6["src_root"],
+            runs_dir=tmp_path / "runs6",
+        )
+    _assert_no_exp_or_gen_rows(db6)
+
+    # 7) Hafta 8 deneyi (metadata yok, ad w9-k3- degil, check_summary=None) eskisi gibi calisir
+    ws8 = _make_synthetic_workspace(tmp_path / "c8", ["CVE-1"])
+    w8_replay = tmp_path / "c8" / "w8_replay.jsonl"
+    w8_replay.write_text(
+        json.dumps({
+            "vuln_id": "CVE-1", "sample_idx": 0, "model": "m", "provider": "offline-replay",
+            "prompt_version": "aegis-evidence-v1", "context_strategy": "taint:v2:tau90:b6000",
+            "response": _GOOD_SR, "prompt_tokens": 10, "completion_tokens": 5,
+        }) + "\n",
+        encoding="utf-8",
+    )
+    res8 = P.generate_patches(
+        ws8["prompts_jsonl"],
+        OfflineReplayGenerator(w8_replay),
+        db_path=tmp_path / "db8.db",
+        experiment="w8-taint-v2-t0",
+        manifest_path=ws8["manifest_path"],
+        src_root=ws8["src_root"],
+        runs_dir=tmp_path / "runs8",
+        oracle_version="v2.1",
+    )
+    assert res8.n_generated == 1
+
+
+def test_generate_k3_y4_check_summary_and_toctou_guards(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    # 1) check_summary yok (w9-k3 + OfflineReplayGenerator) -> hata, DB bos
+    ws = _make_k3_workspace(tmp_path / "missing_sum", ["CVE-1"], arm="typed", round_num=2)
+    fresh_db = tmp_path / "fresh_missing.db"
+    with pytest.raises(P.PipelineError, match="check_summary"):
+        P.generate_patches(
+            ws["prompts_jsonl"],
+            OfflineReplayGenerator(ws["replay_jsonl"]),
+            db_path=fresh_db,
+            experiment=ws["experiment"],
+            manifest_path=ws["manifest_path"],
+            src_root=ws["src_root"],
+            runs_dir=tmp_path / "runs_missing",
+        )
+    assert not fresh_db.exists()
+
+    # MockGenerator ayni w9-k3- deneyiyle check_summary=None iken calisir
+    res_mock = P.generate_patches(
+        ws["prompts_jsonl"],
+        MockGenerator({("CVE-1", 0): _GOOD_SR}),
+        db_path=tmp_path / "mock_ok.db",
+        experiment=ws["experiment"],
+        manifest_path=ws["manifest_path"],
+        src_root=ws["src_root"],
+        runs_dir=tmp_path / "runs_mock_ok",
+    )
+    assert res_mock.n_generated == 1
+
+    # 2) Ozet dogrulama hatalari (SHA farkli, status skipped, arms'ta kol yok, round farkli,
+    #    prompts_sha256 farkli, experiment farkli, NaN iceren ozet)
+    bad_cases: list[tuple[str, Any, str]] = [
+        ("sha_diff", lambda d: d["arms"]["typed"].__setitem__("outputs_sha256", "0" * 64), "SHA-256"),
+        ("status_skip", lambda d: d["arms"]["typed"].__setitem__("status", "skipped_empty_round"), "status"),
+        ("missing_arm", lambda d: d["arms"].pop("typed"), "kolu yok"),
+        ("round_diff", lambda d: d.__setitem__("round", 3), "round uyusmazligi"),
+        ("exp_diff", lambda d: d["arms"]["typed"].__setitem__("experiment", "w9-k3-untyped-t0-r2"), "experiment uyusmazligi"),
+        ("prompts_sha_diff", lambda d: d["arms"]["typed"].__setitem__("prompts_sha256", "f" * 64), "Istem JSONL SHA-256"),
+    ]
+    for label, mutator, match in bad_cases:
+        cdir = tmp_path / f"bad_{label}"
+        w = _make_k3_workspace(cdir, ["CVE-1"], arm="typed", round_num=2)
+        doc = json.loads(w["summary_path"].read_text(encoding="utf-8"))
+        mutator(doc)
+        bad_sum = cdir / "bad_summary.json"
+        bad_sum.write_text(json.dumps(doc), encoding="utf-8")
+        db_p = cdir / "test.db"
+        db.connect(db_p).close()
+        runs_p = cdir / "runs"
+        with pytest.raises(P.PipelineError, match=match):
+            P.generate_patches(
+                w["prompts_jsonl"],
+                OfflineReplayGenerator(w["replay_jsonl"]),
+                db_path=db_p,
+                experiment=w["experiment"],
+                manifest_path=w["manifest_path"],
+                src_root=w["src_root"],
+                runs_dir=runs_p,
+                check_summary=bad_sum,
+            )
+        _assert_no_exp_or_gen_rows(db_p)
+        assert not runs_p.exists()
+
+    # NaN iceren ozet
+    ws_nan = _make_k3_workspace(tmp_path / "bad_nan", ["CVE-1"], arm="typed", round_num=2)
+    nan_sum = tmp_path / "bad_nan" / "nan_summary.json"
+    nan_sum.write_text(
+        '{"round": 2, "extra": NaN, "arms": {"typed": {"status": "ok", '
+        f'"experiment": "{ws_nan["experiment"]}", "outputs_sha256": "{ws_nan["summary_doc"]["arms"]["typed"]["outputs_sha256"]}"'
+        "}}}",
+        encoding="utf-8",
+    )
+    db_nan = tmp_path / "bad_nan" / "nan.db"
+    db.connect(db_nan).close()
+    with pytest.raises(P.PipelineError, match="gecersiz JSON"):
+        P.generate_patches(
+            ws_nan["prompts_jsonl"],
+            OfflineReplayGenerator(ws_nan["replay_jsonl"]),
+            db_path=db_nan,
+            experiment=ws_nan["experiment"],
+            manifest_path=ws_nan["manifest_path"],
+            src_root=ws_nan["src_root"],
+            runs_dir=tmp_path / "bad_nan" / "runs",
+            check_summary=nan_sum,
+        )
+    _assert_no_exp_or_gen_rows(db_nan)
+
+    # 3) TOCTOU: uretim sirasinda replay dosyasi degisti -> hata, DB yazilmadi
+    ws_toctou = _make_k3_workspace(tmp_path / "toctou", ["CVE-1"], arm="typed", round_num=2)
+    db_toctou = tmp_path / "toctou" / "toctou.db"
+    db.connect(db_toctou).close()
+    runs_toctou = tmp_path / "toctou" / "runs"
+    gen = OfflineReplayGenerator(ws_toctou["replay_jsonl"], strict_match=True)
+    orig_gen = gen.generate
+
+    def mutating_generate(reqs):
+        out = orig_gen(reqs)
+        with open(ws_toctou["replay_jsonl"], "a", encoding="utf-8", newline="\n") as fh:
+            fh.write("\n")
+        return out
+
+    monkeypatch.setattr(gen, "generate", mutating_generate)
+    with pytest.raises(P.PipelineError, match="TOCTOU"):
+        P.generate_patches(
+            ws_toctou["prompts_jsonl"],
+            gen,
+            db_path=db_toctou,
+            experiment=ws_toctou["experiment"],
+            manifest_path=ws_toctou["manifest_path"],
+            src_root=ws_toctou["src_root"],
+            runs_dir=runs_toctou,
+            check_summary=ws_toctou["summary_path"],
+        )
+    _assert_no_exp_or_gen_rows(db_toctou)
+    assert not runs_toctou.exists()
+
+
+def test_cli_generate_k3_check_summary_required_and_optional_checked(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+):
+    cli = _load_script("run_aegis_pipeline")
+    ws = _make_k3_workspace(tmp_path / "cli_k3", ["CVE-1"], arm="typed", round_num=2)
+    db_path = tmp_path / "cli_k3.db"
+    db.connect(db_path).close()
+    runs_dir = tmp_path / "runs"
+
+    # --check-summary eksik -> mevcut CLI hata kodu (2), API ile ayni ileti ve DB degismedi
+    capsys.readouterr()
+    rc_miss = cli.main([
+        "generate",
+        "--experiment", ws["experiment"],
+        "--prompts", str(ws["prompts_jsonl"]),
+        "--db", str(db_path),
+        "--manifest", str(ws["manifest_path"]),
+        "--src", str(ws["src_root"]),
+        "--runs-dir", str(runs_dir),
+        "--oracle-version", "v2.1",
+        "--provider", "replay",
+        "--replay-jsonl", str(ws["replay_jsonl"]),
+    ])
+    assert rc_miss == 2
+    err_miss = capsys.readouterr().err
+    assert P._require_k3_check_summary_msg(ws["experiment"]) in err_miss
+    _assert_no_exp_or_gen_rows(db_path)
+    assert not runs_dir.exists()
+
+    # Diger durumda (w8 deney adi + --provider replay) --check-summary verilirse de denetlenir
+    ws8 = _make_synthetic_workspace(tmp_path / "cli_w8", ["CVE-1"])
+    w8_replay = tmp_path / "cli_w8" / "replay.jsonl"
+    w8_replay.write_text(
+        json.dumps({
+            "vuln_id": "CVE-1", "sample_idx": 0, "model": "m", "provider": "offline-replay",
+            "prompt_version": "aegis-evidence-v1", "context_strategy": "taint:v2:tau90:b6000",
+            "response": _GOOD_SR, "prompt_tokens": 10, "completion_tokens": 5,
+        }) + "\n",
+        encoding="utf-8",
+    )
+    rc_opt_bad = cli.main([
+        "generate",
+        "--experiment", "exp-w8-other",
+        "--prompts", str(ws8["prompts_jsonl"]),
+        "--db", str(db_path),
+        "--manifest", str(ws8["manifest_path"]),
+        "--src", str(ws8["src_root"]),
+        "--runs-dir", str(runs_dir),
+        "--oracle-version", "v2.1",
+        "--provider", "replay",
+        "--replay-jsonl", str(w8_replay),
+        "--check-summary", str(ws["summary_path"]),
+    ])
+    assert rc_opt_bad == 2
+    assert "HATA:" in capsys.readouterr().err
+    _assert_no_exp_or_gen_rows(db_path)
+
+    # Gecerli --check-summary ile CLI generate basarili olur
+    rc_ok = cli.main([
+        "generate",
+        "--experiment", ws["experiment"],
+        "--prompts", str(ws["prompts_jsonl"]),
+        "--db", str(db_path),
+        "--manifest", str(ws["manifest_path"]),
+        "--src", str(ws["src_root"]),
+        "--runs-dir", str(runs_dir),
+        "--oracle-version", "v2.1",
+        "--provider", "replay",
+        "--replay-jsonl", str(ws["replay_jsonl"]),
+        "--check-summary", str(ws["summary_path"]),
+    ])
+    assert rc_ok == 0
+    conn = db.connect(db_path)
+    try:
+        assert conn.execute("SELECT COUNT(*) FROM experiments").fetchone()[0] == 1
+        assert conn.execute("SELECT COUNT(*) FROM generations").fetchone()[0] == 1
+    finally:
+        conn.close()
 
 
 # ---- 8. Deney Butunlugu AST Testi ------------------------------------------
