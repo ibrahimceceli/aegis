@@ -72,6 +72,8 @@ def test_kaggle_generate_week10_ast_leakage_guard() -> None:
         "w10-loc-naive-t0",
         "w10-taint-naive-t0",
         "w10-agent-a1-t0",
+        "w10-agent-a1-t0-p2",
+        "agent_a1_p2",
         "aegis_evidence_v1_loc_naive_b6000.jsonl",
         "aegis_evidence_v1_taint_naive_b6000.jsonl",
         "0.34.0",
@@ -105,6 +107,10 @@ def test_runbook_week10_zero_percent_and_flags() -> None:
         "run_mvp_eval.sh",
         "run_aegis_pipeline.py ingest-eval",
         "run_aegis_pipeline.py report",
+        "AEGIS_W10_ARMS",
+        "agent_a1_p2",
+        "w10-agent-a1-t0-p2",
+        "check_outputs_w10_p2.json",
     ):
         assert required in text, f"Kilavuzda eksik bolum/komut: {required}"
 
@@ -608,4 +614,106 @@ def test_week10_config_arms_fsync_and_cell_guard(
     # Notebook hucresi dogrudan `llm` olmadan calistirilirsa acik hata vermeli.
     with pytest.raises(RuntimeError, match="llm"):
         exec(compile(KAGGLE_W10.read_text(encoding="utf-8"), str(KAGGLE_W10), "exec"), {"__name__": "__main__"})
+
+
+def test_week10_agent_a1_p2_mode_only_and_mixed_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sampling_cls = _install_fake_env(monkeypatch, tmp_path)
+    gw10 = importlib.import_module("kaggle.generate_week10")
+    fx = _make_synthetic_bundle(tmp_path)
+    out_dir = tmp_path / "working_p2"
+    out_dir.mkdir()
+
+    # Karisik secimde (agent_a1 veya naive ile) acik RuntimeError vermeli.
+    monkeypatch.setenv("AEGIS_W10_ARMS", "agent_a1,agent_a1_p2")
+    with pytest.raises(RuntimeError, match="agent_a1_p2"):
+        gw10._parse_arms(None)
+    with pytest.raises(RuntimeError, match="agent_a1_p2"):
+        gw10.run_week10(
+            llm=_FakeLLM(),
+            data_dir=fx["data_dir"],
+            out_dir=out_dir,
+            arms=("loc_naive", "agent_a1_p2"),
+            require_input_prefix=fx["data_dir"],
+            sampling_params_cls=sampling_cls,
+        )
+
+    good_patch = (
+        "### FILE: pkg/app.py\n"
+        "<<<<<<< SEARCH\n"
+        "    return user_val\n"
+        "=======\n"
+        "    return str(user_val)\n"
+        ">>>>>>> REPLACE\n"
+    )
+    step_state: dict[str, int] = {"CVE-TEST-0001": 0, "CVE-TEST-0002": 0}
+
+    def _p2_resp_fn(prompt: str, sp: Any) -> tuple[str, str]:
+        del sp
+        vid = "CVE-TEST-0001" if "CVE-TEST-0001" in prompt else "CVE-TEST-0002"
+        step_state[vid] += 1
+        st = step_state[vid]
+        if st == 1:
+            # Ciplak JSON (<tool_call> yok) -p2 modunda kabul edilmeli.
+            return '{"name": "read_file", "arguments": {"path": "pkg/app.py", "start_line": 1, "end_line": 2}}', "stop"
+        return good_patch, "stop"
+
+    monkeypatch.setenv("AEGIS_W10_ARMS", "agent_a1_p2")
+    res = gw10.run_week10(
+        llm=_FakeLLM(response_fn=_p2_resp_fn),
+        data_dir=fx["data_dir"],
+        out_dir=out_dir,
+        require_input_prefix=fx["data_dir"],
+        sampling_params_cls=sampling_cls,
+    )
+    assert res["arms"] == ["agent_a1_p2"]
+    assert not (out_dir / "outputs_w10-loc-naive-t0.jsonl").exists()
+    assert not (out_dir / "outputs_w10-taint-naive-t0.jsonl").exists()
+    assert not (out_dir / "outputs_w10-agent-a1-t0.jsonl").exists()
+
+    p2_file = out_dir / "outputs_w10-agent-a1-t0-p2.jsonl"
+    assert p2_file.is_file()
+    p2_rows = [json.loads(ln) for ln in p2_file.read_text(encoding="utf-8").splitlines() if ln.strip()]
+    assert [r["vuln_id"] for r in p2_rows] == fx["vids"]
+    for rec in p2_rows:
+        assert rec["tool_call_parser"] == A1.TOOL_CALL_PARSER_P2
+        assert rec["n_tool_calls"] == 1
+        assert rec["n_bare_json_tool_calls"] == 1
+        assert rec["vllm_version"] == "0.34.0"
+
+    # Resume tek eksik ornek kaldiginda yalniz onu uretmeli.
+    p2_file.write_text(json.dumps(p2_rows[0]) + "\n", encoding="utf-8", newline="\n")
+    step_state["CVE-TEST-0002"] = 0
+    llm_res = _FakeLLM(response_fn=_p2_resp_fn)
+    gw10.run_week10(
+        llm=llm_res,
+        data_dir=fx["data_dir"],
+        out_dir=out_dir,
+        require_input_prefix=fx["data_dir"],
+        sampling_params_cls=sampling_cls,
+    )
+    resumed_rows = [json.loads(ln) for ln in p2_file.read_text(encoding="utf-8").splitlines() if ln.strip()]
+    assert [r["vuln_id"] for r in resumed_rows] == fx["vids"]
+    assert len(llm_res.calls) == 2  # yalniz CVE-TEST-0002 icin 2 adim
+
+    # OfflineReplayGenerator ile uyumlu.
+    a1_prompts = tmp_path / "a1_p2_prompts.jsonl"
+    a1_prompt_lines = []
+    for vid in fx["vids"]:
+        cwes, summ = A1.load_advisory_info(vid, fx["adv_dir"])
+        a1_prompt_lines.append(json.dumps(A1.build_a1_prompt_record(vid, cwes, summ)))
+    a1_prompts.write_text("\n".join(a1_prompt_lines) + "\n", encoding="utf-8")
+
+    gen_res = PL.generate_patches(
+        a1_prompts,
+        OfflineReplayGenerator(p2_file),
+        db_path=tmp_path / "p2_replay.db",
+        experiment="w10-agent-a1-t0-p2",
+        manifest_path=fx["src_dir"] / "manifest.tsv",
+        src_root=fx["src_dir"],
+        runs_dir=tmp_path / "runs_p2",
+        oracle_version="v2.1",
+    )
+    assert gen_res.n_patch_ready == 2 and gen_res.n_edit_fail == 0
 

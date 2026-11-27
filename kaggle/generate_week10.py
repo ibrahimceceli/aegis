@@ -8,6 +8,7 @@
 # Cikti  : /kaggle/working/outputs_w10-loc-naive-t0.jsonl
 #          /kaggle/working/outputs_w10-taint-naive-t0.jsonl (secildiyse)
 #          /kaggle/working/outputs_w10-agent-a1-t0.jsonl
+#          /kaggle/working/outputs_w10-agent-a1-t0-p2.jsonl (AEGIS_W10_ARMS=agent_a1_p2 modunda yalniz bu kol)
 #
 # Sozlesme: data/results/rq2_rq3/CRITERIA.md Bolum 3 ve Bolum 4.
 # Tum kollar tek Kaggle oturumunda, ayni model ve ornekleme ayarlarinda
@@ -68,7 +69,10 @@ NAIVE_CONFIGS: dict[str, dict[str, Any]] = {
     },
 }
 A1_EXPERIMENT = "w10-agent-a1-t0"
+A1_P2_EXPERIMENT = "w10-agent-a1-t0-p2"
+A1_P2_ARM = "agent_a1_p2"
 ALL_ARMS: tuple[str, ...] = ("loc_naive", "taint_naive", "agent_a1")
+VALID_ARMS: tuple[str, ...] = (*ALL_ARMS, A1_P2_ARM)
 EVIDENCE_FIELDS: tuple[str, ...] = (
     "evidence_arm",
     "evidence_selector",
@@ -289,12 +293,16 @@ def _parse_arms(arms: Sequence[str] | str | None) -> tuple[str, ...]:
     out: list[str] = []
     seen: set[str] = set()
     for arm in items:
-        if arm not in ALL_ARMS:
-            raise ValueError(f"Bilinmeyen Week 10 kolu: {arm!r} (gecerli: {ALL_ARMS})")
+        if arm not in VALID_ARMS:
+            raise ValueError(f"Bilinmeyen Week 10 kolu: {arm!r} (gecerli: {VALID_ARMS})")
         if arm in seen:
             raise ValueError(f"Yinelenen kol: {arm!r}")
         seen.add(arm)
         out.append(arm)
+    if A1_P2_ARM in seen and len(out) > 1:
+        raise RuntimeError(
+            f"{A1_P2_ARM} yalniz basina kosulmalidir; naive kollar veya agent_a1 ile birlikte secilemez"
+        )
     return tuple(out)
 
 
@@ -427,6 +435,7 @@ def load_done_a1(
     model_revision: str,
     vllm_version: str,
     torch_version: str,
+    allow_bare_json: bool = False,
 ) -> tuple[set[str], bool]:
     done: set[str] = set()
     if not out_path.exists():
@@ -460,7 +469,12 @@ def load_done_a1(
                     f"{out_path}:{lineno}: A1 devam uyumsuzlugu (model/ortam/ornekleme farkli)"
                 )
             a1_mod._validate_common_record(rec, f"{out_path}:{lineno}", vid, expected_provider=PROVIDER)
-            a1_mod._validate_a1_trajectory(rec, f"{out_path}:{lineno}", vid)
+            a1_mod._validate_a1_trajectory(
+                rec,
+                f"{out_path}:{lineno}",
+                vid,
+                allow_bare_json=allow_bare_json,
+            )
             done.add(vid)
     return done, _needs_leading_newline(out_path)
 
@@ -641,8 +655,10 @@ def _run_agent_a1_arm(
     model_revision: str,
     vllm_version: str,
     torch_version: str,
+    experiment: str = A1_EXPERIMENT,
+    allow_bare_json: bool = False,
 ) -> tuple[Path, dict[str, int]]:
-    out_path = out_dir / f"outputs_{A1_EXPERIMENT}.jsonl"
+    out_path = out_dir / f"outputs_{experiment}.jsonl"
     usable_set = set(usable_ids)
     done, needs_nl = load_done_a1(
         out_path,
@@ -651,11 +667,12 @@ def _run_agent_a1_arm(
         model_revision=model_revision,
         vllm_version=vllm_version,
         torch_version=torch_version,
+        allow_bare_json=allow_bare_json,
     )
     todo_vids = [v for v in usable_ids if v not in done]
     print(
-        f"\n===== {A1_EXPERIMENT}  (T={TEMPERATURE}, top_p={TOP_P}, seed={SEED}, "
-        f"max_steps={a1_mod.MAX_STEPS}) ====="
+        f"\n===== {experiment}  (T={TEMPERATURE}, top_p={TOP_P}, seed={SEED}, "
+        f"max_steps={a1_mod.MAX_STEPS}, allow_bare_json={allow_bare_json}) ====="
     )
     print(f"toplam ornek: {len(usable_ids)}, uretilecek: {len(todo_vids)}, daha once yapilan: {len(done)}")
 
@@ -708,19 +725,21 @@ def _run_agent_a1_arm(
             context_len=MAX_MODEL_LEN,
             max_new_tokens=MAX_NEW_TOKENS,
             measure_latency=True,
+            allow_bare_json=allow_bare_json,
         )
         needs_nl = _append_jsonl_synced(out_path, [rec], needs_nl)
         done.add(vid)
+        bare_msg = f" bare={rec['n_bare_json_tool_calls']}" if allow_bare_json else ""
         print(
             f"[{idx}/{len(todo_vids)}] {vid}: steps={rec['n_agent_steps']} "
-            f"tools={rec['n_tool_calls']} tok={rec['prompt_tokens']}+{rec['completion_tokens']} "
+            f"tools={rec['n_tool_calls']}{bare_msg} tok={rec['prompt_tokens']}+{rec['completion_tokens']} "
             f"| toplam {time.time() - t_start:.0f} sn"
         )
 
     if len(done) != len(usable_ids):
-        raise RuntimeError(f"{A1_EXPERIMENT}: {len(done)}/{len(usable_ids)} ornek yazildi")
+        raise RuntimeError(f"{experiment}: {len(done)}/{len(usable_ids)} ornek yazildi")
 
-    n_length = n_empty = total_calls = total_pt = total_ct = 0
+    n_length = n_empty = total_calls = total_pt = total_ct = total_bare = 0
     with open(out_path, encoding="utf-8") as f:
         for line in f:
             if not line.strip():
@@ -731,8 +750,10 @@ def _run_agent_a1_arm(
             total_calls += int(rec.get("n_agent_steps") or 0)
             total_pt += int(rec.get("prompt_tokens") or 0)
             total_ct += int(rec.get("completion_tokens") or 0)
+            if allow_bare_json:
+                total_bare += int(rec.get("n_bare_json_tool_calls") or 0)
 
-    stats = {
+    stats: dict[str, int] = {
         "n": len(usable_ids),
         "n_calls": total_calls,
         "finish_length": n_length,
@@ -740,6 +761,8 @@ def _run_agent_a1_arm(
         "prompt_tokens": total_pt,
         "completion_tokens": total_ct,
     }
+    if allow_bare_json:
+        stats["n_bare_json_tool_calls"] = total_bare
     print(
         f"BITTI -> {out_path}  (calls={total_calls}, finish_reason=length: {n_length}/{len(usable_ids)}, "
         f"bos yanit: {n_empty}/{len(usable_ids)})"
@@ -803,6 +826,8 @@ def run_week10(
             outputs.append(out_path)
             summary[exp] = st
         else:
+            is_p2 = arm_key == A1_P2_ARM
+            exp_name = A1_P2_EXPERIMENT if is_p2 else A1_EXPERIMENT
             advisories_dir = find_input_dir("advisories", resolved_data_dir, input_prefix=require_input_prefix)
             manifest_path, src_root = find_manifest_and_src(
                 resolved_data_dir, input_prefix=require_input_prefix
@@ -822,9 +847,11 @@ def run_week10(
                 model_revision=model_revision,
                 vllm_version=vllm_version,
                 torch_version=torch_version,
+                experiment=exp_name,
+                allow_bare_json=is_p2,
             )
             outputs.append(out_path)
-            summary[A1_EXPERIMENT] = st
+            summary[exp_name] = st
 
     print("\nHAFTA 10 BITTI. Indirilecek dosyalar:")
     for p in outputs:

@@ -1189,3 +1189,115 @@ def test_cli_run_determinism_and_overwrite_guard(tmp_path):
     assert cli.main(["run", "--root", str(cli_root), "--out", str(cli_out)]) == 0
     assert cli.main(["run", "--root", str(cli_root), "--out", str(cli_out)]) == 1
     assert cli.main(["run", "--root", str(cli_root), "--out", str(cli_out), "--overwrite"]) == 0
+
+
+def test_agent_a1_p2_separate_secondary_reporting_and_no_p2_identical(tmp_path):
+    d_base = tmp_path / "without_p2"
+    u_base, ip_base, specs_base = _build_synthetic_world(
+        d_base,
+        taint_v2_outcomes={SYNTH_NV[0]: ("plausible", "durable_fix", 2, "clean", "stop")},
+        a1_outcomes={},
+    )
+    b_without = AN.run_analysis(
+        usable32_path=u_base, arm_specs=specs_base, evidence_ip_summary_path=ip_base
+    )
+    assert [h.hypothesis_id for h in b_without.hypotheses] == [
+        "A1_loc",
+        "A2_taint",
+        "A3_pareto",
+        "A3_pareto_k3",
+    ]
+    assert AN.ARM_AGENT_A1_P2 not in b_without.arms
+    assert AN.ARM_AGENT_A1_P2 not in b_without.report_markdown
+    assert "Post-Hoc" not in b_without.report_markdown
+    a3_plain = next(h for h in b_without.hypotheses if h.hypothesis_id == "A3_pareto")
+    assert a3_plain.note == a3_plain.pareto.note
+
+    # -p2 kolu eklendiginde ayri ikincil satir/bolum olarak raporlanir ve ana A1 ile toplanmaz.
+    d_p2 = tmp_path / "with_p2"
+    u_p2, ip_p2, specs_p2 = _build_synthetic_world(
+        d_p2,
+        taint_v2_outcomes={SYNTH_NV[0]: ("plausible", "durable_fix", 2, "clean", "stop")},
+        a1_outcomes={},
+    )
+    p2_spec = _build_single_arm_files(
+        d_p2,
+        arm_name=AN.ARM_AGENT_A1_P2,
+        label="A1 -p2 (post-hoc ayristirici toleransi)",
+        outcomes={
+            SYNTH_NV[0]: ("plausible", "durable_fix", 2, "clean", "stop"),
+            SYNTH_NV[1]: ("plausible", "durable_fix", 2, "clean", "stop"),
+        },
+        is_a1=True,
+        gen_id_start=950,
+    )
+    # -p2 JSONL kayitlarina zorunlu tool_call_parser ve n_bare_json_tool_calls ekle.
+    p2_jsonl = p2_spec.output_jsonl_paths[0]
+    p2_rows = [json.loads(ln) for ln in p2_jsonl.read_text(encoding="utf-8").splitlines() if ln.strip()]
+    for r in p2_rows:
+        r["tool_call_parser"] = AN.TOOL_CALL_PARSER_P2
+        r["n_bare_json_tool_calls"] = 1
+    p2_jsonl.write_text("\n".join(json.dumps(r, sort_keys=True) for r in p2_rows) + "\n", encoding="utf-8", newline="\n")
+
+    b_with = AN.run_analysis(
+        usable32_path=u_p2,
+        arm_specs=[*specs_p2, p2_spec],
+        evidence_ip_summary_path=ip_p2,
+    )
+    assert "%" not in b_with.report_markdown
+    assert [h.hypothesis_id for h in b_with.hypotheses] == [
+        "A1_loc",
+        "A2_taint",
+        "A3_pareto",
+        "A3_pareto_k3",
+        "A3_pareto_p2",
+        "A3_pareto_k3_p2",
+    ]
+    a3_main = next(h for h in b_with.hypotheses if h.hypothesis_id == "A3_pareto")
+    a3_p2 = next(h for h in b_with.hypotheses if h.hypothesis_id == "A3_pareto_p2")
+    assert a3_main.role == "primary"
+    assert a3_main.arm_b == AN.ARM_AGENT_A1
+    assert a3_main.c_b_nv == 0
+    assert "birincil karar" in a3_main.note
+
+    assert a3_p2.role == "secondary"
+    assert a3_p2.arm_b == AN.ARM_AGENT_A1_P2
+    assert a3_p2.c_b_nv == 2
+    assert "post-hoc ayrıştırıcı toleransı" in a3_p2.note
+    # taint_v2 (C=1) vs A1 -p2 (C=2, daha fazla cagri/token) -> A1 Pareto baskin degil ama Durum 4 degis-tokusu (tutmadi) veya Durum 2 (A1 baskin)
+    assert a3_p2.pareto is not None
+
+    # Ana A1 ve -p2 satirlari ayridir ve toplanmaz.
+    assert b_with.arms[AN.ARM_AGENT_A1].durable_nv == 0
+    assert b_with.arms[AN.ARM_AGENT_A1_P2].durable_nv == 2
+    assert b_with.arms[AN.ARM_AGENT_A1_P2].a1_metrics["n_bare_json_tool_calls"] == 32
+    assert f"{AN.ARM_AGENT_A1_P2}\tv2.1\ta1_parser\tn_bare_json_tool_calls\t32\t" in b_with.verdicts_tsv
+    assert "post-hoc ayrıştırıcı toleransı" in b_with.report_markdown
+    assert f"## 8. Post-Hoc Ayrıştırıcı Toleransı (`{AN.ARM_AGENT_A1_P2}`)" in b_with.report_markdown
+
+    # pareto.tsv icinde her iki kol ayri satirda ve kendi durable_fix degerleriyle olmali.
+    par_rows = list(csv.DictReader(b_with.pareto_tsv.splitlines(), delimiter="\t"))
+    a1_par = next(r for r in par_rows if r["arm"] == AN.ARM_AGENT_A1 and r["subset"] == "all_32")
+    p2_par = next(r for r in par_rows if r["arm"] == AN.ARM_AGENT_A1_P2 and r["subset"] == "all_32")
+    assert a1_par["durable_fix_nv"] == "0/15"
+    assert p2_par["durable_fix_nv"] == "2/15"
+
+    # CLI build_default_arm_specs: -p2 dosyasi varsa dahil eder, --omit varsa atlar.
+    cli = _load_cli_module()
+    mvp = d_p2 / "data" / "results" / "mvp"
+    outs = d_p2 / "data" / "outputs"
+    (mvp / AN.ARM_AGENT_A1_P2 / "report").mkdir(parents=True, exist_ok=True)
+    outs.mkdir(parents=True, exist_ok=True)
+    (mvp / AN.ARM_AGENT_A1_P2 / "report" / "patches.tsv").write_text(
+        p2_spec.patches_paths[0].read_text(encoding="utf-8"), encoding="utf-8"
+    )
+    (mvp / AN.ARM_AGENT_A1_P2 / "report" / "meta.tsv").write_text(
+        p2_spec.meta_paths[0].read_text(encoding="utf-8"), encoding="utf-8"
+    )
+    (outs / f"outputs_{AN.ARM_AGENT_A1_P2}.jsonl").write_text(
+        p2_jsonl.read_text(encoding="utf-8"), encoding="utf-8"
+    )
+    auto_specs = cli.build_default_arm_specs(d_p2)
+    assert any(s.name == AN.ARM_AGENT_A1_P2 for s in auto_specs)
+    omit_specs = cli.build_default_arm_specs(d_p2, include_agent_a1_p2=False)
+    assert all(s.name != AN.ARM_AGENT_A1_P2 for s in omit_specs)

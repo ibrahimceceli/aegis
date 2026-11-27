@@ -102,7 +102,13 @@ def _write_dry_fixture(root: Path) -> dict[str, Any]:
     }
 
 
-def _make_dry_generator(vid: str, mode: str, count_fn: A1.MessageCountFn) -> A1.StepGenerateFn:
+def _make_dry_generator(
+    vid: str,
+    mode: str,
+    count_fn: A1.MessageCountFn,
+    *,
+    allow_bare_json: bool = False,
+) -> A1.StepGenerateFn:
     patch_text = (
         "### FILE: pkg/app.py\n"
         "<<<<<<< SEARCH\n"
@@ -115,6 +121,9 @@ def _make_dry_generator(vid: str, mode: str, count_fn: A1.MessageCountFn) -> A1.
     )
     step_idx = {"n": 0}
 
+    def _wrap_call(payload: str) -> str:
+        return payload if allow_bare_json else f"<tool_call>{payload}</tool_call>"
+
     def _gen(messages: list[dict[str, str]], max_tokens: int) -> A1.StepCompletion:
         del max_tokens
         step_idx["n"] += 1
@@ -122,27 +131,27 @@ def _make_dry_generator(vid: str, mode: str, count_fn: A1.MessageCountFn) -> A1.
         pt = count_fn(messages)
         if mode == "explore_early_patch":
             if t == 1:
-                txt = '<tool_call>{"name": "list_files", "arguments": {}}</tool_call>'
+                txt = _wrap_call('{"name": "list_files", "arguments": {}}')
             elif t == 2:
-                txt = '<tool_call>{"name": "search_code", "arguments": {"query": "def render"}}</tool_call>'
+                txt = _wrap_call('{"name": "search_code", "arguments": {"query": "def render"}}')
             elif t == 3:
                 txt = '<tool_call>{"name": "read_file", "arguments": {"path": "pkg/app.py", "start_line": 1, "end_line": 10}}</tool_call>'
             else:
                 txt = patch_text
         elif mode == "forbidden_then_patch":
             if t == 1:
-                txt = '<tool_call>{"name": "read_file", "arguments": {"path": "tests/test_app.py", "start_line": 1, "end_line": 5}}</tool_call>'
+                txt = _wrap_call('{"name": "read_file", "arguments": {"path": "tests/test_app.py", "start_line": 1, "end_line": 5}}')
             elif t == 2:
                 txt = '<tool_call>{"name": "read_file", "arguments": {"path": "../secret.py", "start_line": 1, "end_line": 5}}</tool_call>'
             elif t == 3:
-                txt = '<tool_call>{"name": "read_file", "arguments": {"path": "pkg/app.py", "start_line": 5, "end_line": 7}}</tool_call>'
+                txt = _wrap_call('{"name": "read_file", "arguments": {"path": "pkg/app.py", "start_line": 5, "end_line": 7}}')
             else:
                 txt = patch_text
         elif mode == "forced_step8_patch":
             if t <= 7:
-                txt = (
-                    '<tool_call>{"name": "read_file", "arguments": '
-                    f'{{"path": "pkg/app.py", "start_line": {t}, "end_line": {t}}}}}</tool_call>'
+                txt = _wrap_call(
+                    '{"name": "read_file", "arguments": '
+                    f'{{"path": "pkg/app.py", "start_line": {t}, "end_line": {t}}}}}'
                 )
             else:
                 if A1.FORCED_FINAL_INSTRUCTION not in messages[-1]["content"]:
@@ -150,7 +159,7 @@ def _make_dry_generator(vid: str, mode: str, count_fn: A1.MessageCountFn) -> A1.
                 txt = patch_text
         elif mode == "compaction_then_patch":
             if t <= 6:
-                txt = '<tool_call>{"name": "read_file", "arguments": {"path": "pkg/big.py", "start_line": 1, "end_line": 60}}</tool_call>'
+                txt = _wrap_call('{"name": "read_file", "arguments": {"path": "pkg/big.py", "start_line": 1, "end_line": 60}}')
             else:
                 txt = patch_text
         else:
@@ -166,11 +175,12 @@ def _make_dry_generator(vid: str, mode: str, count_fn: A1.MessageCountFn) -> A1.
     return _gen
 
 
-def _run_dry_once(root: Path) -> dict[str, Any]:
+def _run_dry_once(root: Path, *, allow_bare_json: bool = False) -> dict[str, Any]:
     fx = _write_dry_fixture(root)
     count_fn = A1.wrap_text_counter(_dry_count_text, template_overhead=10)
+    experiment = A1.EXPERIMENT_NAME_P2 if allow_bare_json else A1.EXPERIMENT_NAME
     prompts_path = root / "a1_prompts.jsonl"
-    outputs_path = root / f"outputs_{A1.EXPERIMENT_NAME}.jsonl"
+    outputs_path = root / f"outputs_{experiment}.jsonl"
 
     prompt_lines: list[str] = []
     output_lines: list[str] = []
@@ -195,7 +205,7 @@ def _run_dry_once(root: Path) -> dict[str, Any]:
             cwes=cwes,
             summary=summary,
             repo=repo,
-            generate_fn=_make_dry_generator(vid, mode, count_fn),
+            generate_fn=_make_dry_generator(vid, mode, count_fn, allow_bare_json=allow_bare_json),
             count=count_fn,
             model=A1.MODEL_NAME,
             model_revision="dry-rev-0001",
@@ -205,7 +215,9 @@ def _run_dry_once(root: Path) -> dict[str, Any]:
             context_len=ctx_len,
             max_new_tokens=max_new,
             measure_latency=False,
+            allow_bare_json=allow_bare_json,
         )
+        A1._validate_a1_trajectory(rec, f"dry:{vid}", vid, allow_bare_json=allow_bare_json)
         records_by_vid[vid] = rec
         output_lines.append(json.dumps(rec, ensure_ascii=False, sort_keys=True))
 
@@ -215,6 +227,10 @@ def _run_dry_once(root: Path) -> dict[str, Any]:
         raise A1.A1Error("dry-run t=8 zorunlu sonlandirma sayaclari hatali")
     if records_by_vid["CVE-DRY-A1-04"]["context_compacted"] < 1:
         raise A1.A1Error("dry-run baglam sikistirma tetiklenmedi")
+    if allow_bare_json:
+        total_bare = sum(r["n_bare_json_tool_calls"] for r in records_by_vid.values())
+        if total_bare < 1:
+            raise A1.A1Error("dry-run --p2 bare_json sayaci sifir kaldi")
 
     prompts_path.write_text("\n".join(prompt_lines) + "\n", encoding="utf-8", newline="\n")
     outputs_path.write_text("\n".join(output_lines) + "\n", encoding="utf-8", newline="\n")
@@ -228,7 +244,7 @@ def _run_dry_once(root: Path) -> dict[str, Any]:
         prompts_path,
         OfflineReplayGenerator(outputs_path),
         db_path=db_path,
-        experiment=A1.EXPERIMENT_NAME,
+        experiment=experiment,
         manifest_path=fx["manifest_path"],
         src_root=fx["src_root"],
         runs_dir=runs_dir,
@@ -240,7 +256,7 @@ def _run_dry_once(root: Path) -> dict[str, Any]:
         )
     stage_res = PL.stage_eval(
         db_path=db_path,
-        experiment=A1.EXPERIMENT_NAME,
+        experiment=experiment,
         stage_dir=stage_dir,
         oracle_version="v2.1",
     )
@@ -250,7 +266,7 @@ def _run_dry_once(root: Path) -> dict[str, Any]:
     artifacts: dict[str, bytes] = {
         "a1_prompts.jsonl": prompts_path.read_bytes(),
         outputs_path.name: outputs_path.read_bytes(),
-        "tolerance.tsv": (runs_dir / A1.EXPERIMENT_NAME / "tolerance.tsv").read_bytes(),
+        "tolerance.tsv": (runs_dir / experiment / "tolerance.tsv").read_bytes(),
         "jobs.tsv": stage_res.jobs_tsv.read_bytes(),
         "stage_meta.tsv": stage_res.stage_meta_tsv.read_bytes(),
     }
@@ -258,7 +274,7 @@ def _run_dry_once(root: Path) -> dict[str, Any]:
         rel = dp.relative_to(runs_dir).as_posix()
         artifacts[rel] = dp.read_bytes()
 
-    return {
+    res_dict: dict[str, Any] = {
         "artifacts": artifacts,
         "n_prompts": prep.n_prompts,
         "n_patch_ready": gen_res.n_patch_ready,
@@ -266,14 +282,19 @@ def _run_dry_once(root: Path) -> dict[str, Any]:
         "compacted": records_by_vid["CVE-DRY-A1-04"]["context_compacted"],
         "forbidden_attempts": records_by_vid["CVE-DRY-A1-02"]["n_forbidden_path_attempts"],
     }
+    if allow_bare_json:
+        res_dict["n_bare_json_tool_calls"] = sum(
+            r["n_bare_json_tool_calls"] for r in records_by_vid.values()
+        )
+    return res_dict
 
 
-def run_dry_run() -> dict[str, Any]:
+def run_dry_run(*, allow_bare_json: bool = False) -> dict[str, Any]:
     """Iki ayri TemporaryDirectory'de sentetik A1 + replay kosusu; ciktilar bayt bayt ozdes olmali."""
     with tempfile.TemporaryDirectory(prefix="aegis-a1-dry-a-") as a, \
             tempfile.TemporaryDirectory(prefix="aegis-a1-dry-b-") as b:
-        ra = _run_dry_once(Path(a))
-        rb = _run_dry_once(Path(b))
+        ra = _run_dry_once(Path(a), allow_bare_json=allow_bare_json)
+        rb = _run_dry_once(Path(b), allow_bare_json=allow_bare_json)
 
     if sorted(ra["artifacts"]) != sorted(rb["artifacts"]):
         raise A1.A1Error("dry-run determinizm hatasi: artifact kumeleri farkli")
@@ -281,7 +302,7 @@ def run_dry_run() -> dict[str, Any]:
         if ra["artifacts"][name] != rb["artifacts"][name]:
             raise A1.A1Error(f"dry-run determinizm hatasi: {name} farkli")
 
-    return {
+    summary: dict[str, Any] = {
         "status": "ok",
         "artifacts": sorted(ra["artifacts"]),
         "n_prompts": ra["n_prompts"],
@@ -290,6 +311,10 @@ def run_dry_run() -> dict[str, Any]:
         "compacted_events": ra["compacted"],
         "forbidden_attempts_caught": ra["forbidden_attempts"],
     }
+    if allow_bare_json:
+        summary["experiment"] = A1.EXPERIMENT_NAME_P2
+        summary["n_bare_json_tool_calls"] = ra["n_bare_json_tool_calls"]
+    return summary
 
 
 def build_a1_prompts_file(
@@ -321,21 +346,22 @@ def _build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = ap.add_subparsers(dest="command", required=True)
 
-    sub.add_parser("dry-run", help="Sentetik repo + sahte model + gecici dizin replay kuru kosusu")
+    p_dry = sub.add_parser("dry-run", help="Sentetik repo + sahte model + gecici dizin replay kuru kosusu")
+    p_dry.add_argument("--p2", action="store_true", help="A1 -p2 bare-JSON tolerans modunu sina")
 
     p_bp = sub.add_parser("build-prompts", help="usable32 icin OfflineReplay uyumlu A1 baslangic istem JSONL yaz")
     p_bp.add_argument("--usable32", type=Path, default=ROOT / "data" / "scan" / "usable32.txt")
     p_bp.add_argument("--advisories-dir", type=Path, default=ROOT / "data" / "advisories")
     p_bp.add_argument("--out", type=Path, required=True)
 
-    p_co = sub.add_parser("check-outputs", help="Week 10 naive ve w10-agent-a1-t0 Kaggle ciktilarini denetle")
+    p_co = sub.add_parser("check-outputs", help="Week 10 naive, w10-agent-a1-t0 ve w10-agent-a1-t0-p2 Kaggle ciktilarini denetle")
     p_co.add_argument("--outputs-dir", type=Path, default=ROOT / "data" / "outputs")
     p_co.add_argument("--prompts-dir", type=Path, default=ROOT / "data" / "prompts")
     p_co.add_argument("--usable32", type=Path, default=ROOT / "data" / "scan" / "usable32.txt")
     p_co.add_argument(
         "--arms",
         default="w10-loc-naive-t0,w10-agent-a1-t0",
-        help="Virgulle ayrilmis Week 10 kollari (w10-loc-naive-t0, w10-taint-naive-t0, w10-agent-a1-t0)",
+        help="Virgulle ayrilmis Week 10 kollari (w10-loc-naive-t0, w10-taint-naive-t0, w10-agent-a1-t0, w10-agent-a1-t0-p2)",
     )
     p_co.add_argument("--out", type=Path, default=None)
     p_co.add_argument("--overwrite", action="store_true")
@@ -347,7 +373,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = _build_parser().parse_args(argv)
     try:
         if args.command == "dry-run":
-            res = run_dry_run()
+            res = run_dry_run(allow_bare_json=args.p2)
             print(json.dumps(res, indent=2, sort_keys=True, ensure_ascii=False))
             print("OK dry-run: iki kosu bayt bayt ayni")
             return 0

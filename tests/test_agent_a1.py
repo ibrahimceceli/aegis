@@ -254,6 +254,118 @@ def test_tool_call_parser_cases():
     assert err5 is not None
 
 
+def test_parse_tool_call_p2_bare_json_acceptance_and_rejections():
+    bare_sc = '{"name": "search_code", "arguments": {"query": "x", "path_prefix": ""}}'
+
+    # Varsayilan (allow_bare_json=False): eski davranis birebir korunur.
+    c_off, e_off = A1.parse_tool_call(bare_sc)
+    assert c_off is None and e_off is None
+
+    # allow_bare_json=True: bas/son boslukla tek JSON nesnesi kabul edilir ve bare_json=True isaretlenir.
+    c_on, e_on = A1.parse_tool_call(f"  \n{bare_sc}\n  ", allow_bare_json=True)
+    assert e_on is None and c_on is not None
+    assert c_on.name == "search_code"
+    assert c_on.arguments == {"query": "x", "path_prefix": ""}
+    assert c_on.bare_json is True
+
+    # Etiketli cagri allow_bare_json=True iken de ayni calisir (bare_json=False).
+    c_tag, e_tag = A1.parse_tool_call(f"<tool_call>{bare_sc}</tool_call>", allow_bare_json=True)
+    assert e_tag is None and c_tag is not None
+    assert c_tag.name == "search_code" and c_tag.bare_json is False
+
+    # Red vakalari: cit, iki nesne, onunde/arkasinda metin, name yok, JSON dizi, SEARCH/REPLACE ile karisik.
+    reject_cases = [
+        '```json\n{"name": "list_files", "arguments": {}}\n```',
+        '{"name": "list_files", "arguments": {}}\n{"name": "search_code", "arguments": {"query": "x"}}',
+        'Let me inspect first:\n{"name": "list_files", "arguments": {}}',
+        '{"name": "list_files", "arguments": {}}\nDone.',
+        '{"tool": "list_files", "arguments": {}}',
+        '[{"name": "list_files", "arguments": {}}]',
+        '{"name": "list_files", "arguments": {}}\n### FILE: pkg/app.py\n<<<<<<< SEARCH\na\n=======\nb\n>>>>>>> REPLACE\n',
+    ]
+    for raw in reject_cases:
+        c_bad, e_bad = A1.parse_tool_call(raw, allow_bare_json=True)
+        assert c_bad is None and e_bad is None, f"Reddedilmeliydi: {raw!r}"
+
+    # name tasiyan ama gecersiz arac/arguman iceren ciplak JSON ayni dogrulamadan gecer.
+    c_inv, e_inv = A1.parse_tool_call('{"name": "run_shell", "arguments": {}}', allow_bare_json=True)
+    assert c_inv is None and e_inv is not None
+    c_inv2, e_inv2 = A1.parse_tool_call(
+        '{"name": "read_file", "arguments": {"path": "a.py", "start_line": true}}',
+        allow_bare_json=True,
+    )
+    assert c_inv2 is None and e_inv2 is not None
+
+
+def test_run_agent_a1_p2_counters_and_main_unchanged():
+    repo = A1.A1SourceRepo.from_files("CVE-P2-1", {"pkg/app.py": "def f():\n    return 1\n"})
+    count_fn = _msg_word_counter(10)
+    patch = "### FILE: pkg/app.py\n<<<<<<< SEARCH\n    return 1\n=======\n    return 2\n>>>>>>> REPLACE\n"
+
+    def _make_gen(seq: list[str]):
+        idx = {"t": 0}
+
+        def gen(messages: list[dict[str, str]], max_tokens: int) -> A1.StepCompletion:
+            del max_tokens
+            t = idx["t"]
+            idx["t"] += 1
+            txt = seq[t]
+            return A1.StepCompletion(
+                text=txt,
+                completion_tokens=len(txt.split()),
+                finish_reason="stop",
+                prompt_tokens=count_fn(messages),
+            )
+
+        return gen
+
+    # Ana kol (allow_bare_json=False): yeni -p2 alanlari yazilmaz.
+    main_rec = A1.run_agent_a1(
+        vuln_id="CVE-P2-1",
+        cwes=["CWE-79"],
+        summary="test",
+        repo=repo,
+        generate_fn=_make_gen([
+            '<tool_call>{"name": "list_files", "arguments": {}}</tool_call>',
+            patch,
+        ]),
+        count=count_fn,
+        model_revision="rev1",
+        vllm_version="0.34.0",
+        torch_version="2.4.0",
+        measure_latency=False,
+    )
+    assert "n_bare_json_tool_calls" not in main_rec
+    assert "tool_call_parser" not in main_rec
+
+    # -p2 kolu (allow_bare_json=True): ciplak JSON + etiketli + gecersiz + SEARCH/REPLACE karisik reddi.
+    p2_rec = A1.run_agent_a1(
+        vuln_id="CVE-P2-1",
+        cwes=["CWE-79"],
+        summary="test",
+        repo=repo,
+        generate_fn=_make_gen([
+            '{"name": "search_code", "arguments": {"query": "return 1", "path_prefix": ""}}',
+            '<tool_call>{"name": "read_file", "arguments": {"path": "pkg/app.py", "start_line": 1, "end_line": 2}}</tool_call>',
+            '{"name": "run_shell", "arguments": {}}',
+            patch,
+        ]),
+        count=count_fn,
+        model_revision="rev1",
+        vllm_version="0.34.0",
+        torch_version="2.4.0",
+        measure_latency=False,
+        allow_bare_json=True,
+    )
+    assert p2_rec["tool_call_parser"] == A1.TOOL_CALL_PARSER_P2
+    assert p2_rec["n_tool_calls"] == 2
+    assert p2_rec["n_search_code"] == 1
+    assert p2_rec["n_read_file"] == 1
+    assert p2_rec["n_bare_json_tool_calls"] == 1
+    assert p2_rec["n_invalid_tool_calls"] == 1
+    assert 0 <= p2_rec["n_bare_json_tool_calls"] <= p2_rec["n_tool_calls"]
+
+
 def test_forced_step8_finalization_and_invalid_tool_recovery():
     repo = A1.A1SourceRepo.from_files("CVE-LOOP-1", {"pkg/app.py": "def f():\n    return 1\n"})
     count_fn = _msg_word_counter(10)
@@ -634,3 +746,104 @@ def test_check_week10_outputs_env_mismatch_and_naive_errors(tmp_path: Path):
     loc_path.write_text("\n".join(json.dumps(r) for r in bad_len) + "\n", encoding="utf-8", newline="\n")
     with pytest.raises(A1.A1ValidationError, match="finish_reason='length'"):
         A1.check_week10_outputs(odir, usable32_path=usable, prompts_dir=pdir, arms=("w10-loc-naive-t0",))
+
+
+def test_check_week10_outputs_p2_rules_and_env_warnings(tmp_path: Path, capsys: pytest.CaptureFixture[str]):
+    usable, pdir, odir, usable_ids = _make_valid_week10_fixture(tmp_path)
+
+    # Ana kol ozeti -p2 yokken eski alanlarla kalir.
+    main_sum = A1.check_week10_outputs(odir, usable32_path=usable, prompts_dir=pdir, arms=A1.WEEK10_ARMS)
+    assert "warnings" not in main_sum
+    assert "n_bare_json_tool_calls" not in main_sum["arms"][A1.EXPERIMENT_NAME]
+    assert "tool_call_parser" not in main_sum["arms"][A1.EXPERIMENT_NAME]
+
+    # -p2 cikti dosyasi olustur (ayri Kaggle oturumu ortamiyla).
+    p2_path = odir / f"outputs_{A1.EXPERIMENT_NAME_P2}.jsonl"
+    a1_rows = [
+        json.loads(ln)
+        for ln in (odir / f"outputs_{A1.EXPERIMENT_NAME}.jsonl").read_text(encoding="utf-8").splitlines()
+        if ln.strip()
+    ]
+    p2_rows = [
+        {
+            **r,
+            "model_revision": "rev-w10-p2-session",
+            "torch_version": "2.5.0+cu124",
+            "tool_call_parser": A1.TOOL_CALL_PARSER_P2,
+            "n_bare_json_tool_calls": 1,
+        }
+        for r in a1_rows
+    ]
+    assert len(p2_rows) == len(usable_ids)
+    p2_path.write_text("\n".join(json.dumps(r) for r in p2_rows) + "\n", encoding="utf-8", newline="\n")
+
+    # 1) -p2 tek basina denetlenince gecer; env_cross_checked=False, env_matched=True.
+    p2_only = A1.check_week10_outputs(
+        odir, usable32_path=usable, prompts_dir=pdir, arms=(A1.EXPERIMENT_NAME_P2,)
+    )
+    assert p2_only["status"] == "ok"
+    assert p2_only["env_cross_checked"] is False
+    assert p2_only["env_matched"] is True
+    assert p2_only["arms"][A1.EXPERIMENT_NAME_P2]["tool_call_parser"] == A1.TOOL_CALL_PARSER_P2
+    assert p2_only["arms"][A1.EXPERIMENT_NAME_P2]["n_bare_json_tool_calls"] == 32
+
+    # 2) -p2 ana kollarla birlikte verilince surum farki HATA vermez, acik UYARI uretir.
+    combined = A1.check_week10_outputs(
+        odir,
+        usable32_path=usable,
+        prompts_dir=pdir,
+        arms=("w10-loc-naive-t0", A1.EXPERIMENT_NAME, A1.EXPERIMENT_NAME_P2),
+    )
+    assert combined["status"] == "ok"
+    assert combined["env_cross_checked"] is True
+    assert combined["env_matched"] is False
+    assert len(combined["warnings"]) == 1
+    assert "UYARI:" in combined["warnings"][0]
+    lines = A1.format_week10_check_lines(combined)
+    assert any(ln.startswith("UYARI:") and A1.EXPERIMENT_NAME_P2 in ln for ln in lines)
+
+    cli = _load_cli()
+    assert cli.main([
+        "check-outputs",
+        "--outputs-dir", str(odir),
+        "--prompts-dir", str(pdir),
+        "--usable32", str(usable),
+        "--arms", f"w10-loc-naive-t0,{A1.EXPERIMENT_NAME},{A1.EXPERIMENT_NAME_P2}",
+    ]) == 0
+    captured = capsys.readouterr().out
+    assert "UYARI:" in captured
+
+    # 3) -p2 dogrulama hatalari
+    for bad_row, match in (
+        ({**p2_rows[0], "tool_call_parser": "v1"}, "tool_call_parser="),
+        ({k: v for k, v in p2_rows[0].items() if k != "n_bare_json_tool_calls"}, "n_bare_json_tool_calls"),
+        ({**p2_rows[0], "n_bare_json_tool_calls": 2}, "n_bare_json_tool_calls="),
+        ({**p2_rows[0], "n_bare_json_tool_calls": True}, "n_bare_json_tool_calls="),
+    ):
+        p2_path.write_text(
+            "\n".join(json.dumps(r) for r in [bad_row] + p2_rows[1:]) + "\n",
+            encoding="utf-8",
+            newline="\n",
+        )
+        with pytest.raises(A1.A1ValidationError, match=match):
+            A1.check_week10_outputs(
+                odir, usable32_path=usable, prompts_dir=pdir, arms=(A1.EXPERIMENT_NAME_P2,)
+            )
+
+    # 4) Ana A1 kaydina -p2 alani sizarsa eski kol dogrulamasi reddetmeli.
+    a1_path = odir / f"outputs_{A1.EXPERIMENT_NAME}.jsonl"
+    a1_bad = [{**a1_rows[0], "n_bare_json_tool_calls": 0}] + a1_rows[1:]
+    a1_path.write_text("\n".join(json.dumps(r) for r in a1_bad) + "\n", encoding="utf-8", newline="\n")
+    with pytest.raises(A1.A1ValidationError, match="-p2 alani bulunamaz"):
+        A1.check_week10_outputs(odir, usable32_path=usable, prompts_dir=pdir, arms=(A1.EXPERIMENT_NAME,))
+
+
+def test_cli_dry_run_p2_mode_deterministic():
+    cli = _load_cli()
+    res = cli.run_dry_run(allow_bare_json=True)
+    assert res["status"] == "ok"
+    assert res["experiment"] == A1.EXPERIMENT_NAME_P2
+    assert res["n_prompts"] == 4
+    assert res["n_patch_ready"] == 4
+    assert res["n_bare_json_tool_calls"] > 0
+    assert cli.main(["dry-run", "--p2"]) == 0

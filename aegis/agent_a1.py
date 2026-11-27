@@ -31,6 +31,8 @@ from aegis.generator import canonical_messages_sha256, is_finite_real
 
 MODEL_NAME = "Qwen/Qwen2.5-Coder-32B-Instruct-AWQ"
 EXPERIMENT_NAME = "w10-agent-a1-t0"
+EXPERIMENT_NAME_P2 = "w10-agent-a1-t0-p2"
+TOOL_CALL_PARSER_P2 = "p2-bare-json"
 PROMPT_VERSION = "aegis-agent-a1-v1"
 CONTEXT_STRATEGY = "agent-a1:steps8:b8192"
 DEFAULT_PROVIDER = "kaggle-vllm"
@@ -64,6 +66,7 @@ NAIVE_ARMS: dict[str, tuple[str, str, int, str]] = {
     "w10-taint-naive-t0": ("taint", "naive", 6000, "aegis_evidence_v1_taint_naive_b6000.jsonl"),
 }
 WEEK10_ARMS: tuple[str, ...] = (*NAIVE_ARMS.keys(), EXPERIMENT_NAME)
+VALID_WEEK10_ARMS: tuple[str, ...] = (*WEEK10_ARMS, EXPERIMENT_NAME_P2)
 
 A1_METRIC_KEYS: tuple[str, ...] = (
     "n_agent_steps",
@@ -147,6 +150,7 @@ class ParsedToolCall:
 
     name: str
     arguments: dict[str, Any]
+    bare_json: bool = False
 
 
 def _decode_source_text(raw: bytes) -> str:
@@ -580,30 +584,12 @@ def has_search_replace_block(text: str) -> bool:
     return has_file and has_search
 
 
-def parse_tool_call(text: str) -> tuple[ParsedToolCall | None, str | None]:
-    """Yanittaki tek `<tool_call>{...}</tool_call>` cagrisini ayristirir.
-
-    Donus:
-      - `(ParsedToolCall, None)` : gecerli tek arac cagrisi.
-      - `(None, None)`           : `<tool_call>` etiketi yok.
-      - `(None, error_msg)`      : bozuk, coklu veya gecersiz arac cagrisi.
-    """
-    matches = _TOOL_CALL_RE.findall(text)
-    if not matches:
-        if "<tool_call>" in text or "</tool_call>" in text:
-            return None, "ERROR: invalid tool call: unclosed or malformed <tool_call> tag"
-        return None, None
-    if len(matches) > 1:
-        return None, "ERROR: invalid tool call: emit only one <tool_call> per turn"
-
-    raw_json = matches[0].strip()
-    try:
-        obj = json.loads(raw_json)
-    except json.JSONDecodeError as exc:
-        return None, f"ERROR: invalid tool call JSON: {exc}"
-    if not isinstance(obj, dict):
-        return None, "ERROR: invalid tool call: JSON object expected"
-
+def _validate_tool_call_object(
+    obj: dict[str, Any],
+    *,
+    bare_json: bool = False,
+) -> tuple[ParsedToolCall | None, str | None]:
+    """Ayristirilmis JSON arac nesnesini izin listesi ve arguman tipleriyle dogrular."""
     name = obj.get("name")
     if not isinstance(name, str) or name not in ALLOWED_TOOLS:
         return None, f"ERROR: invalid tool name {name!r}; allowed: {ALLOWED_TOOLS}"
@@ -621,7 +607,7 @@ def parse_tool_call(text: str) -> tuple[ParsedToolCall | None, str | None]:
         prefix = raw_args.get("prefix", "")
         if not isinstance(prefix, str):
             return None, "ERROR: list_files 'prefix' must be a string"
-        return ParsedToolCall(name="list_files", arguments={"prefix": prefix}), None
+        return ParsedToolCall(name="list_files", arguments={"prefix": prefix}, bare_json=bare_json), None
 
     if name == "search_code":
         unknown_keys = set(raw_args) - {"query", "path_prefix"}
@@ -636,6 +622,7 @@ def parse_tool_call(text: str) -> tuple[ParsedToolCall | None, str | None]:
         return ParsedToolCall(
             name="search_code",
             arguments={"query": query, "path_prefix": path_prefix},
+            bare_json=bare_json,
         ), None
 
     # read_file
@@ -654,7 +641,47 @@ def parse_tool_call(text: str) -> tuple[ParsedToolCall | None, str | None]:
     return ParsedToolCall(
         name="read_file",
         arguments={"path": path, "start_line": start_line, "end_line": end_line},
+        bare_json=bare_json,
     ), None
+
+
+def parse_tool_call(
+    text: str,
+    *,
+    allow_bare_json: bool = False,
+) -> tuple[ParsedToolCall | None, str | None]:
+    """Yanittaki tek `<tool_call>{...}</tool_call>` (veya `-p2` kipinde tek ciplak JSON) cagrisini ayristirir.
+
+    Donus:
+      - `(ParsedToolCall, None)` : gecerli tek arac cagrisi.
+      - `(None, None)`           : `<tool_call>` etiketi yok (ve tolerans kuralina uymadi).
+      - `(None, error_msg)`      : bozuk, coklu veya gecersiz arac cagrisi.
+    """
+    matches = _TOOL_CALL_RE.findall(text)
+    if not matches:
+        if "<tool_call>" in text or "</tool_call>" in text:
+            return None, "ERROR: invalid tool call: unclosed or malformed <tool_call> tag"
+        if allow_bare_json and "```" not in text and not has_search_replace_block(text):
+            stripped = text.strip()
+            try:
+                bare_obj = json.loads(stripped)
+            except json.JSONDecodeError:
+                return None, None
+            if isinstance(bare_obj, dict) and "name" in bare_obj:
+                return _validate_tool_call_object(bare_obj, bare_json=True)
+        return None, None
+    if len(matches) > 1:
+        return None, "ERROR: invalid tool call: emit only one <tool_call> per turn"
+
+    raw_json = matches[0].strip()
+    try:
+        obj = json.loads(raw_json)
+    except json.JSONDecodeError as exc:
+        return None, f"ERROR: invalid tool call JSON: {exc}"
+    if not isinstance(obj, dict):
+        return None, "ERROR: invalid tool call: JSON object expected"
+
+    return _validate_tool_call_object(obj, bare_json=False)
 
 
 # ---- Baglam penceresi yoneticisi & ajan dongusu ------------------------------
@@ -681,6 +708,7 @@ class A1AgentSession:
         max_steps: int = MAX_STEPS,
         context_len: int = CONTEXT_LEN,
         max_new_tokens: int = MAX_NEW_TOKENS,
+        allow_bare_json: bool = False,
     ) -> None:
         if isinstance(max_steps, bool) or not isinstance(max_steps, int) or max_steps < 1:
             raise A1Error(f"max_steps >= 1 tamsayi olmali: {max_steps!r}")
@@ -693,6 +721,8 @@ class A1AgentSession:
             or max_new_tokens >= context_len
         ):
             raise A1Error(f"max_new_tokens gecersiz: {max_new_tokens!r}")
+        if not isinstance(allow_bare_json, bool):
+            raise A1Error(f"allow_bare_json bool olmali: {allow_bare_json!r}")
 
         self.vuln_id = _validate_vuln_id(vuln_id)
         self.cwes = list(cwes)
@@ -702,6 +732,7 @@ class A1AgentSession:
         self.max_steps = max_steps
         self.context_len = context_len
         self.max_new_tokens = max_new_tokens
+        self.allow_bare_json = allow_bare_json
         self.prompt_ceiling = context_len - max_new_tokens
 
         self._system_msg = {"role": "system", "content": A1_SYSTEM_PROMPT}
@@ -723,6 +754,7 @@ class A1AgentSession:
         self._n_list_files = 0
         self._n_search_code = 0
         self._n_read_file = 0
+        self._n_bare_json_tool_calls = 0
         self._n_invalid_tool_calls = 0
         self._n_forbidden_path_attempts = 0
         self._step_prompt_tokens: list[int] = []
@@ -945,7 +977,7 @@ class A1AgentSession:
             self._done = True
             return True
 
-        parsed_call, parse_err = parse_tool_call(text)
+        parsed_call, parse_err = parse_tool_call(text, allow_bare_json=self.allow_bare_json)
         if parse_err is not None:
             self._n_invalid_tool_calls += 1
             self._turns.append(_MiddleTurn(step=step_num, assistant_content=text, user_content=parse_err))
@@ -1002,6 +1034,8 @@ class A1AgentSession:
             return False
 
         # Gecerli arac cagrisini calistir.
+        if parsed_call.bare_json:
+            self._n_bare_json_tool_calls += 1
         tool_name = parsed_call.name
         tool_args = parsed_call.arguments
         if tool_name == "list_files":
@@ -1052,7 +1086,7 @@ class A1AgentSession:
         if not self._done:
             raise A1Error(f"{self.vuln_id}: tamamlanmamis oturumdan kayit olusturulamaz")
         n_tools = self._n_list_files + self._n_search_code + self._n_read_file
-        return {
+        rec: dict[str, Any] = {
             "vuln_id": self.vuln_id,
             "sample_idx": 0,
             "model": model,
@@ -1085,6 +1119,10 @@ class A1AgentSession:
             "finish_reasons": list(self._finish_reasons),
             "trajectory": list(self._trajectory),
         }
+        if self.allow_bare_json:
+            rec["tool_call_parser"] = TOOL_CALL_PARSER_P2
+            rec["n_bare_json_tool_calls"] = self._n_bare_json_tool_calls
+        return rec
 
 
 def run_agent_a1(
@@ -1104,6 +1142,7 @@ def run_agent_a1(
     context_len: int = CONTEXT_LEN,
     max_new_tokens: int = MAX_NEW_TOKENS,
     measure_latency: bool = True,
+    allow_bare_json: bool = False,
 ) -> dict[str, Any]:
     """Tek bir `vuln_id` icin A1 kesif dongusunu bastan sona calistirir."""
     session = A1AgentSession(
@@ -1115,6 +1154,7 @@ def run_agent_a1(
         max_steps=max_steps,
         context_len=context_len,
         max_new_tokens=max_new_tokens,
+        allow_bare_json=allow_bare_json,
     )
     t0 = time.monotonic() if measure_latency else 0.0
     while not session.done:
@@ -1359,10 +1399,33 @@ def _validate_naive_arm(
     }
 
 
-def _validate_a1_trajectory(rec: Mapping[str, Any], ctx: str, vid: str) -> None:
+def _validate_a1_trajectory(
+    rec: Mapping[str, Any],
+    ctx: str,
+    vid: str,
+    *,
+    allow_bare_json: bool = False,
+) -> None:
     missing = [k for k in A1_METRIC_KEYS if k not in rec]
     if missing:
         raise A1ValidationError(f"{ctx} ({vid}): A1 alanlari eksik: {missing}")
+
+    if allow_bare_json:
+        parser_ver = rec.get("tool_call_parser")
+        if parser_ver != TOOL_CALL_PARSER_P2:
+            raise A1ValidationError(
+                f"{ctx} ({vid}): tool_call_parser={parser_ver!r} != {TOOL_CALL_PARSER_P2!r}"
+            )
+        if "n_bare_json_tool_calls" not in rec:
+            raise A1ValidationError(
+                f"{ctx} ({vid}): A1 -p2 alanlari eksik: ['n_bare_json_tool_calls']"
+            )
+    else:
+        for forbidden_p2_key in ("tool_call_parser", "n_bare_json_tool_calls"):
+            if forbidden_p2_key in rec:
+                raise A1ValidationError(
+                    f"{ctx} ({vid}): ana A1 kaydinda -p2 alani bulunamaz: {forbidden_p2_key!r}"
+                )
 
     if rec["prompt_version"] != PROMPT_VERSION:
         raise A1ValidationError(
@@ -1395,6 +1458,12 @@ def _validate_a1_trajectory(rec: Mapping[str, Any], ctx: str, vid: str) -> None:
         raise A1ValidationError(
             f"{ctx} ({vid}): n_tool_calls={rec['n_tool_calls']} tutarsiz veya > {MAX_TOOL_CALLS} (sum={tool_sum})"
         )
+    if allow_bare_json:
+        n_bare = rec["n_bare_json_tool_calls"]
+        if not _is_exact_int(n_bare) or not (0 <= n_bare <= rec["n_tool_calls"]):
+            raise A1ValidationError(
+                f"{ctx} ({vid}): n_bare_json_tool_calls={n_bare!r} (0..{rec['n_tool_calls']})"
+            )
 
     step_pts = rec["step_prompt_tokens"]
     step_cts = rec["step_completion_tokens"]
@@ -1512,8 +1581,10 @@ def _validate_a1_arm(
     usable_set: set[str],
     *,
     expected_provider: str,
+    experiment_name: str = EXPERIMENT_NAME,
+    allow_bare_json: bool = False,
 ) -> dict[str, Any]:
-    out_rows, outputs_sha = _read_jsonl_strict(output_path, f"{EXPERIMENT_NAME} cikti")
+    out_rows, outputs_sha = _read_jsonl_strict(output_path, f"{experiment_name} cikti")
     seen_vids: set[str] = set()
     arm_env: tuple[str, str, str] | None = None
     n_length = 0
@@ -1522,6 +1593,8 @@ def _validate_a1_arm(
     total_prompt = 0
     total_completion = 0
     total_compacted = 0
+    total_tool_calls = 0
+    total_bare_json = 0
 
     for lineno, rec in out_rows:
         ctx = f"{output_path}:{lineno}"
@@ -1543,7 +1616,7 @@ def _validate_a1_arm(
         elif row_env != arm_env:
             raise A1ValidationError(f"{ctx} ({vid}): kol ici ortam farkli ({row_env} != {arm_env})")
 
-        _validate_a1_trajectory(rec, ctx, vid)
+        _validate_a1_trajectory(rec, ctx, vid, allow_bare_json=allow_bare_json)
         if rec["finish_reason"] == "length":
             n_length += 1
         if not rec["response"].strip():
@@ -1552,16 +1625,19 @@ def _validate_a1_arm(
         total_prompt += rec["prompt_tokens"]
         total_completion += rec["completion_tokens"]
         total_compacted += rec["context_compacted"]
+        total_tool_calls += rec["n_tool_calls"]
+        if allow_bare_json:
+            total_bare_json += rec["n_bare_json_tool_calls"]
 
     missing = sorted(usable_set - seen_vids)
     if missing:
         raise A1ValidationError(f"{output_path}:1: eksik usable32 kayitlari: {missing}")
 
     assert arm_env is not None
-    return {
+    summary: dict[str, Any] = {
         "status": "ok",
-        "arm": EXPERIMENT_NAME,
-        "experiment": EXPERIMENT_NAME,
+        "arm": experiment_name,
+        "experiment": experiment_name,
         "n": len(usable_set),
         "n_calls": total_calls,
         "prompt_tokens": total_prompt,
@@ -1575,6 +1651,11 @@ def _validate_a1_arm(
         "torch_version": arm_env[2],
         "outputs_sha256": outputs_sha,
     }
+    if allow_bare_json:
+        summary["tool_call_parser"] = TOOL_CALL_PARSER_P2
+        summary["n_tool_calls"] = total_tool_calls
+        summary["n_bare_json_tool_calls"] = total_bare_json
+    return summary
 
 
 def check_week10_outputs(
@@ -1588,13 +1669,15 @@ def check_week10_outputs(
     require_env_match: bool = True,
     expected_provider: str = DEFAULT_PROVIDER,
 ) -> dict[str, Any]:
-    """Week 10 naive ve `w10-agent-a1-t0` Kaggle cikti JSONL paketlerini denetler."""
+    """Week 10 naive, `w10-agent-a1-t0` ve `w10-agent-a1-t0-p2` Kaggle cikti JSONL paketlerini denetler."""
     if not arms:
         raise A1ValidationError("En az bir Week 10 kolu belirtilmeli")
     seen_arms: set[str] = set()
     for arm in arms:
-        if arm not in WEEK10_ARMS:
-            raise A1ValidationError(f"Desteklenmeyen Week 10 kolu: {arm!r} (gecerli: {WEEK10_ARMS})")
+        if arm not in VALID_WEEK10_ARMS:
+            raise A1ValidationError(
+                f"Desteklenmeyen Week 10 kolu: {arm!r} (gecerli: {VALID_WEEK10_ARMS})"
+            )
         if arm in seen_arms:
             raise A1ValidationError(f"Yinelenen kol: {arm!r}")
         seen_arms.add(arm)
@@ -1631,17 +1714,36 @@ def check_week10_outputs(
             summary = _validate_naive_arm(
                 arm, out_path, ppath, usable_set, expected_provider=expected_provider
             )
+        elif arm == EXPERIMENT_NAME_P2:
+            summary = _validate_a1_arm(
+                out_path,
+                usable_set,
+                expected_provider=expected_provider,
+                experiment_name=EXPERIMENT_NAME_P2,
+                allow_bare_json=True,
+            )
         else:
-            summary = _validate_a1_arm(out_path, usable_set, expected_provider=expected_provider)
+            summary = _validate_a1_arm(
+                out_path,
+                usable_set,
+                expected_provider=expected_provider,
+                experiment_name=EXPERIMENT_NAME,
+                allow_bare_json=False,
+            )
 
         arm_summaries[arm] = summary
         envs.append((arm, (summary["model_revision"], summary["vllm_version"], summary["torch_version"])))
 
+    primary_envs = [(a, e) for a, e in envs if a != EXPERIMENT_NAME_P2]
+    p2_envs = [(a, e) for a, e in envs if a == EXPERIMENT_NAME_P2]
+
     env_cross_checked = len(envs) > 1
     env_matched = True
-    if env_cross_checked:
-        arm0, env0 = envs[0]
-        for arm_k, env_k in envs[1:]:
+    warnings_list: list[str] = []
+
+    if len(primary_envs) > 1:
+        arm0, env0 = primary_envs[0]
+        for arm_k, env_k in primary_envs[1:]:
             if env_k != env0:
                 env_matched = False
                 if require_env_match:
@@ -1649,8 +1751,19 @@ def check_week10_outputs(
                         f"Kollar arasi ortam uyusmuyor ({arm0}={env0}, {arm_k}={env_k})"
                     )
 
-    first_env = envs[0][1]
-    return {
+    if p2_envs and primary_envs:
+        # -p2 ayri Kaggle oturumunda kosar: surum farki hata degil, acik uyari olarak raporlanir.
+        p2_arm, p2_env = p2_envs[0]
+        ref_arm, ref_env = primary_envs[0]
+        if p2_env != ref_env:
+            env_matched = False
+            warnings_list.append(
+                f"UYARI: {p2_arm} ayri oturum ortami ana kollardan farkli "
+                f"({ref_arm}={ref_env}, {p2_arm}={p2_env})"
+            )
+
+    first_env = primary_envs[0][1] if primary_envs else envs[0][1]
+    result: dict[str, Any] = {
         "status": "ok",
         "n_usable": len(usable_ids),
         "arms": arm_summaries,
@@ -1663,6 +1776,9 @@ def check_week10_outputs(
         "env_cross_checked": env_cross_checked,
         "env_matched": env_matched,
     }
+    if warnings_list:
+        result["warnings"] = warnings_list
+    return result
 
 
 def format_week10_check_lines(summary: Mapping[str, Any]) -> list[str]:
@@ -1670,11 +1786,18 @@ def format_week10_check_lines(summary: Mapping[str, Any]) -> list[str]:
     lines: list[str] = []
     for arm, info in summary["arms"].items():
         n = info["n"]
+        bare_part = (
+            f", bare_json={info['n_bare_json_tool_calls']}/{info['n_tool_calls']}"
+            if "n_bare_json_tool_calls" in info
+            else ""
+        )
         lines.append(
-            f"OK {arm}: {n}/{n}, calls={info['n_calls']}, "
+            f"OK {arm}: {n}/{n}, calls={info['n_calls']}{bare_part}, "
             f"tokens={info['prompt_tokens']}+{info['completion_tokens']}={info['total_tokens']}, "
             f"finish_length={info['finish_length']}/{n}, empty={info['empty_response']}/{n}"
         )
+    for w in summary.get("warnings", ()):
+        lines.append(w if str(w).startswith("UYARI:") else f"UYARI: {w}")
     lines.append(
         f"OK env: env_cross_checked={summary['env_cross_checked']}, env_matched={summary['env_matched']}"
     )

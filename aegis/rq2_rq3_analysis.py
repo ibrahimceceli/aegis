@@ -55,6 +55,8 @@ ARM_LOC_NAIVE = "w10-loc-naive-t0"
 ARM_TAINT_NAIVE = "w10-taint-naive-t0"
 ARM_K3_TYPED = "w9-k3-typed"
 ARM_AGENT_A1 = "w10-agent-a1-t0"
+ARM_AGENT_A1_P2 = "w10-agent-a1-t0-p2"
+TOOL_CALL_PARSER_P2 = "p2-bare-json"
 
 PARETO_ARM_ORDER: tuple[str, ...] = (
     ARM_TAINT_V2,
@@ -672,6 +674,8 @@ def _analyze_output_jsonls(
     a1_invalid = 0
     a1_forbidden = 0
     a1_compacted = 0
+    a1_bare_json = 0
+    is_a1_p2 = arm_name == ARM_AGENT_A1_P2
 
     for jpath, want_vids in zip(paths, expected_vids_per_file):
         rows = _read_jsonl(jpath, f"{arm_name} output JSONL")
@@ -752,6 +756,22 @@ def _analyze_output_jsonls(
                 for fr in s_frs:
                     if fr not in ("stop", "length"):
                         raise AnalysisError(f"{ctx} ({vid}): gecersiz finish_reason={fr!r}")
+                if is_a1_p2:
+                    if rec.get("tool_call_parser") != TOOL_CALL_PARSER_P2:
+                        raise AnalysisError(
+                            f"{ctx} ({vid}): tool_call_parser={rec.get('tool_call_parser')!r} != {TOOL_CALL_PARSER_P2!r}"
+                        )
+                    n_bare = rec.get("n_bare_json_tool_calls")
+                    if not _is_exact_int(n_bare) or not (0 <= n_bare <= n_tools):
+                        raise AnalysisError(
+                            f"{ctx} ({vid}): n_bare_json_tool_calls={n_bare!r} (0..{n_tools})"
+                        )
+                    a1_bare_json += n_bare
+                elif arm_name == ARM_AGENT_A1:
+                    if "tool_call_parser" in rec or "n_bare_json_tool_calls" in rec:
+                        raise AnalysisError(
+                            f"{ctx} ({vid}): ana A1 kaydinda -p2 alani bulunamaz"
+                        )
                 total_calls += n_steps
                 n_len_here = sum(1 for fr in s_frs if fr == "length")
                 length_calls += n_len_here
@@ -809,6 +829,9 @@ def _analyze_output_jsonls(
             "n_invalid_tool_calls": a1_invalid,
             "n_forbidden_path_attempts": a1_forbidden,
         }
+        if is_a1_p2:
+            a1_metrics["tool_call_parser"] = TOOL_CALL_PARSER_P2
+            a1_metrics["n_bare_json_tool_calls"] = a1_bare_json
 
     return {
         "n_calls": total_calls,
@@ -1378,6 +1401,7 @@ def _eval_pareto_hypothesis(
     nv_ids: Sequence[str],
     *,
     role: str,
+    note_prefix: str | None = None,
 ) -> HypothesisResult:
     st = paired_sign_test(
         arm_x.per_vuln_durable,
@@ -1394,6 +1418,7 @@ def _eval_pareto_hypothesis(
         arm_a1.total_tokens_sum,
         arm_a1.n_calls,
     )
+    note = f"{note_prefix}; {pareto.note}" if note_prefix else pareto.note
     return HypothesisResult(
         hypothesis_id=hyp_id,
         arm_a=arm_x.name,
@@ -1407,7 +1432,7 @@ def _eval_pareto_hypothesis(
         sign_test=st,
         pareto=pareto,
         pre_observed=False,
-        note=pareto.note,
+        note=note,
     )
 
 
@@ -1451,6 +1476,7 @@ def evaluate_hypotheses(
                 pre_observed=False,
             )
         )
+    has_p2 = ARM_AGENT_A1_P2 in arms_by_name
     results.extend([
         _eval_pareto_hypothesis(
             "A3_pareto",
@@ -1458,6 +1484,7 @@ def evaluate_hypotheses(
             arms_by_name[ARM_AGENT_A1],
             nv_sorted,
             role="primary",
+            note_prefix="birincil karar" if has_p2 else None,
         ),
         _eval_pareto_hypothesis(
             "A3_pareto_k3",
@@ -1467,6 +1494,26 @@ def evaluate_hypotheses(
             role="secondary",
         ),
     ])
+    if has_p2:
+        p2_prefix = "post-hoc ayrıştırıcı toleransı (ikincil karar; birincil karar: A3_pareto)"
+        results.extend([
+            _eval_pareto_hypothesis(
+                "A3_pareto_p2",
+                arms_by_name[ARM_TAINT_V2],
+                arms_by_name[ARM_AGENT_A1_P2],
+                nv_sorted,
+                role="secondary",
+                note_prefix=p2_prefix,
+            ),
+            _eval_pareto_hypothesis(
+                "A3_pareto_k3_p2",
+                arms_by_name[ARM_K3_TYPED],
+                arms_by_name[ARM_AGENT_A1_P2],
+                nv_sorted,
+                role="secondary",
+                note_prefix=p2_prefix,
+            ),
+        ])
     return tuple(results)
 
 
@@ -2032,6 +2079,13 @@ def _render_verdicts_tsv(arms: Mapping[str, ArmSummary]) -> str:
                 a.name, a.oracle_version, "tolerance", "delimiter_fixed_rows",
                 a.tolerance_delimiter_fixed_rows, a.n_calls, f"{a.tolerance_delimiter_fixed_rows}/{a.n_calls}",
             ])
+        if a.name == ARM_AGENT_A1_P2 and a.a1_metrics and "n_bare_json_tool_calls" in a.a1_metrics:
+            bare = a.a1_metrics["n_bare_json_tool_calls"]
+            tc = a.a1_metrics["n_tool_calls"]
+            rows.append([
+                a.name, a.oracle_version, "a1_parser", "n_bare_json_tool_calls",
+                bare, tc, f"{bare}/{tc}",
+            ])
     return _tsv_text(cols, rows)
 
 
@@ -2211,6 +2265,13 @@ def _render_report_markdown(
             f"{h.c_a_n32}/{EXPECTED_N_TOTAL} | {h.c_b_n32}/{EXPECTED_N_TOTAL} | "
             f"{st.wins} | {st.losses} | {st.p_value:.6g} | **{h.decision}** | {note_cell} |"
         )
+    if ARM_AGENT_A1_P2 in arms:
+        lines.extend([
+            "",
+            f"- Birincil `A3_pareto` kararı ana `{ARM_AGENT_A1}` koşusuna aittir; "
+            f"`A3_pareto_p2` ve `A3_pareto_k3_p2` ise `{ARM_AGENT_A1_P2}` (post-hoc ayrıştırıcı toleransı) "
+            "için ayrı ikincil değerlendirmelerdir ve ana A1 satırıyla toplanmaz.",
+        ])
 
     lines.extend([
         "",
@@ -2333,6 +2394,75 @@ def _render_report_markdown(
         "5. Plan Bölüm 9'dan sapılarak ölçülebilir `32` örneğin tamamı (`usable32.txt`) ve tek deterministik tohum (`T = 0.0, seed = 0`) kullanılmıştır.",
         "",
     ])
+    if ARM_AGENT_A1_P2 in arms:
+        p2 = arms[ARM_AGENT_A1_P2]
+        a1_main = arms.get(ARM_AGENT_A1)
+        p2_m = p2.a1_metrics or {}
+        a1_m = (a1_main.a1_metrics or {}) if a1_main is not None else {}
+        h_primary = next((h for h in hypotheses if h.hypothesis_id == "A3_pareto"), None)
+        h_p2 = next((h for h in hypotheses if h.hypothesis_id == "A3_pareto_p2"), None)
+        h_k3_p2 = next((h for h in hypotheses if h.hypothesis_id == "A3_pareto_k3_p2"), None)
+
+        lines.extend([
+            f"## 8. Post-Hoc Ayrıştırıcı Toleransı (`{ARM_AGENT_A1_P2}`)",
+            "",
+            f"- Bu bölüm, 2026-11-27 ön kaydındaki **post-hoc ayrıştırıcı toleransı** kuralı (`{TOOL_CALL_PARSER_P2}`) "
+            f"ile ayrı Kaggle oturumunda yeniden üretilen ikincil `{ARM_AGENT_A1_P2}` kolunu raporlar. "
+            f"Ana `{ARM_AGENT_A1}` satırı birincildir; `{ARM_AGENT_A1_P2}` ikincil satır olarak ayrı tutulur ve "
+            "iki kolun sayıları hiçbir tabloda toplanmaz.",
+            "",
+            "| Kol | Rol | Uygulanan (`N`) | `plausible` (`N`) | `durable_fix` (`N_V`) | `durable_fix` (`N`) | Çağrı (`n_calls`) | Toplam Token | Araç Çağrısı | Çıplak JSON Çağrısı | Geçersiz Çağrı |",
+            "|---|---|---|---|---|---|---|---|---|---|---|",
+        ])
+        if a1_main is not None:
+            lines.append(
+                f"| `{a1_main.name}` | birincil | {a1_main.applied_n32}/{a1_main.n_examples} | "
+                f"{a1_main.plausible_n32}/{a1_main.n_examples} | "
+                f"{a1_main.durable_nv}/{EXPECTED_N_VARIANTS} | {a1_main.durable_n32}/{EXPECTED_N_TOTAL} | "
+                f"{a1_main.n_calls} | {_fmt_int_spaced(a1_main.total_tokens_sum)} | "
+                f"{a1_m.get('n_tool_calls', NA)} | 0/{a1_m.get('n_tool_calls', 0)} | "
+                f"{a1_m.get('n_invalid_tool_calls', NA)} |"
+            )
+        p2_tc = p2_m.get("n_tool_calls", 0)
+        p2_bare = p2_m.get("n_bare_json_tool_calls", 0)
+        lines.extend([
+            f"| `{p2.name}` | ikincil (post-hoc ayrıştırıcı toleransı) | {p2.applied_n32}/{p2.n_examples} | "
+            f"{p2.plausible_n32}/{p2.n_examples} | "
+            f"{p2.durable_nv}/{EXPECTED_N_VARIANTS} | {p2.durable_n32}/{EXPECTED_N_TOTAL} | "
+            f"{p2.n_calls} | {_fmt_int_spaced(p2.total_tokens_sum)} | "
+            f"{p2_tc} | {p2_bare}/{p2_tc} | {p2_m.get('n_invalid_tool_calls', NA)} |",
+            "",
+        ])
+        if p2_m:
+            lines.append(
+                f"- `{p2.name}` araç dökümü: toplam adım `{p2_m['n_agent_steps_sum']}` "
+                f"(en küçük `{p2_m['n_agent_steps_min']}`, ortanca `{p2_m['n_agent_steps_median']:.1f}`, en büyük `{p2_m['n_agent_steps_max']}`), "
+                f"`list_files = {p2_m['n_list_files']}`, `search_code = {p2_m['n_search_code']}`, `read_file = {p2_m['n_read_file']}`, "
+                f"çıplak JSON çağrısı `{p2_bare}/{p2_tc}`, bağlam sıkıştırma `{p2_m['context_compacted']}`, "
+                f"yasaklı yol girişimi `{p2_m['n_forbidden_path_attempts']}`."
+            )
+        if h_primary is not None and h_primary.pareto is not None:
+            hp = h_primary.pareto
+            lines.append(
+                f"- Birincil `A3_pareto` kararı (`{h_primary.arm_a}` vs `{h_primary.arm_b}`): **{h_primary.decision}** "
+                f"(Durum {hp.case} `{hp.label}`; `C = {hp.c_x}/{EXPECTED_N_VARIANTS}` vs `{hp.c_a1}/{EXPECTED_N_VARIANTS}`, "
+                f"`T = {_fmt_int_spaced(hp.t_x)}` vs `{_fmt_int_spaced(hp.t_a1)}`, `M = {hp.m_x}` vs `{hp.m_a1}`)."
+            )
+        if h_p2 is not None and h_p2.pareto is not None:
+            hp2 = h_p2.pareto
+            lines.append(
+                f"- İkincil `A3_pareto_p2` kararı (`{h_p2.arm_a}` vs `{h_p2.arm_b}`, post-hoc ayrıştırıcı toleransı): **{h_p2.decision}** "
+                f"(Durum {hp2.case} `{hp2.label}`; `C = {hp2.c_x}/{EXPECTED_N_VARIANTS}` vs `{hp2.c_a1}/{EXPECTED_N_VARIANTS}`, "
+                f"`T = {_fmt_int_spaced(hp2.t_x)}` vs `{_fmt_int_spaced(hp2.t_a1)}`, `M = {hp2.m_x}` vs `{hp2.m_a1}`)."
+            )
+        if h_k3_p2 is not None and h_k3_p2.pareto is not None:
+            hk3 = h_k3_p2.pareto
+            lines.append(
+                f"- İkincil `A3_pareto_k3_p2` kararı (`{h_k3_p2.arm_a}` vs `{h_k3_p2.arm_b}`, post-hoc ayrıştırıcı toleransı): **{h_k3_p2.decision}** "
+                f"(Durum {hk3.case} `{hk3.label}`; `C = {hk3.c_x}/{EXPECTED_N_VARIANTS}` vs `{hk3.c_a1}/{EXPECTED_N_VARIANTS}`, "
+                f"`T = {_fmt_int_spaced(hk3.t_x)}` vs `{_fmt_int_spaced(hk3.t_a1)}`, `M = {hk3.m_x}` vs `{hk3.m_a1}`)."
+            )
+        lines.append("")
     md = "\n".join(lines)
     if "%" in md:
         raise AnalysisError("RQ2_RQ3_SONUC.md icinde yasakli '%' karakteri bulundu (Kural 6 ihlali)")
