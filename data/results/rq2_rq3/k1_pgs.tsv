@@ -64,6 +64,15 @@ w10-agent-a1-t0	v2.1	arm_summary	plausible_unmeasured_n32	ALL	-	0	32	0/32	-	-	-	
 w10-agent-a1-t0	v2.1	arm_summary	variant_defended	ALL	-	0	0	0/0	-	-	-	-	-	-
 w10-agent-a1-t0	v2.1	misleading_patch	misleading_fix_rate_patch	ALL	-	0	0	0/0	-	-	-	-	-	-
 w10-agent-a1-t0	v2.1	misleading_sample	misleading_fix_rate_sample	ALL	-	0	0	0/0	-	-	-	-	-	-
+w10-agent-a1-t0-p2	v2.1	arm_summary	plausible_n32	ALL	-	0	32	0/32	-	-	-	-	-	-
+w10-agent-a1-t0-p2	v2.1	arm_summary	plausible_applied	ALL	-	0	17	0/17	-	-	-	-	-	-
+w10-agent-a1-t0-p2	v2.1	arm_summary	durable_fix_nv	ALL	-	0	15	0/15	-	-	-	-	-	-
+w10-agent-a1-t0-p2	v2.1	arm_summary	durable_fix_n32	ALL	-	0	32	0/32	-	-	-	-	-	-
+w10-agent-a1-t0-p2	v2.1	arm_summary	plausible_unmeasured_n0	ALL	-	0	17	0/17	-	-	-	-	-	-
+w10-agent-a1-t0-p2	v2.1	arm_summary	plausible_unmeasured_n32	ALL	-	0	32	0/32	-	-	-	-	-	-
+w10-agent-a1-t0-p2	v2.1	arm_summary	variant_defended	ALL	-	0	0	0/0	-	-	-	-	-	-
+w10-agent-a1-t0-p2	v2.1	misleading_patch	misleading_fix_rate_patch	ALL	-	0	0	0/0	-	-	-	-	-	-
+w10-agent-a1-t0-p2	v2.1	misleading_sample	misleading_fix_rate_sample	ALL	-	0	0	0/0	-	-	-	-	-	-
 baseline-direct-v2-t0	v2	arm_summary	plausible_n32	ALL	-	3	32	3/32	-	-	-	-	-	-
 baseline-direct-v2-t0	v2	arm_summary	durable_fix_nv	ALL	-	2	15	2/15	-	-	-	-	-	-
 baseline-direct-v2-t0	v2	arm_summary	durable_fix_n32	ALL	-	2	32	2/32	-	-	-	-	-	-

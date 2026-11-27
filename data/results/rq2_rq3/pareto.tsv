@@ -13,5 +13,7 @@ w9-k3-typed	AEGIS-K3 (typed)	all_32	v2.1	0	32	94	1/15	1/32	1/32	560323	17510.1	1
 w9-k3-typed	AEGIS-K3 (typed)	repaired_durable	v2.1	0	1	1	1/15	1/32	-	5640	5640.0	5640.0	748	748.0	748.0	6388	6388.0	6388.0	-	-	-	-	-	-	-	-	-	-	-	-	-	-
 w10-agent-a1-t0	A1 (salt-okunur kesif)	all_32	v2.1	0	32	256	0/15	0/32	0/32	163153	5098.5	5072.0	7837	244.9	238.0	170990	5343.4	5300.5	0/256	0/32	1470.46	0/32	8	8.0	8	0	0	0	0	0	224	0
 w10-agent-a1-t0	A1 (salt-okunur kesif)	repaired_durable	v2.1	0	0	0	0/15	0/32	-	0	-	-	0	-	-	0	-	-	-	-	-	-	-	-	-	-	-	-	-	-	-	-
+w10-agent-a1-t0-p2	A1 -p2 (post-hoc ayristirici toleransi)	all_32	v2.1	0	32	195	0/15	0/32	0/32	212388	6637.1	5404.0	8149	254.7	239.5	220537	6891.8	5697.0	0/195	0/32	1434.34	0/32	3	6.0	8	163	3	111	49	0	0	3
+w10-agent-a1-t0-p2	A1 -p2 (post-hoc ayristirici toleransi)	repaired_durable	v2.1	0	0	0	0/15	0/32	-	0	-	-	0	-	-	0	-	-	-	-	-	-	-	-	-	-	-	-	-	-	-	-
 baseline-direct-v2-t0	tarihsel referans (mukemmel lokalizasyon, v2)	all_32	v2	1	32	32	2/15	2/32	3/32	112990	3530.9	3837.0	7562	236.3	160.5	120552	3767.2	4421.0	-	-	-	-	-	-	-	-	-	-	-	-	-	-
 baseline-direct-v2-t0	tarihsel referans (mukemmel lokalizasyon, v2)	repaired_durable	v2	1	2	2	2/15	2/32	-	3919	1959.5	1959.5	216	108.0	108.0	4135	2067.5	2067.5	-	-	-	-	-	-	-	-	-	-	-	-	-	-

@@ -1,0 +1,34 @@
+{
+  "arms": {
+    "w10-agent-a1-t0-p2": {
+      "arm": "w10-agent-a1-t0-p2",
+      "completion_tokens": 8149,
+      "context_compacted": 0,
+      "empty_response": 0,
+      "experiment": "w10-agent-a1-t0-p2",
+      "finish_length": 0,
+      "model_revision": "1ed0a6145da0ce550c628e8e8b678f51e695995d",
+      "n": 32,
+      "n_bare_json_tool_calls": 163,
+      "n_calls": 195,
+      "n_tool_calls": 163,
+      "outputs_sha256": "3ae340c3531d4b0fbb49cb15f6b35d7ba4e61348b7cc9c2606d6843aa5e9b937",
+      "prompt_tokens": 212388,
+      "status": "ok",
+      "tool_call_parser": "p2-bare-json",
+      "torch_version": "2.14.0+cu130",
+      "total_tokens": 220537,
+      "vllm_version": "0.34.0"
+    }
+  },
+  "env": {
+    "model": "Qwen/Qwen2.5-Coder-32B-Instruct-AWQ",
+    "model_revision": "1ed0a6145da0ce550c628e8e8b678f51e695995d",
+    "torch_version": "2.14.0+cu130",
+    "vllm_version": "0.34.0"
+  },
+  "env_cross_checked": false,
+  "env_matched": true,
+  "n_usable": 32,
+  "status": "ok"
+}

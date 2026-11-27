@@ -1,11 +1,11 @@
 # AEGIS — Hafta 10 Ablasyon Teknik Raporu (RQ2 ve RQ3)
 
-Tarih: 2026-11-27 (İş 5a — ana ablasyon koşuları ve `-p2` ön kayıt yer tutucusu). Kaynaklar: `data/results/rq2_rq3/CRITERIA.md`, `data/results/rq2_rq3/RQ2_RQ3_SONUC.md`, `data/results/rq2_rq3/hypotheses.tsv`, `data/results/rq2_rq3/pareto.tsv`, `data/results/rq2_rq3/k1_pgs.tsv`, `data/results/rq2_rq3/verdicts.tsv`, `data/results/rq2_rq3/summary.json`, `data/results/rq2_rq3/check_outputs_w10.json`, `data/results/mvp/{w10-loc-naive-t0,w10-taint-naive-t0,w10-agent-a1-t0}/report/{summary,patches,meta,funnel}.tsv`, `data/results/evidence_ip/summary.tsv`, `data/results/evidence_baselines/summary.tsv`, `docs/AEGIS_hafta10_kosu.md` ve `STATUS.md`.
+Tarih: 2026-11-27 (İş 5a — ana ablasyon koşuları; İş 5b — `-p2` sonuçları Bölüm 6'ya işlendi). Kaynaklar: `data/results/rq2_rq3/CRITERIA.md`, `data/results/rq2_rq3/RQ2_RQ3_SONUC.md`, `data/results/rq2_rq3/hypotheses.tsv`, `data/results/rq2_rq3/pareto.tsv`, `data/results/rq2_rq3/k1_pgs.tsv`, `data/results/rq2_rq3/verdicts.tsv`, `data/results/rq2_rq3/summary.json`, `data/results/rq2_rq3/check_outputs_w10.json`, `data/results/rq2_rq3/check_outputs_w10_p2.json`, `data/results/mvp/{w10-loc-naive-t0,w10-taint-naive-t0,w10-agent-a1-t0,w10-agent-a1-t0-p2}/report/{summary,patches,meta,funnel}.tsv`, `data/results/evidence_ip/summary.tsv`, `data/results/evidence_baselines/summary.tsv`, `docs/AEGIS_hafta10_kosu.md` ve `STATUS.md`.
 
 - **Kural 1 (Sızdırma yasağı):** Yeni `w10-loc-naive-t0` ve `w10-taint-naive-t0` istem derlemeleri ile `w10-agent-a1-t0` salt-okunur keşif ajanı üretim sırasında `data/variants/`, `payload_expr`, `is_test == "1"` test dosyaları (`823` satır), `patches/` (`fixed/`), `data/aegis.db` ve konteyner günlüklerini (`eval.log`, `run.log`, `run_log_tail`) okumamıştır.
 - **Kural 2 (Ön kayıt değişmezliği):** `data/results/rq2_rq3/CRITERIA.md` içinde dondurulan hipotez metinleri (`A1_loc`, `A2_taint`, `A3_pareto`) ve deterministik karar kuralları ölçümden sonra değiştirilmemiştir; tutmayan hipotezler olduğu gibi raporlanır.
 - **Kural 6 (Ham raporlama):** Bu rapordaki tüm oranlar `pay/payda` ham kesri veya ham tam sayı olarak yazılmıştır; belgenin tamamında yüzde işareti kullanılmamıştır.
-- **Kapsam ve yürütme durumu:** Bu rapor Hafta 10 ablasyon (RQ3) ve salt-okunur keşif ajanı Pareto (RQ2) deneylerinin tasarımını, üç yeni koşunun (`w10-loc-naive-t0`, `w10-taint-naive-t0`, `w10-agent-a1-t0`) `[Kaggle]` + `[K]` (`oracle_version = v2.1`) yürütmesini, devralınan `v2.1` kollarıyla birleşik analiz sonuçlarını ve ana A1 koşusunda gözlenen protokol uyumsuzluğu bulgusunu belgeler. Post-hoc ayrıştırıcı toleransı (`w10-agent-a1-t0-p2`) için Kaggle koşusu henüz yapılmamıştır; Bölüm 6 yalnız ön kayıt özetini içerir.
+- **Kapsam ve yürütme durumu:** Bu rapor Hafta 10 ablasyon (RQ3) ve salt-okunur keşif ajanı Pareto (RQ2) deneylerinin tasarımını, üç yeni koşunun (`w10-loc-naive-t0`, `w10-taint-naive-t0`, `w10-agent-a1-t0`) `[Kaggle]` + `[K]` (`oracle_version = v2.1`) yürütmesini, devralınan `v2.1` kollarıyla birleşik analiz sonuçlarını ve ana A1 koşusunda gözlenen protokol uyumsuzluğu bulgusunu belgeler. Post-hoc ayrıştırıcı toleransıyla ayrı Kaggle oturumunda yeniden koşulan ikincil `w10-agent-a1-t0-p2` kolunun sonuçları Bölüm 6'dadır ve ana sonuçla toplanmaz.
 
 ---
 
@@ -33,6 +33,7 @@ Hafta 10 iki araştırma sorusunu hedefler:
 - **`A1_loc` (`w8-loc-v2-t0-p2` vs `w10-loc-naive-t0`, birincil):** **`tutmadı`** (`0/15` vs `0/15`, `kazanma = 0`, `kaybetme = 0`, `p = 1`; iki kol ayırt edilemedi).
 - **`A2_taint` (`w8-taint-v2-t0-p2` vs `w8-taint-topk-t0-p2`, birincil):** **`tuttu`** (`1/15` vs `0/15`, `kazanma = 1`, `kaybetme = 0`, `p = 1`; Hafta 8 devralımının formel ön kayıtlı sınaması; tek uyumsuz çift `CVE-2021-32839` `taint_topk` kolunda `infra_or_timeout` sınıfındadır). İkincil `A2_taint_naive` (`w8-taint-v2-t0-p2` vs `w10-taint-naive-t0`): **`tuttu`** (`1/15` vs `0/15`, `kazanma = 1`, `kaybetme = 0`, `p = 1`, `infra` uyumsuz yok).
 - **`A3_pareto` (`w8-taint-v2-t0-p2` vs `w10-agent-a1-t0`, birincil):** **`tutmadı`** (Durum 4 — Pareto değiş-tokuşu, karşılıklı baskınlık yok: `AEGIS-1T` `C = 1/15`, `T = 192664`, `M = 32`; `A1` `C = 0/15`, `T = 170990`, `M = 256`; ancak `A1` sonucu `224/224` geçersiz araç çağrısı nedeniyle protokol uyumsuzluğundan gelmektedir). İkincil `A3_pareto_k3` (`w9-k3-typed` vs `w10-agent-a1-t0`): **`tutmadı`** (Durum 4 — Pareto değiş-tokuşu: `AEGIS-K3` `C = 1/15`, `T = 590585`, `M = 94`; `A1` `C = 0/15`, `T = 170990`, `M = 256`).
+- **Post-hoc ayrıştırıcı toleransı (`w10-agent-a1-t0-p2`, ikincil, Bölüm 6):** `A3_pareto_p2` (`w8-taint-v2-t0-p2` vs `w10-agent-a1-t0-p2`) **`tuttu`** (Durum 1 — `AEGIS-1T` üç eksende de baskın: `C = 1/15` vs `0/15`, `T = 192664` vs `220537`, `M = 32` vs `195`); `A3_pareto_k3_p2` (`w9-k3-typed` vs `w10-agent-a1-t0-p2`) **`tutmadı`** (Durum 4: `T = 590585` vs `220537`, `M = 94` vs `195`). Birincil `A3_pareto` kararı değişmez.
 
 ---
 
@@ -184,15 +185,38 @@ Ana `w10-agent-a1-t0` koşusunda elde edilen ajan metrikleri (`summary.json` / `
 
 ## 6. `A1 -p2` (Post-Hoc Ayrıştırıcı Toleransı)
 
-Bu bölüm yalnızca 2026-11-27 tarihli ön kayıt kararının (`STATUS.md` Kararlar) özetini içerir:
+Bu bölüm, 2026-11-27 tarihli ön kayıt kararını (`STATUS.md` Kararlar) ve bu kuralla ayrı Kaggle oturumunda yeniden koşulan ikincil `w10-agent-a1-t0-p2` kolunun sonuçlarını içerir. Bölümdeki bütün sayılar **post-hoc ayrıştırıcı toleransı** altındadır ve ana `w10-agent-a1-t0` sayılarıyla toplanmaz.
+
+### 6.1 Ön Kayıt Özeti
+
 
 - **Ana sonucun korunması:** `w10-agent-a1-t0` olduğu gibi kalır (`224/224` `invalid_tool_call`, `patch_ready 0/32`); DB satırları, `data/outputs/outputs_w10-agent-a1-t0.jsonl` ve `data/results/rq2_rq3/check_outputs_w10.json` üzerine yazılmaz; `CRITERIA.md` ve `A3_pareto` metni değiştirilmez (Kural 2).
 - **Dondurulmuş tolerans kuralı:** Yanıtta `<tool_call>` etiketi hiç yoksa ve yanıtın tamamı (baştaki ve sondaki boşluk hariç) `name` anahtarı taşıyan tek bir JSON nesnesi olarak ayrıştırılıyorsa, bu nesne etiketli çağrıyla aynı doğrulamadan (`ALLOWED_TOOLS`, argüman anahtarları ve tipleri, izin listesi) geçirilir. Kod çiti (` ``` `), birden çok nesne, JSON öncesi/sonrası metin ve `SEARCH/REPLACE` içeren yanıtlar toleransa girmez, mevcut kuralla işlenir. Bu yolla kabul edilen çağrılar `n_bare_json_tool_calls` sayacıyla ayrı tutulur.
 - **Değişmeyenler:** A1 istemi (`aegis_agent_a1_v1.jsonl`, sha `ff97e2b8…`), sistem ve hata iletileri, araçlar ve izin listesi, `max_steps = 8`, bağlam yönetimi, model, `T = 0.0`, `top_p = 1.0`, `n = 1`, `seed = 0`, `CONTEXT_LEN = 8192`, `MAX_NEW_TOKENS = 1536`, `oracle_version = v2.1`. Değişen yalnız ayrıştırıcı ve deney adı (`w10-agent-a1-t0-p2`).
 - **Yöntem ve raporlama kuralı:** Bu değişiklik ölçüm sonrası (post-hoc) eklenmiştir; kural `0/32` sonucu ve `224` yanıt biçimi görüldükten sonra yazılmış olmakla birlikte yalnızca çağrı biçimine bağlıdır, onarım sonucuna bağlı değildir. `-p2` sonucu bilinmeden dondurulmuştur ve `-p2` sonrasında ikinci bir ayar turu yapılmaz. Ana `w10-agent-a1-t0` sonucu birincildir; `-p2` sonucu **"post-hoc ayrıştırıcı toleransı"** ibaresiyle ayrı satır ve ayrı bölümde raporlanır, **ana sonuçla toplanmaz**. `A3_pareto` kararı her biri için ayrı hesaplanır ve birincil karar ana koşununkidir.
-- **Ortam sınırı:** `-p2` ayrı bir Kaggle oturumunda yalnız A1 kolu için koşulacaktır (naive kollar yeniden koşulmaz); `vllm_version`, `torch_version` veya `model_revision` naive kollardan farklı çıkarsa bu durum sınırlılık olarak raporlanır ve `-p2` kendi içinde denetlenir.
+- **Ortam sınırı:** `-p2` ayrı bir Kaggle oturumunda yalnız A1 kolu için koşulmuştur (naive kollar yeniden koşulmadı). `vllm_version = 0.34.0`, `torch_version = 2.14.0+cu130` ve `model_revision = 1ed0a6145da0ce550c628e8e8b678f51e695995d` ana Hafta 10 oturumuyla aynı çıkmıştır; oturum ve parti bileşimi farkı yine sınırlılıktır (Bölüm 8 madde 8).
 
-Sonuç: Bekleniyor (Kaggle koşusu yapılmadı).
+### 6.2 Koşu ve Bütünlük
+
+- **Çıktı denetimi (`check_outputs_w10_p2.json`):** `32/32` kayıt, `tool_call_parser = p2-bare-json`, `n_calls = 195`, `n_tool_calls = 163`, `n_bare_json_tool_calls = 163/163`, `finish_reason=length = 0/32`, boş yanıt `0/32`, bağlam sıkıştırma `0`; `status = ok`, `env_matched = true`.
+- **Aşama A–C:** DB yedeği `data/aegis.db.bak_20261127_before_w10_p2_generate`; `prepare` istem sha `ff97e2b8…` (ana A1 ile aynı); `generate --provider replay` `generated = 32`, `patch_ready = 17`, `edit_fail = 15`, `delimiter_fixed = 0`; `stage-eval` `jobs = 17`.
+- **`[K]`:** Konteyner kodu `HEAD = fbb05a2` `git archive` kopyası; `17/17` iş `status=OK`, `ALL_DONE hata=0 infra=0 infra_timeout=0 infra_other=0`, çıkış kodu `0`.
+- **Aşama D–E:** DB yedeği `data/aegis.db.bak_20261127_before_w10_p2_ingest`; `ingest-eval` `orig=+17`; `report` `gens = 32`, `plausible = 0`, `durable = 0`, `pending = 0`; `report/meta.tsv` `oracle_version = v2.1`, `variant_set = 13b4e5d2…`, `pipeline_sha256 = e81d028b…`, `generator_sha256 = 92f126fe…` (ana kollarla aynı).
+- **Analiz:** `scripts/analyze_rq2_rq3.py run` (`--omit-agent-a1-p2` olmadan) ardışık iki koşuda `6` çıktı dosyasında bayt bayt özdeş sonuç üretmiş, `data/aegis.db` değişmemiştir. Ana satırların sayıları ve kararları değişmemiş, yalnız `A3_pareto` notuna "birincil karar" ibaresi eklenmiştir.
+
+### 6.3 Sonuçlar (Post-Hoc Ayrıştırıcı Toleransı)
+
+| Kol | Rol | Uygulanan (`/32`) | `plausible` (`/32`) | `durable_fix` (`/15`) | `durable_fix` (`/32`) | Çağrı (`M`) | Toplam token (`T`) | Geçerli araç çağrısı | Etiketsiz JSON çağrısı | Geçersiz çağrı |
+|---|---|---|---|---|---|---|---|---|---|---|
+| `w10-agent-a1-t0` | birincil | `0/32` | `0/32` | `0/15` | `0/32` | `256` | `170990` | `0` | `0/0` | `224` |
+| `w10-agent-a1-t0-p2` | ikincil (post-hoc ayrıştırıcı toleransı) | `17/32` | `0/32` | `0/15` | `0/32` | `195` | `220537` | `163` | `163/163` | `0` |
+
+- **Ajan davranışı:** Toplam adım `195` (en küçük `3`, ortanca `6.0`, en büyük `8`; `15/32` örnek `8/8` adım sınırına ulaştı). Araç dökümü `search_code = 111`, `read_file = 49`, `list_files = 3`; yasaklı yol girişimi `3` (izin listesi reddetti); bağlam sıkıştırma `0`. İstem `212388`, tamamlama `8149` token.
+- **Karar sınıfları (`/32`):** `apply_fail 15`, `import_error 2`, `functional_regression 4`, `official_exploit_failed 11`, `infra_or_timeout 0`, `durable_fix 0`. Düzenleme toleransı: `strict_ok 16/195`, `lenient_edits 1/195`, `delimiter_fixed_edits 0/195`. `CVE-2021-32839` (`AEGIS-1T`'nin tek dayanıklı onarımı) `-p2` kolunda `official_exploit_failed` sınıfındadır.
+- **K1/PGS:** Makul yama `0/32` olduğundan PGS ve yanıltıcı onarım oranı hesaplanamamıştır (`0/0`).
+- **`A3_pareto_p2` (ikincil; `w8-taint-v2-t0-p2` vs `w10-agent-a1-t0-p2`):** **`tuttu`** — Durum 1 (`X_pareto_dominant`): `C = 1/15` vs `0/15`, `T = 192664` vs `220537`, `M = 32` vs `195`; `kazanma = 1`, `kaybetme = 0`, `p = 1`.
+- **`A3_pareto_k3_p2` (ikincil; `w9-k3-typed` vs `w10-agent-a1-t0-p2`):** **`tutmadı`** — Durum 4 (`pareto_tradeoff`): `C = 1/15` vs `0/15`, `T = 590585` vs `220537`, `M = 94` vs `195`.
+- **Birincil karar:** `A3_pareto` (`w8-taint-v2-t0-p2` vs `w10-agent-a1-t0`) **`tutmadı`** (Durum 4) olarak kalır; `-p2` kararları ayrı ikincil değerlendirmelerdir.
 
 ---
 
@@ -203,7 +227,8 @@ Elde edilen sayılar temkinli ve sınırlı bir yorum gerektirir:
 - **`A1_loc` (`0/15` vs `0/15`):** Hem `w8-loc-v2-t0-p2` hem `w10-loc-naive-t0` kolunda dayanıklı onarım `0/15` (`0/32`) çıkmıştır (`kazanma = 0`, `kaybetme = 0`, `p = 1`). Karar kuralı `tutmadı` olsa da kayıtlı dil gereği **iki kol ayırt edilemedi**. Çevrimdışı satır kapsamasında `loc:naive` (`357/362`) ve `loc:v2` (`324/362`) yüksek kapsama sağlamış ve her ikisi de `28/32` yamayı uygulatabilmiş olsa da, hiçbiri resmî exploit ve fonksiyonel testleri geçememiştir.
 - **`A2_taint` ve `A2_taint_naive` (`1/15` vs `0/15`):** Birincil `A2_taint` ve ikincil `A2_taint_naive` karar kuralıyla `tuttu` almıştır. Ancak bu karar tek uyumsuz çifte (`CVE-2021-32839`; `kazanma = 1`, `kaybetme = 0`, `p = 1`) dayanmaktadır; istatistiksel güç çok düşüktür. Ayrıca birincil `A2_taint` çifti Hafta 8'den devralınan önceden gözlenmiş veriye dayanır ve `CVE-2021-32839` örneği `w8-taint-topk-t0-p2` kolunda kurulumu bozan sözdizimi hatası nedeniyle `infra_or_timeout` (`infra_error`) sınıfındadır. `taint_naive` kolunda ise `17/32` örnek tohumsuz boş kalmış ve yalnız `11/32` yama uygulanabilmiştir.
 - **`A3_pareto` ve `A3_pareto_k3` (`tutmadı`, Durum 4):** `AEGIS-1T` doğruluk (`1/15` vs `0/15`) ve çağrı (`32` vs `256`) eksenlerinde üstünken toplam token (`192664` vs `170990`) ekseninde `A1`'in gerisindedir (`AEGIS-K3` ise `590585` vs `170990` token ve `94` vs `256` çağrı). Ancak ana `A1` koşusunda `224/224` araç çağrısı `<tool_call>` etiketsiz ham JSON yazdığı için reddedildiğinden (`n_tool_calls = 0`, `patch_ready = 0/32`), Durum 4 sonucu `A1`'in keşif yeteneğini değil protokol uyumsuzluğunu yansıtmaktadır.
-- **K1/PGS ölçülebilirliği:** Yeni üç kolun tamamında makul yama `0/32` olduğundan (`w10-loc-naive-t0`, `w10-taint-naive-t0`, `w10-agent-a1-t0`), yeni kollarda PGS ve yanıltıcı onarım oranı hesaplanamamıştır (`0/0`); ölçülen tek `v2.1` örneği devralınan `CVE-2021-32839`'dur (`2/2`, `PGS = 1.000`, `clean`).
+- **Post-hoc `-p2` (ikincil):** Ayrıştırıcı toleransıyla ajan gerçekten keşif yapmış (`163` geçerli çağrı) ve `17/32` yamayı uygulatabilmiş, fakat makul yama yine `0/32` kalmıştır. Bu kez token (`220537`) ve çağrı (`195`) maliyeti de `AEGIS-1T`'den (`192664`, `32`) yüksektir; bu nedenle ikincil `A3_pareto_p2` Durum 1 (`AEGIS-1T` baskın) çıkmıştır. Doğruluk farkı yine tek örneğe (`CVE-2021-32839`, `p = 1`) dayanır; karar post-hoc ve ikincil olduğu için birincil `A3_pareto` sonucunun yerine geçmez. `AEGIS-K3` karşısında ise token ekseninde `-p2` daha ucuz olduğundan değiş-tokuş (Durum 4) sürer.
+- **K1/PGS ölçülebilirliği:** Yeni üç kolun ve ikincil `w10-agent-a1-t0-p2` kolunun tamamında makul yama `0/32` olduğundan (`w10-loc-naive-t0`, `w10-taint-naive-t0`, `w10-agent-a1-t0`, `w10-agent-a1-t0-p2`), yeni kollarda PGS ve yanıltıcı onarım oranı hesaplanamamıştır (`0/0`); ölçülen tek `v2.1` örneği devralınan `CVE-2021-32839`'dur (`2/2`, `PGS = 1.000`, `clean`).
 
 ---
 
@@ -218,7 +243,7 @@ Elde edilen sayılar temkinli ve sınırlı bir yorum gerektirir:
 5. **Plan Bölüm 9'dan sapma (`N = 32`, `T = 0.0`, `seed = 0`):** Plan Bölüm 9'daki `40–50` örnek ve çoklu tohum/önyükleme yerine ölçülebilir `32` örneğin tamamı, tek deterministik tohum (`T = 0.0, seed = 0`), ham `pay/payda` ve eşleşmiş kesin işaret testi kullanılmıştır (hocaya bilgi verilecektir).
 6. **`CVE-2024-49768` zaman aşımı:** `w10-loc-naive-t0` kolunda `gen_id = 1317` (`CVE-2024-49768`) `rc = 124` (`600` sn) sınırına takılmıştır (aynı CVE Hafta 8'de de zaman aşımına düşmüştü); `CRITERIA.md` gereği yeniden koşulmamış ve `infra_or_timeout` olarak payda içinde tutulmuştur.
 7. **`CVE-2022-3102` advisory eksikliği:** `data/advisories/` altında advisory JSON dosyası bulunmadığından bu örnekte açıklama `(not available)` olarak verilmiştir (`31/32` advisory mevcut).
-8. **Ana `A1` protokol uyumsuzluğu ve `-p2` oturum ayrılığı:** Ana `A1` koşusu `224/224` araç çağrısı `<tool_call>` etiketsiz yazıldığı için `0/32` yamayla kapanmıştır; post-hoc `-p2` ayrıştırıcı toleransı ayrı bir Kaggle oturumunda sonradan koşulacaktır.
+8. **Ana `A1` protokol uyumsuzluğu ve `-p2` oturum ayrılığı:** Ana `A1` koşusu `224/224` araç çağrısı `<tool_call>` etiketsiz yazıldığı için `0/32` yamayla kapanmıştır; post-hoc `-p2` ayrıştırıcı toleransı ayrı bir Kaggle oturumunda sonradan koşulmuştur. Yazılım ortamı (`vllm`, `torch`, `model_revision`) aynı çıksa da oturum ayrıdır ve kural `0/32` sonucu görüldükten sonra yazılmıştır; `-p2` sonuçları bu yüzden yalnız ikincildir.
 9. **`taint_naive` ve `loc_naive` boş bağlam ile kesilme sınırları:** `taint_naive` kolunda `17/32` örnek `empty=no_seed` nedeniyle bağlamsız kalmış (`11/32` yama uygulanabilmiş) ve `2/32` yanıt `finish_reason=length` ile kesilmiştir; `loc_naive` kolunda `1/32` örnek (`CVE-2023-30608`) `empty=none_fit` üretmiştir.
 
 ---
@@ -239,8 +264,11 @@ Ayrıntılı adım adım komutlar [`docs/AEGIS_hafta10_kosu.md`](AEGIS_hafta10_k
 # 3. Aşama A–C, [K] (bash scripts/run_mvp_eval.sh) ve Aşama D–E (her <DENEY> için --oracle-version v2.1)
 #    (prepare -> generate --provider replay -> stage-eval -> [K] -> ingest-eval -> report)
 
-# 4. Birleşik RQ2 + RQ3 analizi (ana koşu için --omit-agent-a1-p2 ile)
-.venv/Scripts/python.exe scripts/analyze_rq2_rq3.py run --out data/results/rq2_rq3 --overwrite --omit-agent-a1-p2
+# 4. A1 -p2: Kaggle (AEGIS_W10_ARMS=agent_a1_p2) sonrası çıktı denetimi, ardından Aşama A–E (docs/AEGIS_hafta10_kosu.md Bölüm 7)
+.venv/Scripts/python.exe scripts/run_agent_a1.py check-outputs --outputs-dir data/outputs --prompts-dir data/prompts --usable32 data/scan/usable32.txt --arms w10-agent-a1-t0-p2 --out data/results/rq2_rq3/check_outputs_w10_p2.json
+
+# 5. Birleşik RQ2 + RQ3 analizi (-p2 dahil; ilk ana çıktı --omit-agent-a1-p2 ile üretilmişti)
+.venv/Scripts/python.exe scripts/analyze_rq2_rq3.py run --out data/results/rq2_rq3 --overwrite
 ```
 
 - **İlgili commit'ler:**

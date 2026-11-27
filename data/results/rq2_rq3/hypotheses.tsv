@@ -2,5 +2,7 @@ hypothesis_id	arm_a	arm_b	role	decision	c_a_nv	c_b_nv	c_a_n32	c_b_n32	kazanma	ka
 A1_loc	w8-loc-v2-t0-p2	w10-loc-naive-t0	primary	tutmadı	0/15	0/15	0/32	0/32	0	0	0	1	-	-	-	-	-	-	-	-	-	0	iki kol ayırt edilemedi
 A2_taint	w8-taint-v2-t0-p2	w8-taint-topk-t0-p2	primary	tuttu	1/15	0/15	1/32	0/32	1	0	1	1	CVE-2021-32839	-	CVE-2021-32839	-	-	-	-	-	-	1	kazanma=1, kaybetme=0; Hafta 8 devraliminin formel on kayitli sinamasi
 A2_taint_naive	w8-taint-v2-t0-p2	w10-taint-naive-t0	secondary	tuttu	1/15	0/15	1/32	0/32	1	0	1	1	CVE-2021-32839	-	-	-	-	-	-	-	-	0	kazanma=1, kaybetme=0
-A3_pareto	w8-taint-v2-t0-p2	w10-agent-a1-t0	primary	tutmadı	1/15	0/15	1/32	0/32	1	0	1	1	CVE-2021-32839	-	-	4	pareto_tradeoff	192664	170990	32	256	0	Pareto degis-tokusu (karsilikli baskinlik yok)
+A3_pareto	w8-taint-v2-t0-p2	w10-agent-a1-t0	primary	tutmadı	1/15	0/15	1/32	0/32	1	0	1	1	CVE-2021-32839	-	-	4	pareto_tradeoff	192664	170990	32	256	0	birincil karar; Pareto degis-tokusu (karsilikli baskinlik yok)
 A3_pareto_k3	w9-k3-typed	w10-agent-a1-t0	secondary	tutmadı	1/15	0/15	1/32	0/32	1	0	1	1	CVE-2021-32839	-	-	4	pareto_tradeoff	590585	170990	94	256	0	Pareto degis-tokusu (karsilikli baskinlik yok)
+A3_pareto_p2	w8-taint-v2-t0-p2	w10-agent-a1-t0-p2	secondary	tuttu	1/15	0/15	1/32	0/32	1	0	1	1	CVE-2021-32839	-	-	1	X_pareto_dominant	192664	220537	32	195	0	post-hoc ayrıştırıcı toleransı (ikincil karar; birincil karar: A3_pareto); X tum eksenlerde en az A1 kadar iyi ve en az birinde kesin ustun
+A3_pareto_k3_p2	w9-k3-typed	w10-agent-a1-t0-p2	secondary	tutmadı	1/15	0/15	1/32	0/32	1	0	1	1	CVE-2021-32839	-	-	4	pareto_tradeoff	590585	220537	94	195	0	post-hoc ayrıştırıcı toleransı (ikincil karar; birincil karar: A3_pareto); Pareto degis-tokusu (karsilikli baskinlik yok)
