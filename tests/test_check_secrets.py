@@ -97,6 +97,7 @@ def test_anthropic_key_not_double_reported_as_openai():
         "sha: df99811234567890123ab",  # hex içinde 11 rakam
         "boyut: 12345678901",  # sağlama tutmayan 11 haneli sayı
         f"oran: {TCKN}.5",  # ondalık sayı
+        "secret_key='youRSECRETKEYzZzZ'",  # upstream internetarchive/files.py örneği
     ],
 )
 def test_ignores(text):

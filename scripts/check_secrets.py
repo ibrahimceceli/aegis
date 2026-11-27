@@ -86,7 +86,9 @@ PLACEHOLDER_RE = re.compile(
     r"(?i)^(?:x{4,}|\*{4,}|\.{3,}|<[^>]*>|\$\{[^}]*\}|\{\{[^}]*\}\}|%\([^)]*\)s"
     r"|changeme|placeholder|redacted|your[_-][a-z_-]+"
     # Belge örneği: amqp://user:password@host gibi.
-    r"|\[?:?(?:password|passwd|pass|pwd|secret|token)\]?)$"
+    r"|\[?:?(?:password|passwd|pass|pwd|secret|token)\]?"
+    # Upstream internetarchive/files.py docstring örneği (CVE-2025-58438).
+    r"|yoursecretkeyzzzz)$"
 )
 PLACEHOLDER_KINDS = {"generic_secret", "url_credentials"}
 
