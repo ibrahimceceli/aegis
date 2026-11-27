@@ -1,0 +1,56 @@
+{
+  "arms": {
+    "typed": {
+      "empty_response": 0,
+      "empty_response_vuln_ids": [],
+      "experiment": "w9-k3-typed-t0-r3",
+      "finish_length": 1,
+      "finish_length_vuln_ids": [
+        "GHSA-3gf5-cxq9-w223"
+      ],
+      "finish_reason_counts": {
+        "length": 1,
+        "stop": 30
+      },
+      "model": "Qwen/Qwen2.5-Coder-32B-Instruct-AWQ",
+      "model_revision": "1ed0a6145da0ce550c628e8e8b678f51e695995d",
+      "n": 31,
+      "outputs_sha256": "e943a185c764c1cbc0de5e3eccfa62796e532e547275d777edd89881fbd70f16",
+      "prev_report_sha256": "830f2917f00111b2708850e5b0438ffebab282a569f17cafb4308e5bcccf8c08",
+      "prompts_sha256": "90afc1647e41987aa361deb6c8c26d99779a9a3b43b606f4364c6ac62b66ff8d",
+      "status": "ok",
+      "torch_version": "2.14.0+cu130",
+      "vllm_version": "0.34.0"
+    },
+    "untyped": {
+      "empty_response": 0,
+      "empty_response_vuln_ids": [],
+      "experiment": "w9-k3-untyped-t0-r3",
+      "finish_length": 0,
+      "finish_length_vuln_ids": [],
+      "finish_reason_counts": {
+        "length": 0,
+        "stop": 31
+      },
+      "model": "Qwen/Qwen2.5-Coder-32B-Instruct-AWQ",
+      "model_revision": "1ed0a6145da0ce550c628e8e8b678f51e695995d",
+      "n": 31,
+      "outputs_sha256": "0cda5c984e39355a58d02568aff2dcaab698d626234fb5d33da03a3b24c8f7d3",
+      "prev_report_sha256": "b24628df6b1ed7d3051aa6380c2e5f10166ae1c697cc1b1c88909d50e0b4a634",
+      "prompts_sha256": "e3f7760aab24705f806d591eb5bf94f61654d9e9c7b046e148bf232215002482",
+      "status": "ok",
+      "torch_version": "2.14.0+cu130",
+      "vllm_version": "0.34.0"
+    }
+  },
+  "env": {
+    "model": "Qwen/Qwen2.5-Coder-32B-Instruct-AWQ",
+    "model_revision": "1ed0a6145da0ce550c628e8e8b678f51e695995d",
+    "torch_version": "2.14.0+cu130",
+    "vllm_version": "0.34.0"
+  },
+  "env_cross_checked": true,
+  "prev_summary_env_checked": true,
+  "prev_summary_sha256": "6cc8b815cde8770bb2859316df88afeef62f6ff62c5331b94bb31a1b47187a03",
+  "round": 3
+}

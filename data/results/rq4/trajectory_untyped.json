@@ -1,0 +1,92 @@
+{
+  "arm": "untyped",
+  "experiments": [
+    "w8-taint-v2-t0-p2",
+    "w9-k3-untyped-t0-r2",
+    "w9-k3-untyped-t0-r3"
+  ],
+  "final_counts": {
+    "apply_fail": 5,
+    "durable_fix": 1,
+    "functional_regression": 12,
+    "official_exploit_failed": 14
+  },
+  "final_durable_fix": "1/32",
+  "k": 3,
+  "n": 32,
+  "per_round": [
+    {
+      "durable_fix": "1/32",
+      "experiment": "w8-taint-v2-t0-p2",
+      "n_active_after": "31/32",
+      "n_generated": "32/32",
+      "n_terminal_stopped": "0/32",
+      "round": 1,
+      "state_counts": {
+        "apply_fail": 3,
+        "durable_fix": 1,
+        "functional_regression": 11,
+        "official_exploit_failed": 17
+      }
+    },
+    {
+      "durable_fix": "1/32",
+      "experiment": "w9-k3-untyped-t0-r2",
+      "n_active_after": "31/32",
+      "n_generated": "31/32",
+      "n_terminal_stopped": "1/32",
+      "round": 2,
+      "state_counts": {
+        "apply_fail": 6,
+        "durable_fix": 1,
+        "functional_regression": 10,
+        "official_exploit_failed": 15
+      }
+    },
+    {
+      "durable_fix": "1/32",
+      "experiment": "w9-k3-untyped-t0-r3",
+      "n_active_after": "31/32",
+      "n_generated": "31/32",
+      "n_terminal_stopped": "1/32",
+      "round": 3,
+      "state_counts": {
+        "apply_fail": 5,
+        "durable_fix": 1,
+        "functional_regression": 12,
+        "official_exploit_failed": 14
+      }
+    }
+  ],
+  "skipped_rounds": [],
+  "transitions": {
+    "r1_to_r2": {
+      "apply_fail": {
+        "apply_fail": 3
+      },
+      "functional_regression": {
+        "apply_fail": 2,
+        "functional_regression": 8,
+        "official_exploit_failed": 1
+      },
+      "official_exploit_failed": {
+        "apply_fail": 1,
+        "functional_regression": 2,
+        "official_exploit_failed": 14
+      }
+    },
+    "r2_to_r3": {
+      "apply_fail": {
+        "apply_fail": 4,
+        "functional_regression": 2
+      },
+      "functional_regression": {
+        "functional_regression": 10
+      },
+      "official_exploit_failed": {
+        "apply_fail": 1,
+        "official_exploit_failed": 14
+      }
+    }
+  }
+}

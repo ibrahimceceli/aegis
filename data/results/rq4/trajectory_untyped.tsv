@@ -1,0 +1,33 @@
+vuln_id	class_r1	class_r2	class_r3	final_class	stop_round	gen_r1	gen_r2	gen_r3
+CVE-2018-7753	apply_fail	apply_fail	functional_regression	functional_regression		703	1214	1276
+CVE-2019-10800	functional_regression	functional_regression	functional_regression	functional_regression		704	1215	1277
+CVE-2021-32839	durable_fix	terminal_stopped	terminal_stopped	durable_fix	1	705		
+CVE-2022-3102	official_exploit_failed	official_exploit_failed	official_exploit_failed	official_exploit_failed		706	1216	1278
+CVE-2023-30608	official_exploit_failed	official_exploit_failed	official_exploit_failed	official_exploit_failed		707	1217	1279
+CVE-2023-47163	official_exploit_failed	official_exploit_failed	official_exploit_failed	official_exploit_failed		708	1218	1280
+CVE-2023-6681	official_exploit_failed	official_exploit_failed	official_exploit_failed	official_exploit_failed		709	1219	1281
+CVE-2024-28102	apply_fail	apply_fail	apply_fail	apply_fail		710	1220	1282
+CVE-2024-42353	functional_regression	functional_regression	functional_regression	functional_regression		711	1221	1283
+CVE-2024-4340	official_exploit_failed	functional_regression	functional_regression	functional_regression		712	1222	1284
+CVE-2024-49768	official_exploit_failed	official_exploit_failed	official_exploit_failed	official_exploit_failed		713	1223	1285
+CVE-2024-52303	official_exploit_failed	official_exploit_failed	apply_fail	apply_fail		714	1224	1286
+CVE-2024-53861	functional_regression	functional_regression	functional_regression	functional_regression		715	1225	1287
+CVE-2024-53981	official_exploit_failed	official_exploit_failed	official_exploit_failed	official_exploit_failed		716	1226	1288
+CVE-2024-55655	functional_regression	apply_fail	functional_regression	functional_regression		717	1227	1289
+CVE-2024-56201	functional_regression	functional_regression	functional_regression	functional_regression		718	1228	1290
+CVE-2024-56326	functional_regression	functional_regression	functional_regression	functional_regression		719	1229	1291
+CVE-2024-6844	official_exploit_failed	official_exploit_failed	official_exploit_failed	official_exploit_failed		720	1230	1292
+CVE-2024-6866	official_exploit_failed	official_exploit_failed	official_exploit_failed	official_exploit_failed		721	1231	1293
+CVE-2025-24359	official_exploit_failed	official_exploit_failed	official_exploit_failed	official_exploit_failed		722	1232	1294
+CVE-2025-27516	official_exploit_failed	functional_regression	functional_regression	functional_regression		723	1233	1295
+CVE-2025-43859	functional_regression	functional_regression	functional_regression	functional_regression		724	1234	1296
+CVE-2025-46656	official_exploit_failed	official_exploit_failed	official_exploit_failed	official_exploit_failed		725	1235	1297
+CVE-2025-48994	functional_regression	functional_regression	functional_regression	functional_regression		726	1236	1298
+CVE-2025-57804	functional_regression	functional_regression	functional_regression	functional_regression		727	1237	1299
+CVE-2025-58438	functional_regression	official_exploit_failed	official_exploit_failed	official_exploit_failed		728	1238	1300
+CVE-2025-59420	functional_regression	apply_fail	apply_fail	apply_fail		729	1239	1301
+CVE-2025-59940	official_exploit_failed	official_exploit_failed	official_exploit_failed	official_exploit_failed		730	1240	1302
+CVE-2025-61920	official_exploit_failed	official_exploit_failed	official_exploit_failed	official_exploit_failed		731	1241	1303
+CVE-2025-62800	apply_fail	apply_fail	apply_fail	apply_fail		732	1242	1304
+GHSA-3gf5-cxq9-w223	official_exploit_failed	apply_fail	apply_fail	apply_fail		733	1243	1305
+GHSA-4r9r-ch6f-vxmx	official_exploit_failed	official_exploit_failed	official_exploit_failed	official_exploit_failed		734	1244	1306

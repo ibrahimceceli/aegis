@@ -1,0 +1,5 @@
+key	value
+experiment	w9-k3-typed-t0-r3
+oracle_version_target	v2.1
+jobs_tsv_sha256	3136b8abc7d3fbd0e68f169dbceca56b25155392f595ae3133387739e59519e6
+n_jobs	26

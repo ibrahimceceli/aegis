@@ -1,0 +1,11 @@
+experiment	oracle_version	verdict_class	count	denominator
+w9-k3-typed-t0-r3	v2.1	apply_fail	5	31
+w9-k3-typed-t0-r3	v2.1	import_error	1	31
+w9-k3-typed-t0-r3	v2.1	functional_regression	16	31
+w9-k3-typed-t0-r3	v2.1	official_exploit_failed	9	31
+w9-k3-typed-t0-r3	v2.1	variant_exploit_failed	0	31
+w9-k3-typed-t0-r3	v2.1	new_static_vulnerability	0	31
+w9-k3-typed-t0-r3	v2.1	durable_fix	0	31
+w9-k3-typed-t0-r3	v2.1	plausible_unmeasured	0	31
+w9-k3-typed-t0-r3	v2.1	infra_or_timeout	0	31
+w9-k3-typed-t0-r3	v2.1	pending	0	31
