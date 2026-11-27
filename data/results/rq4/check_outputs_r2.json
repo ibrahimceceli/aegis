@@ -1,0 +1,52 @@
+{
+  "arms": {
+    "typed": {
+      "empty_response": 0,
+      "empty_response_vuln_ids": [],
+      "experiment": "w9-k3-typed-t0-r2",
+      "finish_length": 0,
+      "finish_length_vuln_ids": [],
+      "finish_reason_counts": {
+        "length": 0,
+        "stop": 31
+      },
+      "model": "Qwen/Qwen2.5-Coder-32B-Instruct-AWQ",
+      "model_revision": "1ed0a6145da0ce550c628e8e8b678f51e695995d",
+      "n": 31,
+      "outputs_sha256": "1435c08ea54223a5590559e1923ae56e3af4add6b3b90ade5572f791e6f8ebe3",
+      "prev_report_sha256": "7c90c0cf949c8490373f127cf70442dbc1cfb6f442f156b93a0910f8da8b6c49",
+      "prompts_sha256": "73ba4c1fbb2194f045f1b6ebddc78a11d99be6fc1661e6fc9229460cf5fbca3b",
+      "status": "ok",
+      "torch_version": "2.14.0+cu130",
+      "vllm_version": "0.34.0"
+    },
+    "untyped": {
+      "empty_response": 0,
+      "empty_response_vuln_ids": [],
+      "experiment": "w9-k3-untyped-t0-r2",
+      "finish_length": 0,
+      "finish_length_vuln_ids": [],
+      "finish_reason_counts": {
+        "length": 0,
+        "stop": 31
+      },
+      "model": "Qwen/Qwen2.5-Coder-32B-Instruct-AWQ",
+      "model_revision": "1ed0a6145da0ce550c628e8e8b678f51e695995d",
+      "n": 31,
+      "outputs_sha256": "973670c91e68ba1ba28e0f6c58d48b39634c2fc373762e9472666ea48e250974",
+      "prev_report_sha256": "7c90c0cf949c8490373f127cf70442dbc1cfb6f442f156b93a0910f8da8b6c49",
+      "prompts_sha256": "400b1a959997dd27535de1c94b988a5c2e2af1b39882f8d1af7da40c0ec7b40f",
+      "status": "ok",
+      "torch_version": "2.14.0+cu130",
+      "vllm_version": "0.34.0"
+    }
+  },
+  "env": {
+    "model": "Qwen/Qwen2.5-Coder-32B-Instruct-AWQ",
+    "model_revision": "1ed0a6145da0ce550c628e8e8b678f51e695995d",
+    "torch_version": "2.14.0+cu130",
+    "vllm_version": "0.34.0"
+  },
+  "env_cross_checked": true,
+  "round": 2
+}
