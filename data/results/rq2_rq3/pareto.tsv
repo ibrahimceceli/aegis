@@ -1,0 +1,17 @@
+arm	label	subset	oracle_version	is_historical	n_examples	n_calls	durable_fix_nv	durable_fix_n32	plausible_n32	prompt_tokens_sum	prompt_tokens_mean	prompt_tokens_median	completion_tokens_sum	completion_tokens_mean	completion_tokens_median	total_tokens_sum	total_tokens_mean	total_tokens_median	finish_length_per_call	finish_length_per_sample	batch_wall_s	n_empty	n_agent_steps_min	n_agent_steps_median	n_agent_steps_max	n_tool_calls	n_list_files	n_search_code	n_read_file	context_compacted	n_invalid_tool_calls	n_forbidden_path_attempts
+w8-taint-v2-t0-p2	taint_v2 (AEGIS-1T)	all_32	v2.1	0	32	32	1/15	1/32	1/32	179903	5622.0	5729.0	12761	398.8	197.5	192664	6020.8	6117.5	1/32	1/32	1693.13	0/32	-	-	-	-	-	-	-	-	-	-
+w8-taint-v2-t0-p2	taint_v2 (AEGIS-1T)	repaired_durable	v2.1	0	1	1	1/15	1/32	-	5640	5640.0	5640.0	748	748.0	748.0	6388	6388.0	6388.0	-	-	-	-	-	-	-	-	-	-	-	-	-	-
+w8-taint-topk-t0-p2	taint_topk	all_32	v2.1	0	32	32	0/15	0/32	0/32	176692	5521.6	5686.5	12130	379.1	229.0	188822	5900.7	6050.0	1/32	1/32	1610.99	0/32	-	-	-	-	-	-	-	-	-	-
+w8-taint-topk-t0-p2	taint_topk	repaired_durable	v2.1	0	0	0	0/15	0/32	-	0	-	-	0	-	-	0	-	-	-	-	-	-	-	-	-	-	-	-	-	-	-	-
+w8-loc-v2-t0-p2	loc_v2	all_32	v2.1	0	32	32	0/15	0/32	0/32	179158	5598.7	5687.0	9358	292.4	225.5	188516	5891.1	6027.5	0/32	0/32	1402.22	0/32	-	-	-	-	-	-	-	-	-	-
+w8-loc-v2-t0-p2	loc_v2	repaired_durable	v2.1	0	0	0	0/15	0/32	-	0	-	-	0	-	-	0	-	-	-	-	-	-	-	-	-	-	-	-	-	-	-	-
+w10-loc-naive-t0	loc_naive	all_32	v2.1	0	32	32	0/15	0/32	0/32	167988	5249.6	5638.5	8736	273.0	223.5	176724	5522.6	5828.5	0/32	0/32	1400.62	1/32	-	-	-	-	-	-	-	-	-	-
+w10-loc-naive-t0	loc_naive	repaired_durable	v2.1	0	0	0	0/15	0/32	-	0	-	-	0	-	-	0	-	-	-	-	-	-	-	-	-	-	-	-	-	-	-	-
+w10-taint-naive-t0	taint_naive	all_32	v2.1	0	32	32	0/15	0/32	0/32	88832	2776.0	232.0	10903	340.7	157.0	99735	3116.7	1737.0	2/32	2/32	1026.21	17/32	-	-	-	-	-	-	-	-	-	-
+w10-taint-naive-t0	taint_naive	repaired_durable	v2.1	0	0	0	0/15	0/32	-	0	-	-	0	-	-	0	-	-	-	-	-	-	-	-	-	-	-	-	-	-	-	-
+w9-k3-typed	AEGIS-K3 (typed)	all_32	v2.1	0	32	94	1/15	1/32	1/32	560323	17510.1	18626.0	30262	945.7	698.5	590585	18455.8	19369.0	2/94	2/32	5044.85	0/32	-	-	-	-	-	-	-	-	-	-
+w9-k3-typed	AEGIS-K3 (typed)	repaired_durable	v2.1	0	1	1	1/15	1/32	-	5640	5640.0	5640.0	748	748.0	748.0	6388	6388.0	6388.0	-	-	-	-	-	-	-	-	-	-	-	-	-	-
+w10-agent-a1-t0	A1 (salt-okunur kesif)	all_32	v2.1	0	32	256	0/15	0/32	0/32	163153	5098.5	5072.0	7837	244.9	238.0	170990	5343.4	5300.5	0/256	0/32	1470.46	0/32	8	8.0	8	0	0	0	0	0	224	0
+w10-agent-a1-t0	A1 (salt-okunur kesif)	repaired_durable	v2.1	0	0	0	0/15	0/32	-	0	-	-	0	-	-	0	-	-	-	-	-	-	-	-	-	-	-	-	-	-	-	-
+baseline-direct-v2-t0	tarihsel referans (mukemmel lokalizasyon, v2)	all_32	v2	1	32	32	2/15	2/32	3/32	112990	3530.9	3837.0	7562	236.3	160.5	120552	3767.2	4421.0	-	-	-	-	-	-	-	-	-	-	-	-	-	-
+baseline-direct-v2-t0	tarihsel referans (mukemmel lokalizasyon, v2)	repaired_durable	v2	1	2	2	2/15	2/32	-	3919	1959.5	1959.5	216	108.0	108.0	4135	2067.5	2067.5	-	-	-	-	-	-	-	-	-	-	-	-	-	-
