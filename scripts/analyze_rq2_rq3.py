@@ -95,7 +95,10 @@ def build_default_arm_specs(
     w10_taint_naive_prompt: Path | None = None,
     w10_agent_a1_dir: Path | None = None,
     w10_agent_a1_output: Path | None = None,
+    w10_agent_a1_p2_dir: Path | None = None,
+    w10_agent_a1_p2_output: Path | None = None,
     include_taint_naive: bool | None = None,
+    include_agent_a1_p2: bool | None = None,
 ) -> list[AN.ArmSpec]:
     """Devralinan Hafta 8-9 + Hafta 10 kollarinin ArmSpec listesini olusturur."""
     mvp = root / "data" / "results" / "mvp"
@@ -164,6 +167,27 @@ def build_default_arm_specs(
             ),
         )
     )
+
+    a1_p2_dir = w10_agent_a1_p2_dir or (mvp / AN.ARM_AGENT_A1_P2)
+    a1_p2_out = w10_agent_a1_p2_output or (outs / f"outputs_{AN.ARM_AGENT_A1_P2}.jsonl")
+    has_a1_p2 = (a1_p2_dir / "report" / "patches.tsv").is_file()
+    want_a1_p2 = has_a1_p2 if include_agent_a1_p2 is None else include_agent_a1_p2
+    if want_a1_p2:
+        specs.append(
+            AN.ArmSpec(
+                name=AN.ARM_AGENT_A1_P2,
+                label="A1 -p2 (post-hoc ayristirici toleransi)",
+                kind="agent_a1",
+                patches_paths=(a1_p2_dir / "report" / "patches.tsv",),
+                meta_paths=(a1_p2_dir / "report" / "meta.tsv",),
+                output_jsonl_paths=(a1_p2_out,),
+                tolerance_paths=(
+                    (a1_p2_dir / "runs" / AN.ARM_AGENT_A1_P2 / "tolerance.tsv",)
+                    if (a1_p2_dir / "runs" / AN.ARM_AGENT_A1_P2 / "tolerance.tsv").exists()
+                    else ()
+                ),
+            )
+        )
     return specs
 
 
@@ -465,6 +489,9 @@ def _build_parser() -> argparse.ArgumentParser:
     p_run.add_argument("--omit-taint-naive", action="store_true")
     p_run.add_argument("--w10-agent-a1-dir", type=Path, default=None)
     p_run.add_argument("--w10-agent-a1-output", type=Path, default=None)
+    p_run.add_argument("--w10-agent-a1-p2-dir", type=Path, default=None)
+    p_run.add_argument("--w10-agent-a1-p2-output", type=Path, default=None)
+    p_run.add_argument("--omit-agent-a1-p2", action="store_true")
 
     p_dry = sub.add_parser(
         "dry-run",
@@ -484,6 +511,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 0
         if args.command == "run":
             include_taint: bool | None = False if args.omit_taint_naive else None
+            include_a1_p2: bool | None = False if args.omit_agent_a1_p2 else None
             specs = build_default_arm_specs(
                 args.root,
                 w10_loc_naive_dir=args.w10_loc_naive_dir,
@@ -494,7 +522,10 @@ def main(argv: Sequence[str] | None = None) -> int:
                 w10_taint_naive_prompt=args.w10_taint_naive_prompt,
                 w10_agent_a1_dir=args.w10_agent_a1_dir,
                 w10_agent_a1_output=args.w10_agent_a1_output,
+                w10_agent_a1_p2_dir=args.w10_agent_a1_p2_dir,
+                w10_agent_a1_p2_output=args.w10_agent_a1_p2_output,
                 include_taint_naive=include_taint,
+                include_agent_a1_p2=include_a1_p2,
             )
             written = run_cli_analysis(
                 root=args.root,
