@@ -382,6 +382,7 @@ class ReportResult:
     n_plausible: int
     n_durable: int
     files: dict[str, Path]
+    n_pending: int = 0
 
 
 # ---- Ortak yardimcilar -----------------------------------------------------
@@ -2339,6 +2340,7 @@ def _compute_summary_rows(
     ]
 
     vcounts = Counter(r.verdict_class for r in patch_records)
+    n_pending = vcounts.get(VerdictClass.PENDING.value, 0)
     verdict_rows = [
         [experiment, oracle_version, vc, vcounts.get(vc, 0), n_gens]
         for vc in ALL_VERDICT_CLASSES
@@ -2425,12 +2427,14 @@ def _compute_summary_rows(
         ("n_generations", str(n_gens)),
         ("n_plausible", str(len(plausible_recs))),
         ("n_durable", str(len(durable_recs))),
+        ("n_pending", str(n_pending)),
     ]
 
     return {
         "n_generations": n_gens,
         "n_plausible": len(plausible_recs),
         "n_durable": len(durable_recs),
+        "n_pending": n_pending,
         "funnel_rows": funnel_rows,
         "verdict_rows": verdict_rows,
         "summary_rows": summary_rows,
@@ -2477,6 +2481,24 @@ def _write_report_tables(
     return out_files
 
 
+def _format_pending_report_error(
+    experiment: str,
+    oracle_version: str,
+    pending_records: Sequence[PatchRecord],
+    n_generations: int,
+    *,
+    max_preview: int = 5,
+) -> str:
+    n_pending = len(pending_records)
+    shown = ", ".join(f"{r.gen_id}:{r.vuln_id}" for r in pending_records[:max_preview])
+    extra = f", ... (+{n_pending - max_preview})" if n_pending > max_preview else ""
+    return (
+        f"Rapor yazilamadi: {experiment!r} (oracle_version={oracle_version!r}) icin "
+        f"{n_pending}/{n_generations} pending uretim var [{shown}{extra}]; "
+        f"ingest-eval tamamlanmamis olabilir (zorlamak icin allow_pending=True / --allow-pending)"
+    )
+
+
 def report(
     *,
     db_path: Path | str,
@@ -2487,6 +2509,7 @@ def report(
     variant_set: str | None = None,
     oracle_version: str = db.DEFAULT_ORACLE_VERSION,
     measurable_cves: Sequence[str] | None = None,
+    allow_pending: bool = False,
 ) -> ReportResult:
     """Asama E: DB salt okunur acilir ve belirlenimci rapor TSV'lerini yazar."""
     oracle_version = _validate_oracle_version(oracle_version)
@@ -2527,6 +2550,16 @@ def report(
         resolved_variant_set=resolved_variant_set,
         static_oracle_version=static_oracle_version,
     )
+    pending_recs = [
+        r for r in patch_records if r.verdict_class == VerdictClass.PENDING.value
+    ]
+    if pending_recs and not allow_pending:
+        raise PipelineError(
+            _format_pending_report_error(
+                experiment, oracle_version, pending_recs, tables["n_generations"]
+            )
+        )
+
     rdir = Path(report_dir)
     out_files = _write_report_tables(rdir, patch_records, tables)
 
@@ -2540,6 +2573,7 @@ def report(
         n_plausible=tables["n_plausible"],
         n_durable=tables["n_durable"],
         files=out_files,
+        n_pending=tables["n_pending"],
     )
 
 

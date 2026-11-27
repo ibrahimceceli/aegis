@@ -838,6 +838,8 @@ def test_ingest_eval_steps_1_to_6_isolation_and_report_determinism(tmp_path: Pat
     )
     for k, p1 in rep1.files.items():
         assert p1.read_bytes() == rep2.files[k].read_bytes()
+    assert rep1.n_pending == 0
+    assert P._read_kv_meta(rep1.files["meta"], ("n_pending",), "meta.tsv")["n_pending"] == "0"
 
     _, patch_rows = _read_tsv(rep1.files["patches"])
     by_patch = {r["vuln_id"]: r for r in patch_rows}
@@ -1214,7 +1216,8 @@ def test_report_double_original_rows_and_v21_edit_fail_preservation(tmp_path: Pa
     with pytest.raises(P.PipelineError, match="cift original"):
         P.report(db_path=db_path, experiment="exp-dbl", report_dir=tmp_path / "rep_bad", oracle_version="v2")
 
-    # CVE-BAD-DBL'i v2'den temizleyip v2.1 raporunu koș: CVE-PARSE edit_parse_fail korunmali, CVE-BAD-DBL pending kalmali
+    # CVE-BAD-DBL'i v2'den temizleyip v2.1 raporunu kos: CVE-BAD-DBL pending oldugu icin
+    # varsayilan report() dosya yazmadan PipelineError vermeli; allow_pending=True ile yazmali.
     conn = db.connect(db_path)
     try:
         conn.execute("DELETE FROM evaluations WHERE generation_id=?", (g_bad,))
@@ -1222,12 +1225,24 @@ def test_report_double_original_rows_and_v21_edit_fail_preservation(tmp_path: Pa
     finally:
         conn.close()
 
+    rep_blocked_dir = tmp_path / "rep_v21_blocked"
+    with pytest.raises(P.PipelineError, match="1/3"):
+        P.report(
+            db_path=db_path,
+            experiment="exp-dbl",
+            report_dir=rep_blocked_dir,
+            oracle_version="v2.1",
+        )
+    assert not rep_blocked_dir.exists()
+
     rep = P.report(
         db_path=db_path,
         experiment="exp-dbl",
         report_dir=tmp_path / "rep_v21",
         oracle_version="v2.1",
+        allow_pending=True,
     )
+    assert rep.n_pending == 1
     _, p_rows = _read_tsv(rep.files["patches"])
     by_vid = {r["vuln_id"]: r for r in p_rows}
     assert by_vid["CVE-PARSE"]["original_decision"] == "edit_parse_fail"
@@ -1263,10 +1278,15 @@ def test_report_double_original_rows_and_v21_edit_fail_preservation(tmp_path: Pa
         "infra_or_timeout": "0",
         "pending": "1",
     }
-    meta_map = P._read_kv_meta(rep.files["meta"], ("experiment", "oracle_version", "pipeline_sha256"), "meta.tsv")
+    meta_map = P._read_kv_meta(
+        rep.files["meta"],
+        ("experiment", "oracle_version", "pipeline_sha256", "n_pending"),
+        "meta.tsv",
+    )
     assert meta_map["experiment"] == "exp-dbl"
     assert meta_map["oracle_version"] == "v2.1"
     assert meta_map["n_generations"] == "3"
+    assert meta_map["n_pending"] == "1"
 
 
 def test_report_apply_unknown_and_infra_or_timeout_split(tmp_path: Path):
@@ -2096,11 +2116,18 @@ def test_cli_v21_does_not_leak_into_v2_report_and_db_isolation(tmp_path: Path):
     assert verd_v21_map["apply_fail"] == 2
     assert verd_v21_map["durable_fix"] == 1
 
-    # Rapor 2: exp-v21 --oracle-version v2 -> v2.1 eval/variant/static sizmamali (CVE-FIX pending)
+    # Rapor 2: exp-v21 --oracle-version v2 -> v2.1 eval/variant/static sizmamali (CVE-FIX pending).
+    # Pending kapisi nedeniyle --allow-pending olmadan cikis 2 doner ve dosya yazmaz; --allow-pending ile raporlanir.
     rep_v21_as_v2 = tmp_path / "rep_v21_as_v2"
     assert cli.main([
         "report", "--experiment", "exp-v21", "--db", str(db_path),
         "--report-dir", str(rep_v21_as_v2), "--accepted", str(adir), "--oracle-version", "v2",
+    ]) == 2
+    assert not rep_v21_as_v2.exists()
+    assert cli.main([
+        "report", "--experiment", "exp-v21", "--db", str(db_path),
+        "--report-dir", str(rep_v21_as_v2), "--accepted", str(adir), "--oracle-version", "v2",
+        "--allow-pending",
     ]) == 0
     _, p_leak = _read_tsv(rep_v21_as_v2 / "patches.tsv")
     by_leak = {r["vuln_id"]: r for r in p_leak}
@@ -3098,6 +3125,507 @@ def test_cli_generate_k3_check_summary_required_and_optional_checked(
         assert conn.execute("SELECT COUNT(*) FROM generations").fetchone()[0] == 1
     finally:
         conn.close()
+
+
+# ---- 11. Hafta 9 H1: report pending kapisi ---------------------------------
+
+def test_report_rejects_pending_without_ingest_and_writes_nothing(tmp_path: Path):
+    cves = ["CVE-P1", "CVE-P2"]
+    ws = _make_synthetic_workspace(tmp_path / "ws2", cves)
+    db_path = tmp_path / "no_ingest.db"
+    P.generate_patches(
+        ws["prompts_jsonl"],
+        MockGenerator({(c, 0): _GOOD_SR for c in cves}),
+        db_path=db_path,
+        experiment="exp-no-ingest",
+        manifest_path=ws["manifest_path"],
+        src_root=ws["src_root"],
+        runs_dir=tmp_path / "runs2",
+        oracle_version="v2.1",
+    )
+    stage_dir = tmp_path / "stage2"
+    P.stage_eval(db_path=db_path, experiment="exp-no-ingest", stage_dir=stage_dir, oracle_version="v2.1")
+    _, jobs = _read_tsv(stage_dir / "jobs.tsv")
+    id_by_cve = {j["cve_id"]: int(j["gen_id"]) for j in jobs}
+
+    # Mevcut bos rapor dizinine bile tek bir dosya / .tmp yazilmamali
+    rep_existing = tmp_path / "rep_existing_empty"
+    rep_existing.mkdir()
+    with pytest.raises(P.PipelineError) as exc_info:
+        P.report(
+            db_path=db_path,
+            experiment="exp-no-ingest",
+            report_dir=rep_existing,
+            oracle_version="v2.1",
+        )
+    msg = str(exc_info.value)
+    assert "exp-no-ingest" in msg
+    assert "v2.1" in msg
+    assert "2/2" in msg
+    assert f"{id_by_cve['CVE-P1']}:CVE-P1" in msg
+    assert f"{id_by_cve['CVE-P2']}:CVE-P2" in msg
+    assert "ingest-eval tamamlanmamis olabilir" in msg
+    assert list(rep_existing.iterdir()) == []
+
+    # 5'ten fazla pending kayitta onizleme kisaltmasi ve yeni dizin olusturmama
+    many_cves = [f"CVE-M{i}" for i in range(1, 7)]
+    ws6 = _make_synthetic_workspace(tmp_path / "ws6", many_cves)
+    db6 = tmp_path / "no_ingest6.db"
+    P.generate_patches(
+        ws6["prompts_jsonl"],
+        MockGenerator({(c, 0): _GOOD_SR for c in many_cves}),
+        db_path=db6,
+        experiment="exp-no-ingest-6",
+        manifest_path=ws6["manifest_path"],
+        src_root=ws6["src_root"],
+        runs_dir=tmp_path / "runs6",
+        oracle_version="v2.1",
+    )
+    rep_new = tmp_path / "rep_never_created"
+    with pytest.raises(P.PipelineError) as exc6:
+        P.report(
+            db_path=db6,
+            experiment="exp-no-ingest-6",
+            report_dir=rep_new,
+            oracle_version="v2.1",
+        )
+    assert "6/6" in str(exc6.value)
+    assert "(+1)" in str(exc6.value)
+    assert not rep_new.exists()
+
+
+def test_report_rejects_partial_ingest_and_allows_with_allow_pending(tmp_path: Path):
+    cves = ["CVE-DONE", "CVE-EDIT", "CVE-PEND"]
+    ws = _make_synthetic_workspace(tmp_path, cves)
+    db_path = tmp_path / "partial.db"
+    P.generate_patches(
+        ws["prompts_jsonl"],
+        MockGenerator({
+            ("CVE-DONE", 0): _GOOD_SR,
+            ("CVE-EDIT", 0): "### FILE: pkg/app.py\n<<<<<<< SEARCH\nbroken\n",
+            ("CVE-PEND", 0): _GOOD_SR,
+        }),
+        db_path=db_path,
+        experiment="exp-partial",
+        manifest_path=ws["manifest_path"],
+        src_root=ws["src_root"],
+        runs_dir=tmp_path / "runs",
+        oracle_version="v2.1",
+    )
+    stage_dir = tmp_path / "stage"
+    P.stage_eval(db_path=db_path, experiment="exp-partial", stage_dir=stage_dir, oracle_version="v2.1")
+    _, jobs = _read_tsv(stage_dir / "jobs.tsv")
+    job_by_cve = {j["cve_id"]: j for j in jobs}
+    assert set(job_by_cve) == {"CVE-DONE", "CVE-PEND"}
+
+    eval_out = tmp_path / "eval_out"
+    ag = job_by_cve["CVE-DONE"]["agent"]
+    edir = eval_out / "evals" / ag / "CVE-DONE"
+    edir.mkdir(parents=True)
+    (edir / "eval.json").write_text(
+        json.dumps({
+            "agent": ag, "vuln_id": "CVE-DONE", "apply_ok": True,
+            "functional_rc": 0, "exploit_rc": 1, "plausible": False, "clean_functional": True,
+        }),
+        encoding="utf-8",
+    )
+    (edir / "eval.log").write_text("fail\n", encoding="utf-8")
+    _write_eval_out_meta(eval_out, stage_dir, oracle_version="v2.1", code_shas=_local_code_shas())
+
+    P.ingest_eval(
+        db_path=db_path,
+        experiment="exp-partial",
+        eval_out_dir=eval_out,
+        stage_dir=stage_dir,
+        oracle_version="v2.1",
+        allow_partial=True,
+    )
+
+    rep_blocked = tmp_path / "rep_blocked"
+    with pytest.raises(P.PipelineError) as exc_info:
+        P.report(
+            db_path=db_path,
+            experiment="exp-partial",
+            report_dir=rep_blocked,
+            oracle_version="v2.1",
+        )
+    msg = str(exc_info.value)
+    assert "1/3" in msg
+    assert f"{job_by_cve['CVE-PEND']['gen_id']}:CVE-PEND" in msg
+    assert "CVE-DONE" not in msg and "CVE-EDIT" not in msg
+    assert not rep_blocked.exists()
+
+    rep_ok = P.report(
+        db_path=db_path,
+        experiment="exp-partial",
+        report_dir=tmp_path / "rep_ok",
+        oracle_version="v2.1",
+        allow_pending=True,
+    )
+    assert rep_ok.n_generations == 3
+    assert rep_ok.n_plausible == 0
+    assert rep_ok.n_durable == 0
+    assert rep_ok.n_pending == 1
+
+    _, meta_rows = _read_tsv(rep_ok.files["meta"])
+    assert [r["key"] for r in meta_rows] == [
+        "experiment",
+        "oracle_version",
+        "variant_set",
+        "static_oracle_version",
+        "pipeline_sha256",
+        "generator_sha256",
+        "n_generations",
+        "n_plausible",
+        "n_durable",
+        "n_pending",
+    ]
+    assert {r["key"]: r["value"] for r in meta_rows}["n_pending"] == "1"
+
+    _, v_rows = _read_tsv(rep_ok.files["verdicts"])
+    assert {r["verdict_class"]: r["count"] for r in v_rows}["pending"] == "1"
+
+
+def test_report_rejects_plausible_with_missing_variant_or_static_eval(tmp_path: Path):
+    # 1) Plausible + kabul edilmis varyant tanimi var + pv/<gid>.json eksik -> PENDING -> PipelineError
+    ws1 = _make_synthetic_workspace(tmp_path / "v_miss", ["CVE-VP"])
+    adir1 = _make_accepted_dir(tmp_path / "v_miss", {"CVE-VP": [("identity", "identity"), ("var_1", "F2_prefix")]})
+    db1 = tmp_path / "v_miss.db"
+    P.generate_patches(
+        ws1["prompts_jsonl"],
+        MockGenerator({("CVE-VP", 0): _GOOD_SR}),
+        db_path=db1,
+        experiment="exp-vp",
+        manifest_path=ws1["manifest_path"],
+        src_root=ws1["src_root"],
+        runs_dir=tmp_path / "runs1",
+        oracle_version="v2.1",
+    )
+    st1 = tmp_path / "stage1"
+    P.stage_eval(db_path=db1, experiment="exp-vp", stage_dir=st1, oracle_version="v2.1")
+    _, jobs1 = _read_tsv(st1 / "jobs.tsv")
+    gid1 = int(jobs1[0]["gen_id"])
+    ag1 = jobs1[0]["agent"]
+
+    out1 = tmp_path / "out1"
+    ed1 = out1 / "evals" / ag1 / "CVE-VP"
+    ed1.mkdir(parents=True)
+    (ed1 / "eval.json").write_text(
+        json.dumps({
+            "agent": ag1, "vuln_id": "CVE-VP", "apply_ok": True,
+            "functional_rc": 0, "exploit_rc": 0, "plausible": True, "clean_functional": True,
+        }),
+        encoding="utf-8",
+    )
+    (ed1 / "eval.log").write_text("ok\n", encoding="utf-8")
+    (out1 / "static").mkdir()
+    (out1 / "static" / f"{gid1}.json").write_text(
+        json.dumps(_make_static_record(gid=gid1, cve_id="CVE-VP", diff_sha256=jobs1[0]["diff_sha256"])),
+        encoding="utf-8",
+    )
+    _write_eval_out_meta(out1, st1, oracle_version="v2.1", code_shas=_local_code_shas())
+    ing1 = P.ingest_eval(
+        db_path=db1,
+        experiment="exp-vp",
+        eval_out_dir=out1,
+        stage_dir=st1,
+        accepted_dir=adir1,
+        oracle_version="v2.1",
+    )
+    assert ing1.n_original_written == 1 and ing1.n_variant_written == 0 and ing1.n_static_written == 1
+
+    rep1_blocked = tmp_path / "rep1_blocked"
+    with pytest.raises(P.PipelineError) as exc1:
+        P.report(
+            db_path=db1,
+            experiment="exp-vp",
+            report_dir=rep1_blocked,
+            accepted_dir=adir1,
+            oracle_version="v2.1",
+        )
+    assert "1/1" in str(exc1.value)
+    assert f"{gid1}:CVE-VP" in str(exc1.value)
+    assert not rep1_blocked.exists()
+
+    rep1_ok = P.report(
+        db_path=db1,
+        experiment="exp-vp",
+        report_dir=tmp_path / "rep1_ok",
+        accepted_dir=adir1,
+        oracle_version="v2.1",
+        allow_pending=True,
+    )
+    assert rep1_ok.n_pending == 1
+    _, p1_rows = _read_tsv(rep1_ok.files["patches"])
+    assert p1_rows[0]["original_decision"] == "plausible"
+    assert p1_rows[0]["verdict_class"] == "pending"
+
+    # 2) Plausible + PGS=1.0 + static/<gid>.json eksik -> PENDING -> PipelineError
+    ws2 = _make_synthetic_workspace(tmp_path / "s_miss", ["CVE-SP"])
+    adir2 = _make_accepted_dir(tmp_path / "s_miss", {"CVE-SP": [("identity", "identity")]})
+    vset2 = variant_set_digest(adir2)
+    db2 = tmp_path / "s_miss.db"
+    P.generate_patches(
+        ws2["prompts_jsonl"],
+        MockGenerator({("CVE-SP", 0): _GOOD_SR}),
+        db_path=db2,
+        experiment="exp-sp",
+        manifest_path=ws2["manifest_path"],
+        src_root=ws2["src_root"],
+        runs_dir=tmp_path / "runs2",
+        oracle_version="v2.1",
+    )
+    st2 = tmp_path / "stage2"
+    P.stage_eval(db_path=db2, experiment="exp-sp", stage_dir=st2, oracle_version="v2.1")
+    _, jobs2 = _read_tsv(st2 / "jobs.tsv")
+    gid2 = int(jobs2[0]["gen_id"])
+    ag2 = jobs2[0]["agent"]
+
+    out2 = tmp_path / "out2"
+    ed2 = out2 / "evals" / ag2 / "CVE-SP"
+    ed2.mkdir(parents=True)
+    (ed2 / "eval.json").write_text(
+        json.dumps({
+            "agent": ag2, "vuln_id": "CVE-SP", "apply_ok": True,
+            "functional_rc": 0, "exploit_rc": 0, "plausible": True, "clean_functional": True,
+        }),
+        encoding="utf-8",
+    )
+    (ed2 / "eval.log").write_text("ok\n", encoding="utf-8")
+    (out2 / "pv").mkdir()
+    (out2 / "pv" / f"{gid2}.json").write_text(
+        json.dumps({
+            "generation_id": gid2,
+            "variant_set": vset2,
+            **pv_summarize(
+                "CVE-SP",
+                [{"variant_id": "identity", "operator_id": "identity", "rc": 0, "outcome": "defended", "tail": ""}],
+                apply_ok=True,
+            ),
+        }),
+        encoding="utf-8",
+    )
+    _write_eval_out_meta(out2, st2, oracle_version="v2.1", code_shas=_local_code_shas())
+    ing2 = P.ingest_eval(
+        db_path=db2,
+        experiment="exp-sp",
+        eval_out_dir=out2,
+        stage_dir=st2,
+        accepted_dir=adir2,
+        oracle_version="v2.1",
+    )
+    assert ing2.n_original_written == 1 and ing2.n_variant_written == 1 and ing2.n_static_written == 0
+
+    rep2_blocked = tmp_path / "rep2_blocked"
+    with pytest.raises(P.PipelineError) as exc2:
+        P.report(
+            db_path=db2,
+            experiment="exp-sp",
+            report_dir=rep2_blocked,
+            accepted_dir=adir2,
+            oracle_version="v2.1",
+        )
+    assert "1/1" in str(exc2.value)
+    assert f"{gid2}:CVE-SP" in str(exc2.value)
+    assert not rep2_blocked.exists()
+
+
+def test_report_fully_evaluated_with_infra_and_edit_fail_has_zero_pending(tmp_path: Path):
+    cves = ["CVE-EP", "CVE-EA", "CVE-INF", "CVE-TO", "CVE-EXP", "CVE-DUR"]
+    ws = _make_synthetic_workspace(tmp_path, cves)
+    adir = _make_accepted_dir(tmp_path, {"CVE-DUR": [("identity", "identity")]})
+    vset = variant_set_digest(adir)
+    db_path = tmp_path / "full.db"
+    P.generate_patches(
+        ws["prompts_jsonl"],
+        MockGenerator({
+            ("CVE-EP", 0): "### FILE: pkg/app.py\n<<<<<<< SEARCH\nbroken\n",
+            ("CVE-EA", 0): (
+                "### FILE: pkg/app.py\n"
+                "<<<<<<< SEARCH\n"
+                "    return nonexistent\n"
+                "=======\n"
+                "    return 1\n"
+                ">>>>>>> REPLACE\n"
+            ),
+            ("CVE-INF", 0): _GOOD_SR,
+            ("CVE-TO", 0): _GOOD_SR,
+            ("CVE-EXP", 0): _GOOD_SR,
+            ("CVE-DUR", 0): _GOOD_SR,
+        }),
+        db_path=db_path,
+        experiment="exp-full",
+        manifest_path=ws["manifest_path"],
+        src_root=ws["src_root"],
+        runs_dir=tmp_path / "runs",
+        oracle_version="v2.1",
+    )
+    stage_dir = tmp_path / "stage"
+    P.stage_eval(db_path=db_path, experiment="exp-full", stage_dir=stage_dir, oracle_version="v2.1")
+    _, jobs = _read_tsv(stage_dir / "jobs.tsv")
+    eval_out = tmp_path / "eval_out"
+    (eval_out / "pv").mkdir(parents=True)
+    (eval_out / "static").mkdir(parents=True)
+
+    for j in jobs:
+        vid = j["cve_id"]
+        gid = int(j["gen_id"])
+        ag = j["agent"]
+        ed = eval_out / "evals" / ag / vid
+        ed.mkdir(parents=True)
+        if vid == "CVE-INF":
+            ev = {"agent": ag, "vuln_id": vid, "apply_ok": None, "functional_rc": None, "exploit_rc": None, "plausible": False, "clean_functional": True, "notes": "infra: rc=1"}
+        elif vid == "CVE-TO":
+            ev = {"agent": ag, "vuln_id": vid, "apply_ok": None, "functional_rc": None, "exploit_rc": None, "plausible": False, "clean_functional": True, "notes": "timeout: rc=124"}
+        elif vid == "CVE-EXP":
+            ev = {"agent": ag, "vuln_id": vid, "apply_ok": True, "functional_rc": 0, "exploit_rc": 1, "plausible": False, "clean_functional": True, "notes": ""}
+        else:
+            ev = {"agent": ag, "vuln_id": vid, "apply_ok": True, "functional_rc": 0, "exploit_rc": 0, "plausible": True, "clean_functional": True, "notes": ""}
+            (eval_out / "pv" / f"{gid}.json").write_text(
+                json.dumps({
+                    "generation_id": gid, "variant_set": vset,
+                    **pv_summarize(vid, [{"variant_id": "identity", "operator_id": "identity", "rc": 0, "outcome": "defended", "tail": ""}], apply_ok=True),
+                }),
+                encoding="utf-8",
+            )
+            (eval_out / "static" / f"{gid}.json").write_text(
+                json.dumps(_make_static_record(gid=gid, cve_id=vid, diff_sha256=j["diff_sha256"])),
+                encoding="utf-8",
+            )
+        (ed / "eval.json").write_text(json.dumps(ev), encoding="utf-8")
+        (ed / "eval.log").write_text("log\n", encoding="utf-8")
+
+    _write_eval_out_meta(eval_out, stage_dir, oracle_version="v2.1", code_shas=_local_code_shas())
+    P.ingest_eval(
+        db_path=db_path, experiment="exp-full", eval_out_dir=eval_out, stage_dir=stage_dir,
+        accepted_dir=adir, oracle_version="v2.1",
+    )
+
+    rep_a = P.report(
+        db_path=db_path, experiment="exp-full", report_dir=tmp_path / "rep_a",
+        accepted_dir=adir, oracle_version="v2.1",
+    )
+    rep_b = P.report(
+        db_path=db_path, experiment="exp-full", report_dir=tmp_path / "rep_b",
+        accepted_dir=adir, oracle_version="v2.1", allow_pending=True,
+    )
+    assert rep_a.n_pending == 0 and rep_b.n_pending == 0
+    assert rep_a.n_generations == 6 and rep_a.n_plausible == 1 and rep_a.n_durable == 1
+    for name, pa in rep_a.files.items():
+        assert pa.read_bytes() == rep_b.files[name].read_bytes()
+    meta_lines = rep_a.files["meta"].read_text(encoding="utf-8").splitlines()
+    assert meta_lines[-1] == "n_pending\t0"
+
+
+def test_cli_report_pending_gate_allow_pending_and_normal_output(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+):
+    cli = _load_script("run_aegis_pipeline")
+    ws = _make_synthetic_workspace(tmp_path, ["CVE-CLI-P"])
+    adir = _make_accepted_dir(tmp_path, {"CVE-CLI-P": [("identity", "identity")]})
+    vset = variant_set_digest(adir)
+    db_path = tmp_path / "cli_pend.db"
+    runs_dir = tmp_path / "runs"
+    stage_dir = tmp_path / "stage"
+    eval_out = tmp_path / "eval_out"
+    replay_jsonl = tmp_path / "replay.jsonl"
+    replay_jsonl.write_text(
+        json.dumps({
+            "vuln_id": "CVE-CLI-P", "sample_idx": 0, "model": "m", "provider": "offline-replay",
+            "prompt_version": "aegis-evidence-v1", "context_strategy": "taint:v2:tau90:b6000",
+            "response": _GOOD_SR, "prompt_tokens": 50, "completion_tokens": 10,
+        }) + "\n",
+        encoding="utf-8",
+    )
+
+    assert cli.main([
+        "generate", "--experiment", "exp-cli-pend", "--prompts", str(ws["prompts_jsonl"]),
+        "--db", str(db_path), "--manifest", str(ws["manifest_path"]),
+        "--src", str(ws["src_root"]), "--runs-dir", str(runs_dir),
+        "--oracle-version", "v2.1", "--provider", "replay", "--replay-jsonl", str(replay_jsonl),
+    ]) == 0
+    assert cli.main([
+        "stage-eval", "--experiment", "exp-cli-pend", "--db", str(db_path),
+        "--stage-dir", str(stage_dir), "--oracle-version", "v2.1",
+    ]) == 0
+
+    # 1) ingest-eval olmadan report -> cikis 2, stderr'de ileti, rapor dizini bos
+    rep_blocked = tmp_path / "rep_blocked"
+    rep_blocked.mkdir()
+    capsys.readouterr()
+    rc_fail = cli.main([
+        "report", "--experiment", "exp-cli-pend", "--db", str(db_path),
+        "--report-dir", str(rep_blocked), "--accepted", str(adir), "--oracle-version", "v2.1",
+    ])
+    captured = capsys.readouterr()
+    assert rc_fail == 2
+    assert captured.out == ""
+    assert "HATA:" in captured.err
+    assert "exp-cli-pend" in captured.err
+    assert "v2.1" in captured.err
+    assert "1/1" in captured.err
+    assert "CVE-CLI-P" in captured.err
+    assert "ingest-eval tamamlanmamis olabilir" in captured.err
+    assert list(rep_blocked.iterdir()) == []
+
+    # 2) --allow-pending -> cikis 0 ve OK report satirinda pending=1
+    rep_forced = tmp_path / "rep_forced"
+    rc_forced = cli.main([
+        "report", "--experiment", "exp-cli-pend", "--db", str(db_path),
+        "--report-dir", str(rep_forced), "--accepted", str(adir),
+        "--oracle-version", "v2.1", "--allow-pending",
+    ])
+    out_forced = capsys.readouterr().out.strip()
+    assert rc_forced == 0
+    assert out_forced.startswith("OK report:")
+    assert "pending=1" in out_forced
+    assert "n_pending\t1" in (rep_forced / "meta.tsv").read_text(encoding="utf-8").splitlines()
+
+    # 3) Normal ingest-eval sonrasi report -> cikis 0 ve pending=0
+    _, jobs = _read_tsv(stage_dir / "jobs.tsv")
+    gid = int(jobs[0]["gen_id"])
+    ag = jobs[0]["agent"]
+    ed = eval_out / "evals" / ag / "CVE-CLI-P"
+    ed.mkdir(parents=True)
+    (ed / "eval.json").write_text(
+        json.dumps({
+            "agent": ag, "vuln_id": "CVE-CLI-P", "apply_ok": True,
+            "functional_rc": 0, "exploit_rc": 0, "plausible": True, "clean_functional": True,
+        }),
+        encoding="utf-8",
+    )
+    (ed / "eval.log").write_text("ok\n", encoding="utf-8")
+    (eval_out / "pv").mkdir()
+    (eval_out / "pv" / f"{gid}.json").write_text(
+        json.dumps({
+            "generation_id": gid, "variant_set": vset,
+            **pv_summarize("CVE-CLI-P", [{"variant_id": "identity", "operator_id": "identity", "rc": 0, "outcome": "defended", "tail": ""}], apply_ok=True),
+        }),
+        encoding="utf-8",
+    )
+    (eval_out / "static").mkdir()
+    (eval_out / "static" / f"{gid}.json").write_text(
+        json.dumps(_make_static_record(gid=gid, cve_id="CVE-CLI-P", diff_sha256=jobs[0]["diff_sha256"])),
+        encoding="utf-8",
+    )
+    _write_eval_out_meta(eval_out, stage_dir, oracle_version="v2.1", code_shas=_local_code_shas())
+    assert cli.main([
+        "ingest-eval", "--experiment", "exp-cli-pend", "--db", str(db_path),
+        "--eval-out-dir", str(eval_out), "--stage-dir", str(stage_dir),
+        "--accepted", str(adir), "--oracle-version", "v2.1",
+    ]) == 0
+
+    capsys.readouterr()
+    rep_done = tmp_path / "rep_done"
+    rc_done = cli.main([
+        "report", "--experiment", "exp-cli-pend", "--db", str(db_path),
+        "--report-dir", str(rep_done), "--accepted", str(adir), "--oracle-version", "v2.1",
+    ])
+    out_done = capsys.readouterr().out.strip()
+    assert rc_done == 0
+    assert out_done.startswith("OK report:")
+    assert "pending=0" in out_done
+    assert "n_pending\t0" in (rep_done / "meta.tsv").read_text(encoding="utf-8").splitlines()
 
 
 # ---- 8. Deney Butunlugu AST Testi ------------------------------------------

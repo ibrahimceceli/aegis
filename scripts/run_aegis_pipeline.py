@@ -505,6 +505,7 @@ def _build_parser() -> argparse.ArgumentParser:
     p_rep.add_argument("--accepted-manifest", type=Path, default=None)
     p_rep.add_argument("--variant-set", default=None)
     p_rep.add_argument("--oracle-version", required=True)
+    p_rep.add_argument("--allow-pending", action="store_true")
 
     sub.add_parser("dry-run", help="TemporaryDirectory icinde izole A->E kuru kosu")
     return ap
@@ -599,10 +600,12 @@ def main(argv: Sequence[str] | None = None) -> int:
                 accepted_manifest=args.accepted_manifest,
                 variant_set=args.variant_set,
                 oracle_version=args.oracle_version,
+                allow_pending=args.allow_pending,
             )
             print(
                 f"OK report: exp={res.experiment} ov={res.oracle_version} "
-                f"gens={res.n_generations} plausible={res.n_plausible} durable={res.n_durable}"
+                f"gens={res.n_generations} plausible={res.n_plausible} "
+                f"durable={res.n_durable} pending={res.n_pending}"
             )
             return 0
 
