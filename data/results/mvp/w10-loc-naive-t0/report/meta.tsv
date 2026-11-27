@@ -1,0 +1,11 @@
+key	value
+experiment	w10-loc-naive-t0
+oracle_version	v2.1
+variant_set	13b4e5d2d56938796d4cc927e65b11146b8b1f510cec0ac428f504711419fde6
+static_oracle_version	-
+pipeline_sha256	e81d028b72fc1fbaa345ca23d8d244f17e5c9378b83b7e6c94c51f55e10a98d9
+generator_sha256	92f126fecaf9ba92ea39c116222519b56e7451c68c2de466c4ef4e3979f6c6e8
+n_generations	32
+n_plausible	0
+n_durable	0
+n_pending	0

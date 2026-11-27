@@ -1,0 +1,9 @@
+experiment	oracle_version	step	count	denominator
+w10-taint-naive-t0	v2.1	generated	32	32
+w10-taint-naive-t0	v2.1	applied	11	32
+w10-taint-naive-t0	v2.1	plausible	0	11
+w10-taint-naive-t0	v2.1	pgs_measured	0	0
+w10-taint-naive-t0	v2.1	pgs_1	0	0
+w10-taint-naive-t0	v2.1	static_clean	0	0
+w10-taint-naive-t0	v2.1	durable_fix	0	0
+w10-taint-naive-t0	v2.1	apply_unknown	0	32

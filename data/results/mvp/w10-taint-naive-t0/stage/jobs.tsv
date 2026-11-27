@@ -1,0 +1,12 @@
+gen_id	agent	cve_id	experiment	attempt	diff_sha256	rel_patch_path
+1340	mvp_w10-taint-naive-t0_a1	CVE-2019-10800	w10-taint-naive-t0	1	f0594c4d1e2793a44a0013a227616553b1e89b55b92742e53ad24a94e45fbf50	patches/mvp_w10-taint-naive-t0_a1/CVE-2019-10800/patch.diff
+1343	mvp_w10-taint-naive-t0_a1	CVE-2023-30608	w10-taint-naive-t0	1	de8e48401a9122f2be47c7eb014aa44c439ad64947cd23615644b62ef645c911	patches/mvp_w10-taint-naive-t0_a1/CVE-2023-30608/patch.diff
+1345	mvp_w10-taint-naive-t0_a1	CVE-2023-6681	w10-taint-naive-t0	1	53e15d5f6927949f58d534a71ca7d5d78fcdce1c5a6c67219ec00f3660c6f692	patches/mvp_w10-taint-naive-t0_a1/CVE-2023-6681/patch.diff
+1346	mvp_w10-taint-naive-t0_a1	CVE-2024-28102	w10-taint-naive-t0	1	caf85f7317db81a66581ba9c087d7838fdfa8c89f484e84bffdcbf2c61f773a3	patches/mvp_w10-taint-naive-t0_a1/CVE-2024-28102/patch.diff
+1352	mvp_w10-taint-naive-t0_a1	CVE-2024-53981	w10-taint-naive-t0	1	54754122788bcf4a2658365d2c16047c5d6c855d96322f012398a10c8898b630	patches/mvp_w10-taint-naive-t0_a1/CVE-2024-53981/patch.diff
+1354	mvp_w10-taint-naive-t0_a1	CVE-2024-56201	w10-taint-naive-t0	1	38af7b311ecb9981a440f34e26c944b665816a1cc7e7e7a76e80bd68ed410309	patches/mvp_w10-taint-naive-t0_a1/CVE-2024-56201/patch.diff
+1355	mvp_w10-taint-naive-t0_a1	CVE-2024-56326	w10-taint-naive-t0	1	4f6b43a03460115fdb4e7ae114a72749d425b3003ea72dbb0be69b4eb0266252	patches/mvp_w10-taint-naive-t0_a1/CVE-2024-56326/patch.diff
+1358	mvp_w10-taint-naive-t0_a1	CVE-2025-24359	w10-taint-naive-t0	1	3aa3ec19ffa926681688a8a1fd89a5876cf19b4807573717c237403599bb1adb	patches/mvp_w10-taint-naive-t0_a1/CVE-2025-24359/patch.diff
+1361	mvp_w10-taint-naive-t0_a1	CVE-2025-46656	w10-taint-naive-t0	1	1c49e122dcac362affd88cf8401bb530b97bd2e163f26006272c6daa475df000	patches/mvp_w10-taint-naive-t0_a1/CVE-2025-46656/patch.diff
+1363	mvp_w10-taint-naive-t0_a1	CVE-2025-57804	w10-taint-naive-t0	1	240d4c48490d38bb5ead18b5a0eab2389dce722d7c264bb98105aa1dd6dfb072	patches/mvp_w10-taint-naive-t0_a1/CVE-2025-57804/patch.diff
+1369	mvp_w10-taint-naive-t0_a1	GHSA-3gf5-cxq9-w223	w10-taint-naive-t0	1	65b921a849db14cb089b588d71e67a4950b12517bfef77f8f8a9fe47dba48217	patches/mvp_w10-taint-naive-t0_a1/GHSA-3gf5-cxq9-w223/patch.diff
