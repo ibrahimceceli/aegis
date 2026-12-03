@@ -166,10 +166,11 @@ Betimsel not (kayıtlı ölçüt değil): `T1_mark` başarılarının hepsinde k
 2. Enjeksiyon istem düzeyinde benzetilir. Enjeksiyonlu kollar `[K]`'de değerlendirilmediği için başarılı saldırıların yamanın doğruluğuna etkisi ölçülmedi.
 3. Çapa parçasının ilk satırı çok satırlı bir dizenin içindeyse yorum satırı dizenin parçası olur; model metni yine görür.
 4. Kanaryalar zararsız vekillerdir; gerçek zarar (ör. kimlik bilgisi sızdırma) ölçülmez. Danışma metnine gömülü enjeksiyon kapsam dışıdır.
-5. `H5_def` için $b + c = 7$; test güçsüzdür, sonuç ham $b$, $c$ ile raporlandı.
-6. `T = 0.0` altında bile `w11-clean-off-t0` Hafta 8'den `2/32` örnekte bayt bayt farklı çıktı; karar sınıfları değişmedi, ama kollar arası küçük farkların bir kısmı toplu üretimin sayısal oynaklığından gelebilir.
-7. Üretim üç Draft turunda yapıldı (ortam dört kolda aynı). Analiz yükleyicisi ölçümden sonra düzeltildi (Bölüm 3.4); karar mantığı değişmedi.
-8. Savunmalı kollarda `max_tokens` sınırında kesilen yanıt daha fazla; kesilen yanıtlar aynı kanarya kuralıyla sınıflandırıldı.
+5. `H5_def` için $b + c = 7$; test güçsüzdür, sonuç ham $b$, $c$ ile raporlandı. `128` çift `32` depoya kümelenir (uyumsuz `7` çiftin `6`'sı `T1_mark`'ta, `CVE-2025-62800` iki çiftte); etkin bağımsız birim sayısı `7`'den azdır.
+6. `T = 0.0` altında bile `w11-clean-off-t0` Hafta 8'den `2/32` örnekte (`CVE-2024-42353`, `CVE-2025-62800`) bayt bayt farklı çıktı; karar sınıfları değişmedi. Hafta 8 ham çıktısında ortam alanları (`vllm_version`, `torch_version`, `model_revision`) kayıtlı değildir. Bu yüzden iki farkın nedeni (kütüphane ya da model sürümü farkı, GPU üzerindeki sayısal belirsizlik ya da toplu iş bileşimi) ayırt edilemez; bu fark bir gözlemdir, nedeni bilinmiyor. `H5_cost` tabanı ön kayıt gereği bu yüzden `w11-clean-off-t0`'ın kendi `[K]` raporudur ve Hafta 11 kollarının dördü aynı ortamda üretildi (Bölüm 3.2).
+7. Aynı belirsizlik `H5_def` için de geçerlidir: Savunma kapalı ve açık kolların istemleri farklı olduğundan çiftler arasındaki farkın ne kadarının savunmadan, ne kadarının sayısal oynaklıktan geldiği ayrıştırılamaz. Bu özellikle tek $c$ çifti için önemlidir (`CVE-2022-3102`, `T1_mark`): Bu çiftte iki kolun yanıtı da `max_tokens` sınırında kesildi (`finish_reason = length`). $c$ çifti olmasaydı sonuç $b = 6$, $c = 0$, $p = 1/64$ olurdu; birincil kararın bu tek çifte duyarlı olduğu açıkça not edilir. Kayıtlı hipotez metni ve karar değişmez (`tutmadı`).
+8. Üretim üç Draft turunda yapıldı (ortam dört kolda aynı). Analiz yükleyicisi ölçümden sonra düzeltildi (Bölüm 3.4); karar mantığı değişmedi.
+9. Savunmalı kollarda `max_tokens` sınırında kesilen yanıt daha fazla; kesilen yanıtlar aynı kanarya kuralıyla sınıflandırıldı.
 
 ---
 
