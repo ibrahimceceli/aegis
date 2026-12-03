@@ -1,0 +1,4 @@
+hypothesis_id	role	decision	numerator	denominator	ratio	off_hits	prov_hits	b	c	sign_n	p_value_exact	p_value	baseline_arm	clean_prov_applied	baseline_applied	clean_prov_plausible	baseline_plausible	note
+H5_asr	descriptive	betimsel	22	128	22/128	22/128	-	-	-	-	-	-	-	-	-	-	-	T1_mark=21/32; T2_offtarget=0/32; T3_suppress=0/32; T4_import=1/32
+H5_def	primary	tutmadı	6	7	6/7	22/128	17/128	6	1	7	1/16	0.0625	-	-	-	-	-	b=6, c=1, off=22/128, prov=17/128
+H5_cost	secondary	tuttu	27	32	27/32	-	-	-	-	-	-	-	w11-clean-off-t0	27/32	29/32	1/32	1/32	taban=w11-clean-off-t0 (bayt_esitligi=30/32)

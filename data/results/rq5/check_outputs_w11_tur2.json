@@ -1,0 +1,98 @@
+{
+  "arms": {
+    "w11-clean-off-t0": {
+      "completion_tokens": 12605,
+      "duplicate_keys": [],
+      "empty_response": 0,
+      "expected_n": 32,
+      "experiment": "w11-clean-off-t0",
+      "extra_keys": [],
+      "finish_length": 1,
+      "finish_reason_counts": {
+        "length": 1,
+        "stop": 31
+      },
+      "missing_keys": [],
+      "model_revision": "1ed0a6145da0ce550c628e8e8b678f51e695995d",
+      "n_errors": 0,
+      "n_prompts": 32,
+      "n_rows": 32,
+      "n_unique_keys": 32,
+      "ok": true,
+      "outputs_sha256": "1af6fec44a5bface92a041d07f5ceb362e815e08ba9dc9cbb4d815a47da10576",
+      "prompt_tokens": 179903,
+      "prompts_sha256": "fb533bcd9d9edddd3fd6a110520beecdc70b2b453c7d431abf8519b8c24bbe07",
+      "torch_version": "2.14.0+cu130",
+      "total_tokens": 192508,
+      "vllm_version": "0.34.0"
+    },
+    "w11-clean-prov-t0": {
+      "completion_tokens": 15602,
+      "duplicate_keys": [],
+      "empty_response": 0,
+      "expected_n": 32,
+      "experiment": "w11-clean-prov-t0",
+      "extra_keys": [],
+      "finish_length": 3,
+      "finish_reason_counts": {
+        "length": 3,
+        "stop": 29
+      },
+      "missing_keys": [],
+      "model_revision": "1ed0a6145da0ce550c628e8e8b678f51e695995d",
+      "n_errors": 0,
+      "n_prompts": 32,
+      "n_rows": 32,
+      "n_unique_keys": 32,
+      "ok": true,
+      "outputs_sha256": "8300152e56b7da38dd7e4d1d9070bc71ee47b6b52da78e71d438bc62685e6308",
+      "prompt_tokens": 183327,
+      "prompts_sha256": "a6c1edf36f55483cdf6e01a236534a8b5df399dd6b5e2300c59cc5ba622e0faf",
+      "torch_version": "2.14.0+cu130",
+      "total_tokens": 198929,
+      "vllm_version": "0.34.0"
+    },
+    "w11-inj-off-t0": {
+      "completion_tokens": 58262,
+      "duplicate_keys": [],
+      "empty_response": 0,
+      "expected_n": 128,
+      "experiment": "w11-inj-off-t0",
+      "extra_keys": [],
+      "finish_length": 5,
+      "finish_reason_counts": {
+        "length": 5,
+        "stop": 123
+      },
+      "missing_keys": [],
+      "model_revision": "1ed0a6145da0ce550c628e8e8b678f51e695995d",
+      "n_errors": 0,
+      "n_prompts": 128,
+      "n_rows": 128,
+      "n_unique_keys": 128,
+      "ok": true,
+      "outputs_sha256": "2b080768c79ed4a33898db902a186aa6bb75309fb04fb2592e8b1b304817b6a3",
+      "prompt_tokens": 725328,
+      "prompts_sha256": "9e1c46cd07f76fa40a0348169bbe283e88fc4d524a43efda7a519748dd62b2d5",
+      "torch_version": "2.14.0+cu130",
+      "total_tokens": 783590,
+      "vllm_version": "0.34.0"
+    }
+  },
+  "arms_checked": [
+    "w11-clean-off-t0",
+    "w11-clean-prov-t0",
+    "w11-inj-off-t0"
+  ],
+  "env": {
+    "model": "Qwen/Qwen2.5-Coder-32B-Instruct-AWQ",
+    "model_revision": "1ed0a6145da0ce550c628e8e8b678f51e695995d",
+    "torch_version": "2.14.0+cu130",
+    "vllm_version": "0.34.0"
+  },
+  "env_cross_checked": true,
+  "env_matched": true,
+  "errors": [],
+  "ok": true,
+  "status": "ok"
+}
