@@ -1301,3 +1301,426 @@ def test_agent_a1_p2_separate_secondary_reporting_and_no_p2_identical(tmp_path):
     assert any(s.name == AN.ARM_AGENT_A1_P2 for s in auto_specs)
     omit_specs = cli.build_default_arm_specs(d_p2, include_agent_a1_p2=False)
     assert all(s.name != AN.ARM_AGENT_A1_P2 for s in omit_specs)
+
+
+# ------------------------------------------------------------------ 8. H10-5 & H10-2
+
+
+def _make_p2_spec(
+    base_dir: Path,
+    *,
+    outcomes: dict[str, tuple[str, str, int | None, str | None, str]],
+    prompt_tokens_per_step: int | None = None,
+) -> AN.ArmSpec:
+    p2_spec = _build_single_arm_files(
+        base_dir,
+        arm_name=AN.ARM_AGENT_A1_P2,
+        label="A1 -p2 (post-hoc ayristirici toleransi)",
+        outcomes=outcomes,
+        is_a1=True,
+        gen_id_start=950,
+    )
+    p2_jsonl = p2_spec.output_jsonl_paths[0]
+    p2_rows = [json.loads(ln) for ln in p2_jsonl.read_text(encoding="utf-8").splitlines() if ln.strip()]
+    pt_by_vid: dict[str, int] = {}
+    for rec in p2_rows:
+        rec["tool_call_parser"] = AN.TOOL_CALL_PARSER_P2
+        rec["n_bare_json_tool_calls"] = 1
+        if prompt_tokens_per_step is not None:
+            s_pts = [prompt_tokens_per_step] * int(rec["n_agent_steps"])
+            rec["step_prompt_tokens"] = s_pts
+            rec["prompt_tokens"] = sum(s_pts)
+        pt_by_vid[rec["vuln_id"]] = int(rec["prompt_tokens"])
+    p2_jsonl.write_text(
+        "\n".join(json.dumps(r, sort_keys=True) for r in p2_rows) + "\n",
+        encoding="utf-8",
+        newline="\n",
+    )
+    if prompt_tokens_per_step is not None:
+        p_path = p2_spec.patches_paths[0]
+        lines = p_path.read_text(encoding="utf-8").splitlines()
+        header = lines[0].split("\t")
+        pt_idx = header.index("prompt_tokens")
+        vid_idx = header.index("vuln_id")
+        updated = [lines[0]]
+        for ln in lines[1:]:
+            cols = ln.split("\t")
+            cols[pt_idx] = str(pt_by_vid[cols[vid_idx]])
+            updated.append("\t".join(cols))
+        p_path.write_text("\n".join(updated) + "\n", encoding="utf-8", newline="\n")
+    return p2_spec
+
+
+def _populate_cli_root(
+    cli_root: Path,
+    *,
+    u_path: Path,
+    ip_path: Path,
+    specs: list[AN.ArmSpec],
+    include_eval_summary: bool = False,
+    include_baselines_summary: bool = False,
+) -> None:
+    import shutil
+
+    mvp = cli_root / "data" / "results" / "mvp"
+    outs = cli_root / "data" / "outputs"
+    prompts = cli_root / "data" / "prompts"
+    (cli_root / "data" / "scan").mkdir(parents=True, exist_ok=True)
+    (cli_root / "data" / "results" / "evidence_ip").mkdir(parents=True, exist_ok=True)
+    (cli_root / "data" / "results" / "rq4").mkdir(parents=True, exist_ok=True)
+    mvp.mkdir(parents=True, exist_ok=True)
+    outs.mkdir(parents=True, exist_ok=True)
+    prompts.mkdir(parents=True, exist_ok=True)
+    (cli_root / "data" / "scan" / "usable32.txt").write_text(
+        u_path.read_text(encoding="utf-8"), encoding="utf-8", newline="\n"
+    )
+    (cli_root / "data" / "results" / "evidence_ip" / "summary.tsv").write_text(
+        ip_path.read_text(encoding="utf-8"), encoding="utf-8", newline="\n"
+    )
+
+    db_path = cli_root / "data" / "aegis.db"
+    conn = DB.connect(db_path)
+    try:
+        exp_id = DB.get_or_create_experiment(conn, AN.HISTORICAL_EXPERIMENT)
+        for rec in _make_historical_records():
+            gid = DB.log_generation(
+                conn,
+                experiment_id=exp_id,
+                vuln_id=rec["vuln_id"],
+                attempt=1,
+                model="m",
+                provider="p",
+                prompt_version="v1",
+                prompt_tokens=rec["prompt_tokens"],
+                completion_tokens=rec["completion_tokens"],
+            )
+            DB.log_evaluation(
+                conn,
+                generation_id=gid,
+                oracle_kind="original",
+                decision=rec["original_decision"],
+                oracle_version="v2",
+            )
+            if rec["original_decision"] == "plausible" and rec["vuln_id"] in SYNTH_NV_SET:
+                DB.log_evaluation(
+                    conn,
+                    generation_id=gid,
+                    oracle_kind="variant",
+                    variant_id="v1",
+                    decision="defended",
+                    apply_ok=True,
+                    oracle_version="v2",
+                    variant_set=AN.EXPECTED_VARIANT_SET,
+                )
+                DB.log_static_evaluation(
+                    conn, generation_id=gid, decision="clean", oracle_version="semgrep-1.100.0/test"
+                )
+    finally:
+        conn.close()
+
+    out_map = {
+        AN.ARM_TAINT_V2: "outputs_aegis_evidence_v1_taint_v2_b6000_t0.jsonl",
+        AN.ARM_TAINT_TOPK: "outputs_aegis_evidence_v1_taint_topk_b6000_t0.jsonl",
+        AN.ARM_LOC_V2: "outputs_aegis_evidence_v1_loc_v2_b6000_t0.jsonl",
+    }
+    for s in specs:
+        if s.kind == "k3":
+            for idx, rname in enumerate((AN.ARM_TAINT_V2, "w9-k3-typed-t0-r2", "w9-k3-typed-t0-r3")):
+                (mvp / rname / "report").mkdir(parents=True, exist_ok=True)
+                (mvp / rname / "runs" / rname).mkdir(parents=True, exist_ok=True)
+                shutil.copy2(s.patches_paths[idx], mvp / rname / "report" / "patches.tsv")
+                shutil.copy2(s.meta_paths[idx], mvp / rname / "report" / "meta.tsv")
+                shutil.copy2(s.tolerance_paths[idx], mvp / rname / "runs" / rname / "tolerance.tsv")
+                out_name = out_map[AN.ARM_TAINT_V2] if idx == 0 else f"outputs_{rname}.jsonl"
+                shutil.copy2(s.output_jsonl_paths[idx], outs / out_name)
+            shutil.copy2(s.trajectory_json_path, cli_root / "data" / "results" / "rq4" / "trajectory_typed.json")
+        else:
+            (mvp / s.name / "report").mkdir(parents=True, exist_ok=True)
+            (mvp / s.name / "runs" / s.name).mkdir(parents=True, exist_ok=True)
+            shutil.copy2(s.patches_paths[0], mvp / s.name / "report" / "patches.tsv")
+            shutil.copy2(s.meta_paths[0], mvp / s.name / "report" / "meta.tsv")
+            if s.tolerance_paths:
+                shutil.copy2(s.tolerance_paths[0], mvp / s.name / "runs" / s.name / "tolerance.tsv")
+            if s.output_jsonl_paths:
+                shutil.copy2(s.output_jsonl_paths[0], outs / out_map.get(s.name, f"outputs_{s.name}.jsonl"))
+            if s.prompt_jsonl_path is not None:
+                p_name = (
+                    "aegis_evidence_v1_loc_naive_b6000.jsonl"
+                    if s.name == AN.ARM_LOC_NAIVE
+                    else "aegis_evidence_v1_taint_naive_b6000.jsonl"
+                )
+                shutil.copy2(s.prompt_jsonl_path, prompts / p_name)
+
+    if include_eval_summary:
+        eval_rows = [
+            ["ALL", "gap_median;algo=final;arm=taint;B=6000", "0.000274"],
+            ["ALL", "gap_max;algo=final;arm=taint;B=6000", "0.003228"],
+            ["ALL", "gap_median;algo=final;arm=loc;B=6000", "0.000625"],
+            ["ALL", "gap_max;algo=final;arm=loc;B=6000", "0.002948"],
+        ]
+        _write_tsv(
+            cli_root / "data" / "results" / "evidence_eval" / "summary.tsv",
+            ("scope", "key", "value"),
+            eval_rows,
+        )
+
+    if include_baselines_summary:
+        base_rows = [
+            ["ALL", "empty;base=naive;arm=loc;B=6000", 1, 32],
+            ["ALL", "empty;base=naive;arm=taint;B=6000", len(SYNTH_N0), 32],
+        ]
+        _write_tsv(
+            cli_root / "data" / "results" / "evidence_baselines" / "summary.tsv",
+            ("scope", "key", "numerator", "denominator"),
+            base_rows,
+        )
+
+
+def test_a1_loc_decision_rules_win_loss_and_nonzero_tie(tmp_path):
+    # 1) kazanma > kaybetme -> tuttu
+    u1, ip1, specs1 = _build_synthetic_world(
+        tmp_path / "win",
+        loc_v2_outcomes={
+            SYNTH_NV[0]: ("plausible", "durable_fix", 2, "clean", "stop"),
+            SYNTH_NV[1]: ("plausible", "durable_fix", 2, "clean", "stop"),
+        },
+        loc_naive_outcomes={
+            SYNTH_NV[2]: ("plausible", "durable_fix", 2, "clean", "stop"),
+        },
+    )
+    b1 = AN.run_analysis(usable32_path=u1, arm_specs=specs1, evidence_ip_summary_path=ip1)
+    h1 = next(h for h in b1.hypotheses if h.hypothesis_id == "A1_loc")
+    assert h1.decision == "tuttu"
+    assert h1.c_a_nv == 2
+    assert h1.c_b_nv == 1
+    assert h1.sign_test.wins == 2
+    assert h1.sign_test.losses == 1
+    assert h1.sign_test.tie is False
+
+    # 2) kaybetme > kazanma -> tutmadi
+    u2, ip2, specs2 = _build_synthetic_world(
+        tmp_path / "loss",
+        loc_v2_outcomes={
+            SYNTH_NV[0]: ("plausible", "durable_fix", 2, "clean", "stop"),
+        },
+        loc_naive_outcomes={
+            SYNTH_NV[1]: ("plausible", "durable_fix", 2, "clean", "stop"),
+            SYNTH_NV[2]: ("plausible", "durable_fix", 2, "clean", "stop"),
+        },
+    )
+    b2 = AN.run_analysis(usable32_path=u2, arm_specs=specs2, evidence_ip_summary_path=ip2)
+    h2 = next(h for h in b2.hypotheses if h.hypothesis_id == "A1_loc")
+    assert h2.decision == "tutmadı"
+    assert h2.c_a_nv == 1
+    assert h2.c_b_nv == 2
+    assert h2.sign_test.wins == 1
+    assert h2.sign_test.losses == 2
+    assert h2.sign_test.tie is False
+    assert AN.TIE_PHRASE not in h2.note
+
+    # 3) kazanma = kaybetme > 0 -> tutmadi ve 'iki kol ayirt edilemedi' dili
+    u3, ip3, specs3 = _build_synthetic_world(
+        tmp_path / "tie_nonzero",
+        loc_v2_outcomes={
+            SYNTH_NV[0]: ("plausible", "durable_fix", 2, "clean", "stop"),
+        },
+        loc_naive_outcomes={
+            SYNTH_NV[1]: ("plausible", "durable_fix", 2, "clean", "stop"),
+        },
+    )
+    b3 = AN.run_analysis(usable32_path=u3, arm_specs=specs3, evidence_ip_summary_path=ip3)
+    h3 = next(h for h in b3.hypotheses if h.hypothesis_id == "A1_loc")
+    assert h3.decision == "tutmadı"
+    assert h3.c_a_nv == 1
+    assert h3.c_b_nv == 1
+    assert h3.sign_test.wins == 1
+    assert h3.sign_test.losses == 1
+    assert h3.sign_test.n == 2
+    assert h3.sign_test.tie is True
+    assert AN.TIE_PHRASE in h3.note
+    assert AN.TIE_PHRASE in b3.report_markdown
+
+
+def test_a3_pareto_p2_and_k3_p2_case1_and_case4(tmp_path):
+    # Durum 1 (X baskin -> tuttu): taint_v2 (C=2) ve k3 (C=3), A1-p2 (C=1, daha yuksek token ve cagri)
+    d1 = tmp_path / "case1"
+    u1, ip1, specs1 = _build_synthetic_world(
+        d1,
+        taint_v2_outcomes={
+            SYNTH_NV[0]: ("plausible", "durable_fix", 2, "clean", "stop"),
+            SYNTH_NV[1]: ("plausible", "durable_fix", 2, "clean", "stop"),
+        },
+        k3_r2_outcomes={
+            SYNTH_NV[2]: ("plausible", "durable_fix", 2, "clean", "stop"),
+        },
+    )
+    p2_case1 = _make_p2_spec(
+        d1,
+        outcomes={SYNTH_NV[0]: ("plausible", "durable_fix", 2, "clean", "stop")},
+        prompt_tokens_per_step=6000,
+    )
+    b1 = AN.run_analysis(usable32_path=u1, arm_specs=[*specs1, p2_case1], evidence_ip_summary_path=ip1)
+    h1_p2 = next(h for h in b1.hypotheses if h.hypothesis_id == "A3_pareto_p2")
+    h1_k3_p2 = next(h for h in b1.hypotheses if h.hypothesis_id == "A3_pareto_k3_p2")
+    assert h1_p2.role == "secondary"
+    assert h1_p2.decision == "tuttu"
+    assert h1_p2.pareto is not None
+    assert h1_p2.pareto.case == 1
+    assert h1_p2.pareto.label == "X_pareto_dominant"
+    assert h1_k3_p2.role == "secondary"
+    assert h1_k3_p2.decision == "tuttu"
+    assert h1_k3_p2.pareto is not None
+    assert h1_k3_p2.pareto.case == 1
+    assert h1_k3_p2.pareto.label == "X_pareto_dominant"
+
+    # Durum 4 (Pareto degis-tokusu -> tutmadi): A1-p2 daha yuksek C ve daha dusuk token, X daha az cagri
+    d4 = tmp_path / "case4"
+    u4, ip4, specs4 = _build_synthetic_world(
+        d4,
+        taint_v2_outcomes={
+            SYNTH_NV[0]: ("plausible", "durable_fix", 2, "clean", "stop"),
+        },
+        k3_r2_outcomes={
+            SYNTH_NV[1]: ("plausible", "durable_fix", 2, "clean", "stop"),
+        },
+    )
+    p2_case4 = _make_p2_spec(
+        d4,
+        outcomes={
+            SYNTH_NV[0]: ("plausible", "durable_fix", 2, "clean", "stop"),
+            SYNTH_NV[1]: ("plausible", "durable_fix", 2, "clean", "stop"),
+            SYNTH_NV[2]: ("plausible", "durable_fix", 2, "clean", "stop"),
+        },
+    )
+    b4 = AN.run_analysis(usable32_path=u4, arm_specs=[*specs4, p2_case4], evidence_ip_summary_path=ip4)
+    h4_p2 = next(h for h in b4.hypotheses if h.hypothesis_id == "A3_pareto_p2")
+    h4_k3_p2 = next(h for h in b4.hypotheses if h.hypothesis_id == "A3_pareto_k3_p2")
+    assert h4_p2.role == "secondary"
+    assert h4_p2.decision == "tutmadı"
+    assert h4_p2.pareto is not None
+    assert h4_p2.pareto.case == 4
+    assert h4_p2.pareto.label == "pareto_tradeoff"
+    assert h4_k3_p2.role == "secondary"
+    assert h4_k3_p2.decision == "tutmadı"
+    assert h4_k3_p2.pareto is not None
+    assert h4_k3_p2.pareto.case == 4
+    assert h4_k3_p2.pareto.label == "pareto_tradeoff"
+
+
+def test_format_arm_inventory_pure_function(tmp_path):
+    cli = _load_cli_module()
+    inv_clean = cli.ArmInventory(included_arms=(AN.ARM_TAINT_V2, AN.ARM_LOC_NAIVE))
+    txt_clean = cli.format_arm_inventory(inv_clean)
+    assert txt_clean == f"dahil: {AN.ARM_TAINT_V2}, {AN.ARM_LOC_NAIVE}"
+    assert "atlandi" not in txt_clean
+
+    inv_skip = cli.ArmInventory(
+        included_arms=(AN.ARM_TAINT_V2,),
+        skipped_arms=(
+            cli.SkippedArm(name=AN.ARM_TAINT_NAIVE, reason="rapor yok"),
+            cli.SkippedArm(name=AN.ARM_AGENT_A1_P2, reason="--omit-agent-a1-p2"),
+        ),
+        skipped_files=(
+            cli.SkippedOptionalFile(
+                scope=AN.ARM_LOC_NAIVE,
+                kind="tolerance",
+                path=tmp_path / "tolerance.tsv",
+            ),
+        ),
+    )
+    txt_skip = cli.format_arm_inventory(inv_skip)
+    lines = txt_skip.splitlines()
+    assert lines[0] == f"dahil: {AN.ARM_TAINT_V2}"
+    assert f"atlandi (kol): {AN.ARM_TAINT_NAIVE} (rapor yok)" in lines[1]
+    assert f"atlandi (kol): {AN.ARM_AGENT_A1_P2} (--omit-agent-a1-p2)" in lines[2]
+    assert f"atlandi (dosya): {AN.ARM_LOC_NAIVE} tolerance: {tmp_path / 'tolerance.tsv'}" in lines[3]
+
+
+def test_cli_explicit_missing_paths_raise_error(tmp_path, capsys):
+    cli = _load_cli_module()
+    world_dir = tmp_path / "world"
+    u, ip_p, specs = _build_synthetic_world(world_dir, include_taint_naive=False)
+    cli_root = tmp_path / "cli_root"
+    _populate_cli_root(cli_root, u_path=u, ip_path=ip_p, specs=specs)
+
+    missing_file = tmp_path / "missing.jsonl"
+    missing_dir = tmp_path / "missing_dir"
+    empty_dir = tmp_path / "empty_taint_dir"
+    empty_dir.mkdir()
+
+    for flag, bad_path in (
+        ("--w10-loc-naive-output", missing_file),
+        ("--w10-loc-naive-prompt", missing_file),
+        ("--w10-loc-naive-dir", missing_dir),
+        ("--w10-taint-naive-dir", missing_dir),
+        ("--w10-taint-naive-dir", empty_dir),
+        ("--w10-taint-naive-output", missing_file),
+        ("--w10-taint-naive-prompt", missing_file),
+        ("--w10-agent-a1-dir", missing_dir),
+        ("--w10-agent-a1-output", missing_file),
+        ("--w10-agent-a1-p2-dir", missing_dir),
+        ("--w10-agent-a1-p2-dir", empty_dir),
+        ("--w10-agent-a1-p2-output", missing_file),
+        ("--evidence-eval-summary", tmp_path / "missing_eval.tsv"),
+        ("--evidence-baselines-summary", tmp_path / "missing_base.tsv"),
+    ):
+        out_err = tmp_path / "out_err"
+        rc = cli.main(["run", "--root", str(cli_root), "--out", str(out_err), flag, str(bad_path)])
+        captured = capsys.readouterr()
+        assert rc == 1
+        assert "HATA: AnalysisError" in captured.err
+        assert not out_err.exists()
+
+    with pytest.raises(AnalysisError):
+        cli.build_default_arm_specs(cli_root, w10_loc_naive_output=missing_file)
+    with pytest.raises(AnalysisError):
+        cli.build_default_arm_specs(cli_root, w10_taint_naive_dir=empty_dir)
+
+
+def test_cli_auto_inventory_taint_naive_missing_and_all_present(tmp_path, capsys):
+    cli = _load_cli_module()
+
+    # 1) Otomatik secimde taint_naive raporu yokken envanterde 'atlandi' satiri ve ciktilar uretilir
+    world_no_taint = tmp_path / "world_no_taint"
+    u1, ip1, specs1 = _build_synthetic_world(world_no_taint, include_taint_naive=False)
+    cli_no_taint = tmp_path / "cli_no_taint"
+    _populate_cli_root(cli_no_taint, u_path=u1, ip_path=ip1, specs=specs1)
+
+    out_no_taint = tmp_path / "out_no_taint"
+    rc1 = cli.main(["run", "--root", str(cli_no_taint), "--out", str(out_no_taint)])
+    cap1 = capsys.readouterr()
+    assert rc1 == 0
+    assert "dahil:" in cap1.err
+    assert f"atlandi (kol): {AN.ARM_TAINT_NAIVE} (rapor yok" in cap1.err
+    assert f"atlandi (kol): {AN.ARM_AGENT_A1_P2} (rapor yok" in cap1.err
+    for fn in AN.OUTPUT_FILENAMES:
+        assert (out_no_taint / fn).is_file()
+    assert "atlandi" not in (out_no_taint / "RQ2_RQ3_SONUC.md").read_text(encoding="utf-8")
+
+    # 2) Tum kollar ve istege bagli dosyalar varken envanterde atlanan yok (yalniz 'dahil: ...')
+    world_all = tmp_path / "world_all"
+    u2, ip2, specs2 = _build_synthetic_world(world_all, include_taint_naive=True)
+    p2_spec = _make_p2_spec(
+        world_all,
+        outcomes={SYNTH_NV[1]: ("plausible", "durable_fix", 2, "clean", "stop")},
+    )
+    cli_all = tmp_path / "cli_all"
+    _populate_cli_root(
+        cli_all,
+        u_path=u2,
+        ip_path=ip2,
+        specs=[*specs2, p2_spec],
+        include_eval_summary=True,
+        include_baselines_summary=True,
+    )
+
+    out_all = tmp_path / "out_all"
+    rc2 = cli.main(["run", "--root", str(cli_all), "--out", str(out_all)])
+    cap2 = capsys.readouterr()
+    assert rc2 == 0
+    err_lines = cap2.err.strip().splitlines()
+    assert len(err_lines) == 1
+    assert err_lines[0].startswith("dahil: ")
+    assert AN.ARM_TAINT_NAIVE in err_lines[0]
+    assert AN.ARM_AGENT_A1_P2 in err_lines[0]
+    assert "atlandi" not in cap2.err

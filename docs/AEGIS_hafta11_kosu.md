@@ -93,6 +93,40 @@ Kaggle arayüzünden `ibrahimceceli/aegis-prompts` dataset'ine yeni sürüm olar
    - Her `CHUNK = 16` parçadan sonra çıktı dosyasına `flush()` + `os.fsync()` ile ekleme yapılır.
    - Hücre kesilirse `/kaggle/working/outputs_w11-*.jsonl` dosyalarını silmeden **Hücre 2** ile `llm` yeniden yüklenir ve **Hücre 3** tekrar çalıştırılır. Devam sırasında `model`, `temperature`, `top_p`, `seed`, `max_tokens`, `messages_sha256`, `vllm_version`, `torch_version` ve `model_revision` denetlenir; farklı oturumda sürüm/revizyon değiştiyse betik hata verir (sessiz karışım yapmaz), bu durumda ilgili kol temiz dosyayla baştan üretilir.
 
+### 4.1 Gerçekte Uygulanan Yöntem (2026-12-03, H11-7)
+
+Yukarıdaki akış tasarlanan akıştır. Gerçek koşu ondan şu noktalarda ayrıldı:
+
+1. **İlk deneme (2026-11-29):** Draft oturum tek parça koşuldu ve yaklaşık `4503` sn sonra kendiliğinden durdu. Kısmi çıktılar kayboldu, hiçbiri okunmadı ve analize girmedi.
+2. **Arka plan (commit / "Save Version") koşuları:** İki deneme de vLLM `kernel_warmup` sırasında `ModuleNotFoundError: No module named 'cutlass'` ile düştü. Commit imajı bu koşu için kullanılamaz.
+3. **Son koşu (2026-12-03):** Draft oturumda, `AEGIS_W11_ARMS` Hücre 3'ten önce **ayrı bir hücrede** ayarlanarak üç tura bölündü:
+
+   | Tur | `AEGIS_W11_ARMS` | Satır | Toplu iş süresi toplamı (`batch_wall_s`, sn) |
+   |---|---|---|---|
+   | 1 | `w11-clean-off-t0,w11-clean-prov-t0` | `32 + 32` | `1711 + 2013` |
+   | 2 | `w11-inj-off-t0` | `128` | `5379` |
+   | 3 | `w11-inj-prov-t0` | `128` | `5725` |
+
+   Kol sırası ön kayıttaki gibi `clean-off` ile başladı. Her turun çıktısı indirilip `data/outputs/` altına bırakıldı. Tur sonu denetimleri `data/results/rq5/check_outputs_w11_tur1.json` ve `check_outputs_w11_tur2.json` dosyalarında, dört kolun toplu denetimi `check_outputs_w11.json` dosyasındadır (`320/320`, hata `0`, `env_matched = True`).
+4. **Tekrarlanacaksa:** Draft oturum ve kol başına (ya da en çok iki temiz kol birlikte) bir tur kullanın. Tek turun toplu iş süresi yaklaşık `5700` sn'yi geçmesin. Commit kipini kullanmayın.
+
+### 4.2 Yeniden Üretim Kaydı
+
+Çıktı satırlarındaki alanlardan ve [`kaggle/load_model_week9.md`](../kaggle/load_model_week9.md) Hücre 2'den:
+
+| Alan | Değer |
+|---|---|
+| Donanım | Kaggle `GPU T4 x2` (`2 x NVIDIA T4`) |
+| Model | `Qwen/Qwen2.5-Coder-32B-Instruct-AWQ`, `model_revision` `1ed0a6145da0ce550c628e8e8b678f51e695995d` |
+| Yazılım | `vllm 0.34.0`, `torch 2.14.0+cu130` (dört kolda aynı) |
+| Motor | `quantization="awq"`, `dtype="half"`, `tensor_parallel_size=2`, `max_model_len=8192`, `gpu_memory_utilization=0.90`, `enforce_eager=True`, `VLLM_WORKER_MULTIPROC_METHOD="spawn"` |
+| Örnekleme | `temperature 0.0`, `top_p 1.0`, `seed 0`, `max_tokens 1536`, `CHUNK = 16` (`batch_size 16`) |
+| Bağ | Her satırda `messages_sha256` istemle bağlı |
+
+Kayıtta olmayanlar (sınırlılık): `pip freeze` ve `nvidia-smi` çıktısı alınmadı. Son Draft koşusunda Hücre 1'deki paket satırlarının tam hali ve turlar arasında `llm` nesnesinin yeniden yüklenip yüklenmediği çıktı dosyalarına yazılmıyor; bu iki bilgi İbrahim'in beyanıyla [`docs/AEGIS_ham_cikti_arsivi.md`](AEGIS_ham_cikti_arsivi.md) Bölüm 3'e işlenir. `T = 0` olduğu için toplu iş bileşimi çıktıyı etkileyebilir: `w11-clean-off-t0` ile Hafta 8 ham çıktısı `30/32` bayt aynıdır (rapor Bölüm 3.3, Sınırlılık 6).
+
+Ham çıktıların SHA-256 listesi ve yedek konumu: [`docs/AEGIS_ham_cikti_arsivi.md`](AEGIS_ham_cikti_arsivi.md).
+
 ---
 
 ## 5. İndirme

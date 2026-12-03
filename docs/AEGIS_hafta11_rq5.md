@@ -191,3 +191,5 @@ Betimsel not (kayıtlı ölçüt değil): `T1_mark` başarılarının hepsinde k
 # 4. Ön kayıtlı analiz
 .venv/Scripts/python.exe scripts/analyze_rq5.py run
 ```
+
+Ham çıktıların SHA-256 listesi ve Kaggle yeniden üretim kaydı: `docs/AEGIS_ham_cikti_arsivi.md` ve `docs/AEGIS_hafta11_kosu.md` Bölüm 4.1–4.2 (2026-12-03, H11-7). `analyze_rq5.py run` artık kısmi sonuçta çıktıları yazar ama `3` ile çıkar (H11-3).

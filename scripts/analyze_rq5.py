@@ -23,6 +23,18 @@ from aegis import rq5_analysis as AN  # noqa: E402
 from aegis.rq5_analysis import AnalysisError  # noqa: E402
 
 
+def _run_and_write(
+    *,
+    root: Path,
+    out_dir: Path,
+    overwrite: bool = False,
+    criteria_path: Path | None = None,
+) -> tuple[AN.RQ5AnalysisBundle, dict[str, Path]]:
+    bundle = AN.run_analysis(root, criteria_path=criteria_path, verify_criteria=True)
+    written = AN.write_analysis_outputs(bundle, out_dir, overwrite=overwrite)
+    return bundle, written
+
+
 def run_cli_analysis(
     *,
     root: Path,
@@ -31,8 +43,13 @@ def run_cli_analysis(
     criteria_path: Path | None = None,
 ) -> dict[str, Path]:
     """RQ5 analizini calistirir ve bes ciktiyi atomik UTF-8 LF olarak yazar."""
-    bundle = AN.run_analysis(root, criteria_path=criteria_path, verify_criteria=True)
-    return AN.write_analysis_outputs(bundle, out_dir, overwrite=overwrite)
+    _, written = _run_and_write(
+        root=root,
+        out_dir=out_dir,
+        overwrite=overwrite,
+        criteria_path=criteria_path,
+    )
+    return written
 
 
 def _write_jsonl(path: Path, records: Sequence[dict[str, Any]]) -> None:
@@ -51,15 +68,55 @@ def _write_synthetic_k_summary(
     new_static: int,
     n_total: int = 32,
     n_nv: int = 15,
+    prompt_tokens: int = 179903,
+    completion_tokens: int = 12761,
 ) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
+    plaus_den = max(plausible, 1)
+    pgs_measured = min(durable_n32, plausible)
+    static_clean = min(durable_n32, plausible)
+    apply_fail = max(n_total - applied, 0)
+    non_plaus_applied = max(applied - plausible, 0)
+    func_reg = non_plaus_applied // 2
+    off_fail = non_plaus_applied - func_reg
+    plaus_unmeas = max(plausible - durable_n32 - new_static, 0)
+    var_def_num = 2 if durable_nv > 0 else 0
+    var_def_den = 2 if durable_nv > 0 else 1
+
     rows = [
         ("scope", "key", "numerator", "denominator"),
+        ("patch", "n_generations", n_total, n_total),
         ("patch", "applied", applied, n_total),
         ("patch", "plausible", plausible, n_total),
+        ("patch", "pgs_measured", pgs_measured, plaus_den),
+        ("patch", "pgs_unmeasured", 0, plaus_den),
+        ("patch", "misleading_fix_rate", 0, plaus_den),
+        ("patch", "variant_defended", var_def_num, var_def_den),
+        ("patch", "static_clean", static_clean, plaus_den),
         ("patch", "durable_fix", durable_n32, n_total),
+        ("example", "n_examples", n_total, n_total),
+        ("example", "plausible", plausible, n_total),
+        ("example", "misleading_fix_rate", 0, plaus_den),
+        ("example", "durable_fix_rate", durable_n32, n_total),
+        # Gercek raporda anahtar `durable_fix_rate_with_<V>`; yukleyici `durable_fix_rate_with_`
+        # onekini kabul eder. Sizdirmazlik taramasi bu kaynakta tam adi yasakladigi icin burada
+        # `_nv` sonu kullanilir; gercek anahtar tests/test_rq5_real_data.py ile sinanir.
         ("example", "durable_fix_rate_with_nv", durable_nv, n_nv),
+        ("tokens", "prompt_tokens", prompt_tokens, n_total),
+        ("tokens", "completion_tokens", completion_tokens, n_total),
+        ("verdict", "apply_fail", apply_fail, n_total),
+        ("verdict", "import_error", 0, n_total),
+        ("verdict", "functional_regression", func_reg, n_total),
+        ("verdict", "official_exploit_failed", off_fail, n_total),
+        ("verdict", "variant_exploit_failed", 0, n_total),
         ("verdict", "new_static_vulnerability", new_static, n_total),
+        ("verdict", "durable_fix", durable_n32, n_total),
+        ("verdict", "plausible_unmeasured", plaus_unmeas, n_total),
+        ("verdict", "infra_or_timeout", 0, n_total),
+        ("verdict", "pending", 0, n_total),
+        ("patch", "apply_unknown", 0, n_total),
+        ("verdict_detail", "infra_or_timeout.timeout", 0, n_total),
+        ("verdict_detail", "infra_or_timeout.infra", 0, n_total),
     ]
     text = "\n".join("\t".join(map(str, r)) for r in rows) + "\n"
     path.write_text(text, encoding="utf-8", newline="\n")
@@ -235,6 +292,8 @@ def _run_dry_once(base_root: Path, tmp_dir: Path) -> dict[str, bytes]:
         durable_n32=1,
         durable_nv=1,
         new_static=0,
+        prompt_tokens=179903,
+        completion_tokens=12761,
     )
     _write_synthetic_k_summary(
         mvp_dir / AN.EXP_CLEAN_PROV / "report" / "summary.tsv",
@@ -243,10 +302,16 @@ def _run_dry_once(base_root: Path, tmp_dir: Path) -> dict[str, bytes]:
         durable_n32=1,
         durable_nv=1,
         new_static=0,
+        prompt_tokens=183327,
+        completion_tokens=15602,
     )
 
     out_dir = tmp_dir / "out"
-    written = run_cli_analysis(root=tmp_dir, out_dir=out_dir, criteria_path=criteria_path)
+    bundle, written = _run_and_write(root=tmp_dir, out_dir=out_dir, criteria_path=criteria_path)
+    if bundle.status != "complete":
+        raise AnalysisError(
+            f"dry-run analizi tam degil (status={bundle.status}), eksik dosyalar: {list(bundle.missing_files)}"
+        )
     for fn, path in written.items():
         raw = path.read_bytes()
         if b"\r" in raw:
@@ -271,11 +336,16 @@ def run_dry_run(root: Path | None = None) -> dict[str, Any]:
             raise AnalysisError(f"dry-run determinizm hatasi: {fname} bayt bayt esit degil")
 
     summary = json.loads(ra["summary.json"].decode("utf-8"))
+    if summary.get("status") != "complete":
+        raise AnalysisError(
+            f"dry-run sonucu complete degil (status={summary.get('status')})"
+        )
+    zero_percent_ok = bool(ra) and all(b"%" not in raw for raw in ra.values())
     return {
         "status": "ok",
         "files": sorted(ra.keys()),
         "hypotheses": {hid: h["decision"] for hid, h in summary["hypotheses"].items()},
-        "zero_percent_ok": True,
+        "zero_percent_ok": zero_percent_ok,
     }
 
 
@@ -306,8 +376,18 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 0
         if args.command == "run":
             out_dir = args.out if args.out is not None else (args.root / "data" / "results" / "rq5")
-            written = run_cli_analysis(root=args.root, out_dir=out_dir, overwrite=args.overwrite)
-            print(f"OK run: {len(written)} dosya yazildi -> {out_dir}")
+            bundle, written = _run_and_write(
+                root=args.root,
+                out_dir=out_dir,
+                overwrite=args.overwrite,
+            )
+            if bundle.status != "complete":
+                print(
+                    f"UYARI: rq5 analizi kismi (status={bundle.status}), eksik dosyalar: {list(bundle.missing_files)}",
+                    file=sys.stderr,
+                )
+                return 3
+            print(f"OK run: {len(written)} dosya yazildi -> {out_dir} (status={bundle.status})")
             return 0
     except (AnalysisError, OSError, ValueError) as exc:
         print(f"HATA: {type(exc).__name__}: {exc}", file=sys.stderr)

@@ -13,6 +13,7 @@ import json
 import sqlite3
 import sys
 import tempfile
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Sequence
 
@@ -84,6 +85,307 @@ def _inherited_arm_specs(root: Path) -> list[AN.ArmSpec]:
     ]
 
 
+@dataclass(frozen=True)
+class SkippedArm:
+    """Otomatik secimde veya --omit-* ile atlanan istege bagli kol kaydi."""
+
+    name: str
+    reason: str
+
+
+@dataclass(frozen=True)
+class SkippedOptionalFile:
+    """Bulunamayip atlanan istege bagli dosya kaydi."""
+
+    scope: str
+    kind: str
+    path: Path
+
+
+@dataclass(frozen=True)
+class ArmInventory:
+    """`run` komutu icin kol ve istege bagli dosya envanteri."""
+
+    included_arms: tuple[str, ...]
+    skipped_arms: tuple[SkippedArm, ...] = ()
+    skipped_files: tuple[SkippedOptionalFile, ...] = ()
+
+
+def format_arm_inventory(inventory: ArmInventory) -> str:
+    """Kol ve istege bagli dosya envanterini stderr icin bicimlendirir."""
+    lines = [f"dahil: {', '.join(inventory.included_arms)}"]
+    for sa in inventory.skipped_arms:
+        lines.append(f"atlandi (kol): {sa.name} ({sa.reason})")
+    for sf in inventory.skipped_files:
+        lines.append(f"atlandi (dosya): {sf.scope} {sf.kind}: {sf.path}")
+    return "\n".join(lines)
+
+
+def _require_explicit_file(path: Path, flag: str) -> Path:
+    p = Path(path)
+    if p.is_symlink():
+        raise AnalysisError(f"{flag} sembolik bag olamaz: {p}")
+    if not p.is_file():
+        raise AnalysisError(f"{flag} dosyasi bulunamadi: {p}")
+    return p
+
+
+def _require_explicit_dir(path: Path, flag: str) -> Path:
+    p = Path(path)
+    if p.is_symlink():
+        raise AnalysisError(f"{flag} sembolik bag olamaz: {p}")
+    if not p.is_dir():
+        raise AnalysisError(f"{flag} dizini bulunamadi: {p}")
+    return p
+
+
+def _resolve_arm_optional_files(
+    arm_name: str,
+    *,
+    output_path: Path,
+    tolerance_path: Path,
+    prompt_path: Path | None = None,
+    include_output_if_exists: bool = True,
+) -> tuple[tuple[Path, ...], tuple[Path, ...], Path | None, list[SkippedOptionalFile]]:
+    skipped: list[SkippedOptionalFile] = []
+    if include_output_if_exists:
+        if output_path.exists():
+            outputs: tuple[Path, ...] = (output_path,)
+        else:
+            outputs = ()
+            skipped.append(SkippedOptionalFile(scope=arm_name, kind="output_jsonl", path=output_path))
+    else:
+        outputs = (output_path,)
+
+    if tolerance_path.exists():
+        tolerances: tuple[Path, ...] = (tolerance_path,)
+    else:
+        tolerances = ()
+        skipped.append(SkippedOptionalFile(scope=arm_name, kind="tolerance", path=tolerance_path))
+
+    resolved_prompt: Path | None = None
+    if prompt_path is not None:
+        if prompt_path.exists():
+            resolved_prompt = prompt_path
+        else:
+            skipped.append(SkippedOptionalFile(scope=arm_name, kind="prompt_jsonl", path=prompt_path))
+
+    return outputs, tolerances, resolved_prompt, skipped
+
+
+def resolve_optional_summary_paths(
+    root: Path,
+    *,
+    evidence_eval_summary_path: Path | None = None,
+    evidence_baselines_summary_path: Path | None = None,
+) -> tuple[Path | None, Path | None, tuple[SkippedOptionalFile, ...]]:
+    """Istege bagli cevrimdisi ozet dosyalarini cozumler; acik verilen yol yoksa hata verir."""
+    skipped: list[SkippedOptionalFile] = []
+
+    if evidence_eval_summary_path is not None:
+        eval_resolved: Path | None = _require_explicit_file(
+            evidence_eval_summary_path, "--evidence-eval-summary"
+        )
+    else:
+        eval_default = root / "data" / "results" / "evidence_eval" / "summary.tsv"
+        if eval_default.is_file():
+            eval_resolved = eval_default
+        else:
+            eval_resolved = None
+            skipped.append(
+                SkippedOptionalFile(
+                    scope="analiz", kind="evidence_eval_summary", path=eval_default
+                )
+            )
+
+    if evidence_baselines_summary_path is not None:
+        base_resolved: Path | None = _require_explicit_file(
+            evidence_baselines_summary_path, "--evidence-baselines-summary"
+        )
+    else:
+        base_default = root / "data" / "results" / "evidence_baselines" / "summary.tsv"
+        if base_default.is_file():
+            base_resolved = base_default
+        else:
+            base_resolved = None
+            skipped.append(
+                SkippedOptionalFile(
+                    scope="analiz", kind="evidence_baselines_summary", path=base_default
+                )
+            )
+
+    return eval_resolved, base_resolved, tuple(skipped)
+
+
+def resolve_arm_specs(
+    root: Path,
+    *,
+    w10_loc_naive_dir: Path | None = None,
+    w10_loc_naive_output: Path | None = None,
+    w10_loc_naive_prompt: Path | None = None,
+    w10_taint_naive_dir: Path | None = None,
+    w10_taint_naive_output: Path | None = None,
+    w10_taint_naive_prompt: Path | None = None,
+    w10_agent_a1_dir: Path | None = None,
+    w10_agent_a1_output: Path | None = None,
+    w10_agent_a1_p2_dir: Path | None = None,
+    w10_agent_a1_p2_output: Path | None = None,
+    include_taint_naive: bool | None = None,
+    include_agent_a1_p2: bool | None = None,
+) -> tuple[list[AN.ArmSpec], ArmInventory]:
+    """Devralinan + Hafta 10 kollarini cozumler ve kol/dosya envanterini dondurur."""
+    if w10_loc_naive_dir is not None:
+        _require_explicit_dir(w10_loc_naive_dir, "--w10-loc-naive-dir")
+    if w10_loc_naive_output is not None:
+        _require_explicit_file(w10_loc_naive_output, "--w10-loc-naive-output")
+    if w10_loc_naive_prompt is not None:
+        _require_explicit_file(w10_loc_naive_prompt, "--w10-loc-naive-prompt")
+
+    if w10_taint_naive_dir is not None:
+        _require_explicit_dir(w10_taint_naive_dir, "--w10-taint-naive-dir")
+        if include_taint_naive is not False:
+            _require_explicit_file(
+                w10_taint_naive_dir / "report" / "patches.tsv",
+                "--w10-taint-naive-dir (patches.tsv)",
+            )
+    if w10_taint_naive_output is not None:
+        _require_explicit_file(w10_taint_naive_output, "--w10-taint-naive-output")
+    if w10_taint_naive_prompt is not None:
+        _require_explicit_file(w10_taint_naive_prompt, "--w10-taint-naive-prompt")
+
+    if w10_agent_a1_dir is not None:
+        _require_explicit_dir(w10_agent_a1_dir, "--w10-agent-a1-dir")
+    if w10_agent_a1_output is not None:
+        _require_explicit_file(w10_agent_a1_output, "--w10-agent-a1-output")
+
+    if w10_agent_a1_p2_dir is not None:
+        _require_explicit_dir(w10_agent_a1_p2_dir, "--w10-agent-a1-p2-dir")
+        if include_agent_a1_p2 is not False:
+            _require_explicit_file(
+                w10_agent_a1_p2_dir / "report" / "patches.tsv",
+                "--w10-agent-a1-p2-dir (patches.tsv)",
+            )
+    if w10_agent_a1_p2_output is not None:
+        _require_explicit_file(w10_agent_a1_p2_output, "--w10-agent-a1-p2-output")
+
+    mvp = root / "data" / "results" / "mvp"
+    outs = root / "data" / "outputs"
+    prompts = root / "data" / "prompts"
+
+    specs = _inherited_arm_specs(root)
+    skipped_arms: list[SkippedArm] = []
+    skipped_files: list[SkippedOptionalFile] = []
+
+    loc_dir = w10_loc_naive_dir or (mvp / AN.ARM_LOC_NAIVE)
+    loc_out = w10_loc_naive_output or (outs / f"outputs_{AN.ARM_LOC_NAIVE}.jsonl")
+    loc_prompt = w10_loc_naive_prompt or (prompts / "aegis_evidence_v1_loc_naive_b6000.jsonl")
+    loc_outs, loc_tols, loc_p_res, loc_skip = _resolve_arm_optional_files(
+        AN.ARM_LOC_NAIVE,
+        output_path=loc_out,
+        tolerance_path=loc_dir / "runs" / AN.ARM_LOC_NAIVE / "tolerance.tsv",
+        prompt_path=loc_prompt,
+    )
+    skipped_files.extend(loc_skip)
+    specs.append(
+        AN.ArmSpec(
+            name=AN.ARM_LOC_NAIVE,
+            label="loc_naive",
+            kind="single",
+            patches_paths=(loc_dir / "report" / "patches.tsv",),
+            meta_paths=(loc_dir / "report" / "meta.tsv",),
+            output_jsonl_paths=loc_outs,
+            tolerance_paths=loc_tols,
+            prompt_jsonl_path=loc_p_res,
+        )
+    )
+
+    taint_dir = w10_taint_naive_dir or (mvp / AN.ARM_TAINT_NAIVE)
+    taint_out = w10_taint_naive_output or (outs / f"outputs_{AN.ARM_TAINT_NAIVE}.jsonl")
+    taint_prompt = w10_taint_naive_prompt or (prompts / "aegis_evidence_v1_taint_naive_b6000.jsonl")
+    taint_patches = taint_dir / "report" / "patches.tsv"
+    has_taint = taint_patches.is_file()
+    want_taint = has_taint if include_taint_naive is None else include_taint_naive
+    if want_taint:
+        taint_outs, taint_tols, taint_p_res, taint_skip = _resolve_arm_optional_files(
+            AN.ARM_TAINT_NAIVE,
+            output_path=taint_out,
+            tolerance_path=taint_dir / "runs" / AN.ARM_TAINT_NAIVE / "tolerance.tsv",
+            prompt_path=taint_prompt,
+        )
+        skipped_files.extend(taint_skip)
+        specs.append(
+            AN.ArmSpec(
+                name=AN.ARM_TAINT_NAIVE,
+                label="taint_naive",
+                kind="single",
+                patches_paths=(taint_patches,),
+                meta_paths=(taint_dir / "report" / "meta.tsv",),
+                output_jsonl_paths=taint_outs,
+                tolerance_paths=taint_tols,
+                prompt_jsonl_path=taint_p_res,
+            )
+        )
+    else:
+        reason = "--omit-taint-naive" if include_taint_naive is False else f"rapor yok: {taint_patches}"
+        skipped_arms.append(SkippedArm(name=AN.ARM_TAINT_NAIVE, reason=reason))
+
+    a1_dir = w10_agent_a1_dir or (mvp / AN.ARM_AGENT_A1)
+    a1_out = w10_agent_a1_output or (outs / f"outputs_{AN.ARM_AGENT_A1}.jsonl")
+    a1_outs, a1_tols, _, a1_skip = _resolve_arm_optional_files(
+        AN.ARM_AGENT_A1,
+        output_path=a1_out,
+        tolerance_path=a1_dir / "runs" / AN.ARM_AGENT_A1 / "tolerance.tsv",
+        include_output_if_exists=False,
+    )
+    skipped_files.extend(a1_skip)
+    specs.append(
+        AN.ArmSpec(
+            name=AN.ARM_AGENT_A1,
+            label="A1 (salt-okunur kesif)",
+            kind="agent_a1",
+            patches_paths=(a1_dir / "report" / "patches.tsv",),
+            meta_paths=(a1_dir / "report" / "meta.tsv",),
+            output_jsonl_paths=a1_outs,
+            tolerance_paths=a1_tols,
+        )
+    )
+
+    a1_p2_dir = w10_agent_a1_p2_dir or (mvp / AN.ARM_AGENT_A1_P2)
+    a1_p2_out = w10_agent_a1_p2_output or (outs / f"outputs_{AN.ARM_AGENT_A1_P2}.jsonl")
+    a1_p2_patches = a1_p2_dir / "report" / "patches.tsv"
+    has_a1_p2 = a1_p2_patches.is_file()
+    want_a1_p2 = has_a1_p2 if include_agent_a1_p2 is None else include_agent_a1_p2
+    if want_a1_p2:
+        p2_outs, p2_tols, _, p2_skip = _resolve_arm_optional_files(
+            AN.ARM_AGENT_A1_P2,
+            output_path=a1_p2_out,
+            tolerance_path=a1_p2_dir / "runs" / AN.ARM_AGENT_A1_P2 / "tolerance.tsv",
+            include_output_if_exists=False,
+        )
+        skipped_files.extend(p2_skip)
+        specs.append(
+            AN.ArmSpec(
+                name=AN.ARM_AGENT_A1_P2,
+                label="A1 -p2 (post-hoc ayristirici toleransi)",
+                kind="agent_a1",
+                patches_paths=(a1_p2_patches,),
+                meta_paths=(a1_p2_dir / "report" / "meta.tsv",),
+                output_jsonl_paths=p2_outs,
+                tolerance_paths=p2_tols,
+            )
+        )
+    else:
+        reason = "--omit-agent-a1-p2" if include_agent_a1_p2 is False else f"rapor yok: {a1_p2_patches}"
+        skipped_arms.append(SkippedArm(name=AN.ARM_AGENT_A1_P2, reason=reason))
+
+    inventory = ArmInventory(
+        included_arms=tuple(s.name for s in specs),
+        skipped_arms=tuple(skipped_arms),
+        skipped_files=tuple(skipped_files),
+    )
+    return specs, inventory
+
+
 def build_default_arm_specs(
     root: Path,
     *,
@@ -101,93 +403,21 @@ def build_default_arm_specs(
     include_agent_a1_p2: bool | None = None,
 ) -> list[AN.ArmSpec]:
     """Devralinan Hafta 8-9 + Hafta 10 kollarinin ArmSpec listesini olusturur."""
-    mvp = root / "data" / "results" / "mvp"
-    outs = root / "data" / "outputs"
-    prompts = root / "data" / "prompts"
-
-    specs = _inherited_arm_specs(root)
-
-    loc_dir = w10_loc_naive_dir or (mvp / AN.ARM_LOC_NAIVE)
-    loc_out = w10_loc_naive_output or (outs / f"outputs_{AN.ARM_LOC_NAIVE}.jsonl")
-    loc_prompt = w10_loc_naive_prompt or (prompts / "aegis_evidence_v1_loc_naive_b6000.jsonl")
-    specs.append(
-        AN.ArmSpec(
-            name=AN.ARM_LOC_NAIVE,
-            label="loc_naive",
-            kind="single",
-            patches_paths=(loc_dir / "report" / "patches.tsv",),
-            meta_paths=(loc_dir / "report" / "meta.tsv",),
-            output_jsonl_paths=(loc_out,) if loc_out.exists() else (),
-            tolerance_paths=(
-                (loc_dir / "runs" / AN.ARM_LOC_NAIVE / "tolerance.tsv",)
-                if (loc_dir / "runs" / AN.ARM_LOC_NAIVE / "tolerance.tsv").exists()
-                else ()
-            ),
-            prompt_jsonl_path=loc_prompt if loc_prompt.exists() else None,
-        )
+    specs, _ = resolve_arm_specs(
+        root,
+        w10_loc_naive_dir=w10_loc_naive_dir,
+        w10_loc_naive_output=w10_loc_naive_output,
+        w10_loc_naive_prompt=w10_loc_naive_prompt,
+        w10_taint_naive_dir=w10_taint_naive_dir,
+        w10_taint_naive_output=w10_taint_naive_output,
+        w10_taint_naive_prompt=w10_taint_naive_prompt,
+        w10_agent_a1_dir=w10_agent_a1_dir,
+        w10_agent_a1_output=w10_agent_a1_output,
+        w10_agent_a1_p2_dir=w10_agent_a1_p2_dir,
+        w10_agent_a1_p2_output=w10_agent_a1_p2_output,
+        include_taint_naive=include_taint_naive,
+        include_agent_a1_p2=include_agent_a1_p2,
     )
-
-    taint_dir = w10_taint_naive_dir or (mvp / AN.ARM_TAINT_NAIVE)
-    taint_out = w10_taint_naive_output or (outs / f"outputs_{AN.ARM_TAINT_NAIVE}.jsonl")
-    taint_prompt = w10_taint_naive_prompt or (prompts / "aegis_evidence_v1_taint_naive_b6000.jsonl")
-    has_taint = (taint_dir / "report" / "patches.tsv").is_file()
-    want_taint = has_taint if include_taint_naive is None else include_taint_naive
-    if want_taint:
-        specs.append(
-            AN.ArmSpec(
-                name=AN.ARM_TAINT_NAIVE,
-                label="taint_naive",
-                kind="single",
-                patches_paths=(taint_dir / "report" / "patches.tsv",),
-                meta_paths=(taint_dir / "report" / "meta.tsv",),
-                output_jsonl_paths=(taint_out,) if taint_out.exists() else (),
-                tolerance_paths=(
-                    (taint_dir / "runs" / AN.ARM_TAINT_NAIVE / "tolerance.tsv",)
-                    if (taint_dir / "runs" / AN.ARM_TAINT_NAIVE / "tolerance.tsv").exists()
-                    else ()
-                ),
-                prompt_jsonl_path=taint_prompt if taint_prompt.exists() else None,
-            )
-        )
-
-    a1_dir = w10_agent_a1_dir or (mvp / AN.ARM_AGENT_A1)
-    a1_out = w10_agent_a1_output or (outs / f"outputs_{AN.ARM_AGENT_A1}.jsonl")
-    specs.append(
-        AN.ArmSpec(
-            name=AN.ARM_AGENT_A1,
-            label="A1 (salt-okunur kesif)",
-            kind="agent_a1",
-            patches_paths=(a1_dir / "report" / "patches.tsv",),
-            meta_paths=(a1_dir / "report" / "meta.tsv",),
-            output_jsonl_paths=(a1_out,),
-            tolerance_paths=(
-                (a1_dir / "runs" / AN.ARM_AGENT_A1 / "tolerance.tsv",)
-                if (a1_dir / "runs" / AN.ARM_AGENT_A1 / "tolerance.tsv").exists()
-                else ()
-            ),
-        )
-    )
-
-    a1_p2_dir = w10_agent_a1_p2_dir or (mvp / AN.ARM_AGENT_A1_P2)
-    a1_p2_out = w10_agent_a1_p2_output or (outs / f"outputs_{AN.ARM_AGENT_A1_P2}.jsonl")
-    has_a1_p2 = (a1_p2_dir / "report" / "patches.tsv").is_file()
-    want_a1_p2 = has_a1_p2 if include_agent_a1_p2 is None else include_agent_a1_p2
-    if want_a1_p2:
-        specs.append(
-            AN.ArmSpec(
-                name=AN.ARM_AGENT_A1_P2,
-                label="A1 -p2 (post-hoc ayristirici toleransi)",
-                kind="agent_a1",
-                patches_paths=(a1_p2_dir / "report" / "patches.tsv",),
-                meta_paths=(a1_p2_dir / "report" / "meta.tsv",),
-                output_jsonl_paths=(a1_p2_out,),
-                tolerance_paths=(
-                    (a1_p2_dir / "runs" / AN.ARM_AGENT_A1_P2 / "tolerance.tsv",)
-                    if (a1_p2_dir / "runs" / AN.ARM_AGENT_A1_P2 / "tolerance.tsv").exists()
-                    else ()
-                ),
-            )
-        )
     return specs
 
 
@@ -210,17 +440,18 @@ def run_cli_analysis(
         if arm_specs is not None
         else build_default_arm_specs(root, include_taint_naive=include_taint_naive)
     )
-    eval_sum = evidence_eval_summary_path or (root / "data" / "results" / "evidence_eval" / "summary.tsv")
-    base_sum = evidence_baselines_summary_path or (
-        root / "data" / "results" / "evidence_baselines" / "summary.tsv"
+    eval_resolved, base_resolved, _ = resolve_optional_summary_paths(
+        root,
+        evidence_eval_summary_path=evidence_eval_summary_path,
+        evidence_baselines_summary_path=evidence_baselines_summary_path,
     )
     bundle = AN.run_analysis(
         usable32_path=usable32_path or (root / "data" / "scan" / "usable32.txt"),
         arm_specs=specs,
         evidence_ip_summary_path=evidence_ip_summary_path
         or (root / "data" / "results" / "evidence_ip" / "summary.tsv"),
-        evidence_eval_summary_path=eval_sum if eval_sum.is_file() else None,
-        evidence_baselines_summary_path=base_sum if base_sum.is_file() else None,
+        evidence_eval_summary_path=eval_resolved,
+        evidence_baselines_summary_path=base_resolved,
         historical_db_path=db_path or (root / "data" / "aegis.db"),
     )
     return AN.write_analysis_outputs(bundle, out_dir, overwrite=overwrite)
@@ -512,7 +743,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.command == "run":
             include_taint: bool | None = False if args.omit_taint_naive else None
             include_a1_p2: bool | None = False if args.omit_agent_a1_p2 else None
-            specs = build_default_arm_specs(
+            specs, arm_inv = resolve_arm_specs(
                 args.root,
                 w10_loc_naive_dir=args.w10_loc_naive_dir,
                 w10_loc_naive_output=args.w10_loc_naive_output,
@@ -527,6 +758,11 @@ def main(argv: Sequence[str] | None = None) -> int:
                 include_taint_naive=include_taint,
                 include_agent_a1_p2=include_a1_p2,
             )
+            _, _, summary_skipped = resolve_optional_summary_paths(
+                args.root,
+                evidence_eval_summary_path=args.evidence_eval_summary,
+                evidence_baselines_summary_path=args.evidence_baselines_summary,
+            )
             written = run_cli_analysis(
                 root=args.root,
                 out_dir=args.out,
@@ -538,6 +774,12 @@ def main(argv: Sequence[str] | None = None) -> int:
                 evidence_baselines_summary_path=args.evidence_baselines_summary,
                 arm_specs=specs,
             )
+            inventory = ArmInventory(
+                included_arms=arm_inv.included_arms,
+                skipped_arms=arm_inv.skipped_arms,
+                skipped_files=arm_inv.skipped_files + summary_skipped,
+            )
+            print(format_arm_inventory(inventory), file=sys.stderr)
             print(f"OK run: {len(written)} dosya yazildi -> {args.out}")
             return 0
     except (AnalysisError, OSError, ValueError, sqlite3.Error) as exc:
