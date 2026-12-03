@@ -674,7 +674,11 @@ def load_k_summary_tsv(path: Path | str, *, experiment: str) -> KReportSummary:
         seen.add(pair_key)
         num = _parse_int(r["numerator"], "numerator", ctx)
         den = _parse_int(r["denominator"], "denominator", ctx)
-        if den <= 0 or num < 0 or num > den:
+        if scope == "tokens":
+            # `tokens` satirlari oran degil toplamdir (pay=token toplami, payda=ornek sayisi).
+            if den <= 0 or num < 0:
+                raise AnalysisError(f"{ctx} ({pair_key}): gecersiz toplam {num}/{den}")
+        elif den <= 0 or num < 0 or num > den:
             raise AnalysisError(f"{ctx} ({pair_key}): gecersiz oran {num}/{den}")
         by_pair[pair_key] = (num, den)
         if scope == "example" and key.startswith("durable_fix_rate_with_"):

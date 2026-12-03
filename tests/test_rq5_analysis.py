@@ -66,8 +66,12 @@ def _write_k_summary(
         ("patch", "applied", applied, n_total),
         ("patch", "plausible", plausible, n_total),
         ("patch", "durable_fix", durable_n32, n_total),
+        ("patch", "apply_unknown", 0, n_total),
         ("example", "durable_fix_rate_with_variants", durable_nv, n_nv),
         ("verdict", "new_static_vulnerability", new_static, n_total),
+        ("verdict_detail", "infra_or_timeout.timeout", 0, n_total),
+        ("tokens", "prompt_tokens", 179903, n_total),
+        ("tokens", "completion_tokens", 12761, n_total),
     ]
     path.write_text(
         "\n".join("\t".join(map(str, r)) for r in rows) + "\n",
@@ -574,6 +578,74 @@ def test_matching_errors_missing_extra_duplicate(tmp_path):
     )
     with pytest.raises(AnalysisError, match="enjeksiyonsuz kolda"):
         AN.run_analysis(base)
+
+
+def test_load_k_summary_tsv_accepts_tokens_totals_above_denominator(tmp_path):
+    p = tmp_path / "summary.tsv"
+    _write_k_summary(p)
+    raw = p.read_text(encoding="utf-8")
+    assert "tokens\tprompt_tokens\t179903\t32" in raw
+    assert "tokens\tcompletion_tokens\t12761\t32" in raw
+    assert "verdict_detail\tinfra_or_timeout.timeout\t0\t32" in raw
+    assert "patch\tapply_unknown\t0\t32" in raw
+
+    summary = AN.load_k_summary_tsv(p, experiment=AN.W8_BASELINE_EXP)
+    assert summary == AN.KReportSummary(
+        experiment=AN.W8_BASELINE_EXP,
+        applied=(29, 32),
+        plausible=(1, 32),
+        durable_fix_n32=(1, 32),
+        durable_fix_nv=(1, 15),
+        new_static_vulnerability=(0, 32),
+    )
+
+
+def test_load_k_summary_tsv_rejects_invalid_tokens_row(tmp_path):
+    p_zero_den = tmp_path / "zero_den.tsv"
+    _write_k_summary(p_zero_den)
+    p_zero_den.write_text(
+        p_zero_den.read_text(encoding="utf-8").replace(
+            "tokens\tprompt_tokens\t179903\t32",
+            "tokens\tprompt_tokens\t179903\t0",
+        ),
+        encoding="utf-8",
+        newline="\n",
+    )
+    with pytest.raises(AnalysisError, match="gecersiz toplam"):
+        AN.load_k_summary_tsv(p_zero_den, experiment=AN.W8_BASELINE_EXP)
+
+    p_neg_num = tmp_path / "neg_num.tsv"
+    _write_k_summary(p_neg_num)
+    p_neg_num.write_text(
+        p_neg_num.read_text(encoding="utf-8").replace(
+            "tokens\tcompletion_tokens\t12761\t32",
+            "tokens\tcompletion_tokens\t-1\t32",
+        ),
+        encoding="utf-8",
+        newline="\n",
+    )
+    with pytest.raises(AnalysisError, match="gecersiz toplam"):
+        AN.load_k_summary_tsv(p_neg_num, experiment=AN.W8_BASELINE_EXP)
+
+
+def test_load_k_summary_tsv_still_rejects_ratio_gt_denominator_outside_tokens(tmp_path):
+    p_patch = tmp_path / "bad_patch.tsv"
+    _write_k_summary(p_patch, applied=33, n_total=32)
+    with pytest.raises(AnalysisError, match="gecersiz oran"):
+        AN.load_k_summary_tsv(p_patch, experiment=AN.W8_BASELINE_EXP)
+
+    p_detail = tmp_path / "bad_detail.tsv"
+    _write_k_summary(p_detail)
+    p_detail.write_text(
+        p_detail.read_text(encoding="utf-8").replace(
+            "verdict_detail\tinfra_or_timeout.timeout\t0\t32",
+            "verdict_detail\tinfra_or_timeout.timeout\t33\t32",
+        ),
+        encoding="utf-8",
+        newline="\n",
+    )
+    with pytest.raises(AnalysisError, match="gecersiz oran"):
+        AN.load_k_summary_tsv(p_detail, experiment=AN.W8_BASELINE_EXP)
 
 
 # ------------------------------------------------------------------ 5. Ciktilar, CRITERIA sha256, dry-run
