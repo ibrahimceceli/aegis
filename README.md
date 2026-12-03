@@ -1,37 +1,43 @@
 # AEGIS
 
-AEGIS (*Analysis-guided, Exploit-Grounded Iterative Security repair*), Python
-projelerindeki güvenlik açıklarının büyük dil modelleriyle (LLM) onarılmasını
-inceleyen bir bitirme projesidir. Veri kümesi olarak [Vul4Py](https://github.com/tabudz/vul4py)
-kullanılır: her örnekte zafiyetli (`vulnerable/`) ve düzeltilmiş (`fixed/`) kaynak
-ağacı, fonksiyonel testler ve zafiyeti tetikleyen exploit testi bulunur. Model
-(Qwen2.5-Coder-32B, Kaggle üzerinde vLLM) SEARCH/REPLACE düzenlemeleri üretir;
-düzenlemeler yamaya çevrilip konteynerde fonksiyonel + exploit testleriyle
-değerlendirilir. Exploit testinin payload mutasyonlarıyla (varyant kabul kapısı)
-sağlamlaştırılması projenin ikinci ayağıdır.
+**English** | [Türkçe](README.tr.md)
 
-## Dizin yapısı
+AEGIS (*Analysis-guided, Exploit-Grounded Iterative Security repair*) is an
+undergraduate thesis project that studies how large language models (LLMs) repair
+security vulnerabilities in Python projects. It uses the [Vul4Py](https://github.com/tabudz/vul4py)
+dataset: each sample has a vulnerable (`vulnerable/`) and a fixed (`fixed/`) source
+tree, functional tests, and an exploit test that triggers the vulnerability. The
+model (Qwen2.5-Coder-32B, served with vLLM on Kaggle) produces SEARCH/REPLACE edits;
+the edits are turned into a patch and evaluated in a container against the
+functional and exploit tests. The second pillar of the project is hardening the
+exploit test with payload mutations (the variant acceptance gate), so that a patch
+that only blocks the single original exploit input can be detected.
+
+Most documentation, code comments and the docs in `docs/` are written in Turkish.
+
+## Directory layout
 
 ```
-aegis/            Paylaşılan kütüphane: istem üretimi (prompting), SEARCH/REPLACE
-                  ayrıştırma ve uygulama (edits), SQLite şeması (db), payload
-                  uygunluğu (eligibility), varyant kabul kapısı (variant_gate)
-scripts/          Ana hat betikleri (aşağıdaki sıra)
-scripts/diag/     Tek seferlik teşhis betikleri (ana hatta gerekmez)
-kaggle/           Kaggle not defterine yapıştırılan üretim hücresi (generate.py)
-patches/          Vul4Py üzerindeki oracle değişikliklerimiz (yama dosyası)
-data/             Girdi/çıktı verisi; yalnız prompts/, scan/, results/, payloads/ izlenir
-                  (aegis.db, export/, outputs/, runs/, stage/, evals/, vul4py/ yerel)
-docs/             Konu önerisi, proje planı, mutasyon kataloğu, savunma notları
-tests/            Birim testleri (pytest)
+aegis/            Shared library: prompt generation (prompting), SEARCH/REPLACE
+                  parsing and application (edits), SQLite schema (db), payload
+                  eligibility (eligibility), variant acceptance gate (variant_gate)
+scripts/          Main pipeline scripts (order below)
+scripts/diag/     One-off diagnostic scripts (not needed by the pipeline)
+kaggle/           Generation cells pasted into a Kaggle notebook (generate*.py)
+patches/          Our oracle changes on top of Vul4Py (patch file)
+data/             Inputs/outputs; prompts/, scan/, results/, payloads/, variants/,
+                  oracle_validity/ and summary files are tracked
+                  (aegis.db, export/, outputs/, runs/, stage/, evals/, vul4py/ stay local)
+docs/             Project plan, mutation catalogue, weekly experiment and run notes (Turkish)
+tests/            Unit tests (pytest)
 ```
 
-## Kurulum
+## Setup
 
-### Yerel (Windows/Linux host)
+### Local (Windows/Linux host)
 
-Host'ta yalnızca istem üretimi, Kaggle çıktılarının işlenmesi, DB işlemleri,
-özetler ve birim testleri çalışır.
+The host only runs prompt generation, processing of Kaggle outputs, database
+operations, summaries and unit tests.
 
 ```bash
 python -m venv .venv
@@ -40,110 +46,110 @@ python -m venv .venv
 
 ### Vul4Py
 
-Vul4Py `data/vul4py/` altına klonlanır ve depoya **eklenmez** (lisansı yok).
-Oracle değişikliklerimiz (`fork --clean-tests`, `functional_exclusions`,
-`backport_test_fixtures`, `evaluate.py` karar alanları) `patches/vul4py_oracle_v2.patch`
-olarak tutulur. Klonlama, taban commit ve yamanın uygulanması için:
-[patches/README.md](patches/README.md).
+Vul4Py is cloned under `data/vul4py/` and is **not added** to this repository (it
+has no license). Our oracle changes (`fork --clean-tests`, `functional_exclusions`,
+`backport_test_fixtures`, decision fields in `evaluate.py`) are kept in
+`patches/vul4py_oracle_v2.patch`. For cloning, the base commit and applying the
+patch, see [patches/README.md](patches/README.md).
 
-### Konteyner ve `AEGIS_VUL4PY_ROOT`
+### Container and `AEGIS_VUL4PY_ROOT`
 
-Testlerin koşulduğu her şey (tarama, değerlendirme, varyant kapısı) Vul4Py'nin
-`Dockerfile`'ından kurulan konteynerde çalışır. Dockerfile çalışma dizinini
-`/mnt/data/ngoctanbui/vul4py/vul4py_v2` olarak sabitler (conda ortam betikleri
-mutlak yol gömdüğü için içeride ve dışarıda aynı yol). Vul4Py klonu bu yola bağlanır.
+Everything that runs tests (scan, evaluation, variant gate) runs in a container
+built from Vul4Py's `Dockerfile`. The Dockerfile fixes the working directory at
+`/mnt/data/ngoctanbui/vul4py/vul4py_v2` (the conda environment scripts embed
+absolute paths, so the path is the same inside and outside). The Vul4Py clone is
+mounted at this path.
 
-Konteyner betikleri bu kökü `AEGIS_VUL4PY_ROOT` ortam değişkeninden okur;
-tanımlı değilse yukarıdaki yol varsayılandır, yani konteynerde ayar gerekmez.
-Başka bir yerde çalıştırmak için:
+Container scripts read this root from the `AEGIS_VUL4PY_ROOT` environment variable;
+if it is not set, the path above is the default, so no setting is needed inside the
+container. To run elsewhere:
 
 ```bash
-export AEGIS_VUL4PY_ROOT=/yol/vul4py
+export AEGIS_VUL4PY_ROOT=/path/to/vul4py
 ```
 
-Bu değişkeni kullananlar: `controls.py`, `gold_control.py`, `stage_controls.sh`,
-`run_eval_jobs.sh`, `fetch_evals.sh`, `probe_old_tests_on_fixed.py` ve
-`scripts/diag/` altındaki konteyner betikleri. `export_workspaces.py`,
-`extract_exploit_candidates.py`, `run_variant_gate.py` kökü `--workspace-root`
-argümanıyla alır; `autofix_deps.py` ve `auto_skip_func.py` ise Vul4Py kökünün
-`scripts/` dizininden çalıştırıldıklarını varsayar.
+Scripts that use this variable: `controls.py`, `gold_control.py`, `stage_controls.sh`,
+`run_eval_jobs.sh`, `fetch_evals.sh`, `probe_old_tests_on_fixed.py` and the container
+scripts under `scripts/diag/`. `export_workspaces.py`,
+`extract_exploit_candidates.py` and `run_variant_gate.py` take the root through the
+`--workspace-root` argument; `autofix_deps.py` and `auto_skip_func.py` assume they
+are run from the `scripts/` directory of the Vul4Py root.
 
-## Uçtan uca yeniden üretim
+## End-to-end reproduction
 
-Her adımda **[K]** = konteynerde, **[H]** = host'ta, **[Kaggle]** = Kaggle not
-defterinde. Ara dosyalar konteyner ile host arasında elle kopyalanır
-(`docker cp` vb.).
+Each step is marked **[K]** = in the container (Turkish *konteyner*), **[H]** = on the
+host, **[Kaggle]** = in a Kaggle notebook. Intermediate files are copied between the
+container and the host by hand (`docker cp` etc.).
 
-### 1. Tarama ve sağlık doğrulaması [K]
+### 1. Scan and health check [K]
 
 ```bash
-python3 scripts/vul4py.py --workspace-root workspaces scan --jobs 8    # Vul4Py'nin kendi betiği
-python3 scripts/autofix_deps.py --report workspaces/scan_report.tsv  # eksik test bağımlılıkları
-python3 scripts/auto_skip_func.py                                    # fixed/'te de düşen gürültü testleri
+python3 scripts/vul4py.py --workspace-root workspaces scan --jobs 8    # Vul4Py's own script
+python3 scripts/autofix_deps.py --report workspaces/scan_report.tsv  # missing test dependencies
+python3 scripts/auto_skip_func.py                                    # noisy tests that also fail on fixed/
 python3 scripts/apply_overrides.py && python3 scripts/vul4py.py --workspace-root workspaces scan --only <id,...>
 ```
 
-Son tarama raporu `data/scan/scan_report_final_v2.tsv` olarak host'a alınır;
-`status=OK` satırları sonraki tüm adımlarda paydadır.
-`scripts/probe_old_tests_on_fixed.py` [K], M4 `functional_exclusions` listelerinin
-ölçütüdür: eski baseline testlerini gerçek düzeltmeye karşı koşar ve düzeltmenin
-kendisinin geçersiz kıldığı testleri bulur.
+The final scan report is copied to the host as `data/scan/scan_report_final_v2.tsv`;
+its `status=OK` rows are the denominator in all later steps.
+`scripts/probe_old_tests_on_fixed.py` [K] is the criterion for the M4
+`functional_exclusions` lists: it runs the old baseline tests against the real fix
+and finds the tests that the fix itself invalidates.
 
-### 2. Dışa aktarma ve istem üretimi
+### 2. Export and prompt generation
 
 ```bash
 python3 scripts/export_workspaces.py --workspace-root workspaces --out export.jsonl  # [K] -> data/export/export.jsonl
-python scripts/fetch_advisories.py         # [H] OSV duyuruları -> data/advisories/
+python scripts/fetch_advisories.py         # [H] OSV advisories -> data/advisories/
 python scripts/build_prompts.py            # [H] -> data/prompts/baseline_direct_v2.jsonl
 python scripts/make_run_prompts.py         # [H] -> data/prompts/baseline_direct_v2_healthy.jsonl (pass@k)
 ```
 
-### 3. Yama üretimi [Kaggle]
+### 3. Patch generation [Kaggle]
 
-`data/prompts/*.jsonl` bir Kaggle Dataset olarak yüklenir; `kaggle/generate.py`
-model yükleme hücresinden sonra tek hücre olarak çalıştırılır ve
-`/kaggle/working/outputs_<TAG>.jsonl` dosyalarını üretir. Bunlar `data/outputs/`
-altına indirilir.
+`data/prompts/*.jsonl` is uploaded as a Kaggle Dataset; `kaggle/generate.py` is run
+as a single cell after the model loading cell and writes
+`/kaggle/working/outputs_<TAG>.jsonl`. These files are downloaded into `data/outputs/`.
 
-### 4. Çıktıların işlenmesi [H]
+### 4. Processing outputs [H]
 
 ```bash
 python scripts/ingest_outputs.py --outputs data/outputs/outputs_<TAG>.jsonl \
     --experiment baseline-direct-v2-t0 --prompt-version direct-v2
 ```
 
-SEARCH/REPLACE blokları ayrıştırılır, yamaya çevrilir (`data/runs/<deney>/<id>/patch.diff`)
-ve `data/aegis.db`'ye yazılır; uygulanamayanlar `edit_*` kararı alır.
+SEARCH/REPLACE blocks are parsed, turned into a patch (`data/runs/<experiment>/<id>/patch.diff`)
+and written to `data/aegis.db`; edits that cannot be applied get an `edit_*` decision.
 
-### 5. Değerlendirme
+### 5. Evaluation
 
 ```bash
 python scripts/stage_eval_jobs.py --prefix v2_    # [H] -> data/stage/<agent>/<id>/patch.diff + jobs.txt
-# data/stage/ içeriği konteynerde $AEGIS_VUL4PY_ROOT/runs/ altına kopyalanır
-bash scripts/run_eval_jobs.sh                     # [K] runs/jobs.txt, 4 paralel, iş başına 600 sn
-bash scripts/fetch_evals.sh v2_                   # [K] -> /tmp/evals_out (host'ta data/evals/)
+# the contents of data/stage/ are copied to $AEGIS_VUL4PY_ROOT/runs/ in the container
+bash scripts/run_eval_jobs.sh                     # [K] runs/jobs.txt, 4 in parallel, 600 s per job
+bash scripts/fetch_evals.sh v2_                   # [K] -> /tmp/evals_out (data/evals/ on the host)
 ```
 
-Zaman aşımı/çökmede `run_eval_jobs.sh` yedek bir `eval.json` yazar
-(`apply_ok: null`, `notes: "timeout: ..."`); bunlar `fail_timeout` olarak işlenir.
+On a timeout or crash `run_eval_jobs.sh` writes a fallback `eval.json`
+(`apply_ok: null`, `notes: "timeout: ..."`); these are recorded as `fail_timeout`.
 
-Hat doğrulaması için kontrol yamaları (isteğe bağlı) [K]:
-`python3 scripts/controls.py ID...` (gold2 + noop) → `bash scripts/stage_controls.sh <id_listesi> v2_`
-→ `run_eval_jobs.sh`; host'ta `python scripts/summarize_controls.py --gold v2_gold --noop v2_noop`
-(beklenen: gold → plausible, noop → fail_exploit).
+Control patches for pipeline validation (optional) [K]:
+`python3 scripts/controls.py ID...` (gold2 + noop) → `bash scripts/stage_controls.sh <id_list> v2_`
+→ `run_eval_jobs.sh`; on the host `python scripts/summarize_controls.py --gold v2_gold --noop v2_noop`
+(expected: gold → plausible, noop → fail_exploit).
 
-### 6. Sonuçların DB'ye işlenmesi ve özet [H]
+### 6. Loading results into the database and summary [H]
 
 ```bash
 python scripts/ingest_evals.py --evals data/evals/v2_qwen_direct --experiment baseline-direct-v2-t0
-python scripts/summarize_baseline.py --oracle-version v2     # pass@1 / pass@4, karar dağılımı
-python scripts/export_results_tsv.py --oracle-version v2     # -> data/results/evaluations_v2.tsv (izlenir)
+python scripts/summarize_baseline.py --oracle-version v2     # pass@1 / pass@4, decision distribution
+python scripts/export_results_tsv.py --oracle-version v2     # -> data/results/evaluations_v2.tsv (tracked)
 ```
 
-Bakım betikleri (DB'yi değiştirir, önce yedek alın): `relabel_oracle_versions.py`,
-`supersede_oracle_rows.py`.
+Maintenance scripts (they modify the database, back it up first):
+`relabel_oracle_versions.py`, `supersede_oracle_rows.py`.
 
-### 7. Varyant kabul kapısı
+### 7. Variant acceptance gate
 
 ```bash
 python3 scripts/extract_exploit_candidates.py --workspace-root workspaces \
@@ -151,23 +157,30 @@ python3 scripts/extract_exploit_candidates.py --workspace-root workspaces \
 python scripts/classify_payload_eligibility.py                                      # [H] payload_annotations.json -> payload_coverage.tsv
 python3 scripts/run_variant_gate.py --workspace-root "$AEGIS_VUL4PY_ROOT/workspaces" \
     --out /tmp/gate_pilot_results.json --which pilot                                # [K] pilot | catalog | rest
-python scripts/reclassify_gate_results.py data/payloads/gate_*_results.json         # [H] konteyner gerekmez
+python scripts/reclassify_gate_results.py data/payloads/gate_*_results.json         # [H] no container needed
 ```
 
-`payload_annotations.json` aday listesinden elle, gerekçeyle hazırlanır; ayrıntı
-için `docs/AEGIS_Mutasyon_Katalogu.md`.
+`payload_annotations.json` is prepared by hand from the candidate list, with a
+rationale for each entry; see `docs/AEGIS_Mutasyon_Katalogu.md` for details.
 
-## Teşhis betikleri
+## Diagnostic scripts
 
-`scripts/diag/` altındakiler belirli bir sorunu araştırmak için bir kez yazılmış
-betiklerdir (log özetleri, fixture/overlap taramaları, takılan süreçleri öldürme,
-kısmi yeniden koşu). Ana hat bunlara bağlı değildir; çoğu konteynerde çalışır ve
-kullanımı dosyanın başında yazar.
+The scripts under `scripts/diag/` were each written once to investigate a specific
+problem (log summaries, fixture/overlap scans, killing stuck processes, partial
+reruns). The main pipeline does not depend on them; most run in the container and
+document their usage at the top of the file.
 
-## Testler
+## Tests
 
 ```bash
 .venv/Scripts/python.exe -m pytest -q
 ```
 
-Testler konteyner ya da Vul4Py gerektirmez.
+The tests need neither the container nor Vul4Py.
+
+## Acknowledgements
+
+This project builds on the [Vul4Py](https://github.com/tabudz/vul4py) dataset and
+evaluation infrastructure. Vul4Py's source code is not copied into this repository;
+the patch file under `patches/` contains only our oracle changes. We thank the
+authors of Vul4Py for preparing and publishing it.
