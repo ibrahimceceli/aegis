@@ -1,0 +1,53 @@
+{
+  "mode": "probe",
+  "route": "openrouter",
+  "tag": "f2-ds-high-b64k",
+  "model": "deepseek/deepseek-v4.1-flash-1017",
+  "provider": "openrouter-deepseek",
+  "or_provider": "deepseek",
+  "served_provider": "DeepSeek",
+  "url": "https://openrouter.ai/api/v1/chat/completions",
+  "base_url": "https://openrouter.ai/api/v1/chat/completions",
+  "prompts_file": "data/prompts/aegis_evidence_v1_taint_v2_b6000.jsonl",
+  "prompts_sha256": "0679dfa09e5682b3079f763cd4fc4e7b4b6ba00cfacdf4f217588cba98bcd2d8",
+  "n_prompts": 32,
+  "requested_at_utc": "2026-12-04T10:20:17.687314Z",
+  "request_id": "gen-1796379619-2SJC580QTkgNsSKaFftI",
+  "api_model": "deepseek/deepseek-v4.1-flash-1017",
+  "system_fingerprint": "bc19ba97cbe016479903222bb1578db6",
+  "finish_reason": "stop",
+  "usage": {
+    "prompt_tokens": 43,
+    "completion_tokens": 16,
+    "total_tokens": 59,
+    "cost": 1.605e-05,
+    "is_byok": false,
+    "prompt_tokens_details": {
+      "cached_tokens": 0,
+      "cache_write_tokens": 0,
+      "audio_tokens": 0,
+      "video_tokens": 0
+    },
+    "cost_details": {
+      "upstream_inference_cost": 1.605e-05,
+      "upstream_inference_prompt_cost": 6.45e-06,
+      "upstream_inference_completions_cost": 9.6e-06
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 14,
+      "image_tokens": 0,
+      "audio_tokens": 0
+    }
+  },
+  "reasoning_tokens": 14,
+  "cost": 1.605e-05,
+  "reasoning_empty": false,
+  "reasoning_field_empty": false,
+  "reasoning_content_empty": true,
+  "reasoning_details_empty": false,
+  "response_preview": "OK",
+  "retries": 0,
+  "wall_s": 1.234,
+  "reasoning_effort": "high",
+  "max_tokens": 64000
+}

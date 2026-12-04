@@ -3,12 +3,15 @@
 Kipler (`--mode`):
   - `probe` (varsayilan): Istem dosyasinin SHA-256 ve satir sayisini dogrular;
     istem dosyasindan olmayan sabit kisa bir mesajla API yapilandirmasini ve
-    dusunme kipini denetler (`none` icin `probe_w12-ds.json`, `high` icin
-    `probe_w12-ds-high.json`).
-  - `run`: `w12-ds-taint-v2-t0` (`T=0.0`, `n=1`, `--reasoning-effort none`) veya
-    kesif kolu `w12-ds-taint-v2-high` (`--reasoning-effort high`, yalniz
-    `--route openrouter`, `max_tokens=16000`) icin 32 istemi sirayla secilen yol
-    uzerinden `/chat/completions` uc noktasina gonderir ve JSONL olarak yazar.
+    dusunme kipini denetler (`none` icin `probe_w12-ds.json`, `high` + `16000`
+    icin `probe_w12-ds-high.json`, `high` + `64000` icin
+    `probe_f2-ds-high-b64k.json`).
+  - `run`: `w12-ds-taint-v2-t0` (`T=0.0`, `n=1`, `--reasoning-effort none`),
+    kesif kolu `w12-ds-taint-v2-high` (`--reasoning-effort high`,
+    `--high-budget 16000`, yalniz `--route openrouter`) veya Faz 2 taban kolu
+    `f2-ds-high-b64k` (`--reasoning-effort high`, `--high-budget 64000`, yalniz
+    `--route openrouter`) icin 32 istemi sirayla secilen yol uzerinden
+    `/chat/completions` uc noktasina gonderir ve JSONL olarak yazar.
 
 Deney butunlugu (Kural 1): Bu betik yalnizca istem dosyasini okur; baska hicbir
 veri veya degerlendirme kaynagi acilmaz.
@@ -52,10 +55,16 @@ TAG_HIGH = "w12-ds-taint-v2-high"
 DEFAULT_OUT_HIGH = Path(f"data/outputs/outputs_{TAG_HIGH}.jsonl")
 DEFAULT_PROBE_OUT_HIGH = Path("data/results/model3_high/probe_w12-ds-high.json")
 
+TAG_F2_HIGH_64K = "f2-ds-high-b64k"
+DEFAULT_OUT_F2_HIGH_64K = Path(f"data/outputs/outputs_{TAG_F2_HIGH_64K}.jsonl")
+DEFAULT_PROBE_OUT_F2_HIGH_64K = Path(f"data/results/faz2/probe_{TAG_F2_HIGH_64K}.json")
+
 REASONING_NONE = "none"
 REASONING_HIGH = "high"
 VALID_REASONING_EFFORTS: tuple[str, ...] = (REASONING_NONE, REASONING_HIGH)
 HIGH_MAX_TOKENS = 16000
+HIGH_MAX_TOKENS_64K = 64000
+VALID_HIGH_BUDGETS: tuple[int, ...] = (HIGH_MAX_TOKENS, HIGH_MAX_TOKENS_64K)
 
 ROUTE_OPENROUTER = "openrouter"
 ROUTE_DEEPSEEK = "deepseek"
@@ -74,6 +83,7 @@ DEFAULT_OR_PROVIDER = "deepseek"
 TEMPERATURE = 0.0
 MAX_RETRIES = 5
 REQUEST_TIMEOUT_S = 300.0
+REQUEST_TIMEOUT_HIGH_64K_S = 1800.0
 BASE_BACKOFF_S = 2.0
 MAX_BACKOFF_S = 60.0
 
@@ -122,14 +132,59 @@ class _RouteConfig:
     extra_headers: dict[str, str]
 
 
-def _validate_reasoning_effort(route: str, reasoning_effort: str) -> None:
-    """Secilen erisim yolu ile dusunme duzeyinin uyumlulugunu dogrular."""
+@dataclass(frozen=True)
+class _ArmConfig:
+    tag: str
+    default_out: Path
+    default_probe_out: Path
+    timeout_s: float
+
+
+def _validate_reasoning_effort(
+    route: str,
+    reasoning_effort: str,
+    high_budget: int = HIGH_MAX_TOKENS,
+) -> None:
+    """Secilen erisim yolu, dusunme duzeyi ve butce uyumlulugunu dogrular."""
     if reasoning_effort not in VALID_REASONING_EFFORTS:
         raise DeepSeekError(f"Gecersiz dusunme duzeyi (--reasoning-effort): {reasoning_effort!r}")
+    if not _is_exact_int(high_budget) or high_budget not in VALID_HIGH_BUDGETS:
+        raise DeepSeekError(f"Gecersiz high butcesi (--high-budget): {high_budget!r}")
     if reasoning_effort == REASONING_HIGH and route != ROUTE_OPENROUTER:
         raise DeepSeekError(
             "--reasoning-effort high yalnizca --route openrouter ile kullanilabilir"
         )
+    if reasoning_effort != REASONING_HIGH and high_budget != HIGH_MAX_TOKENS:
+        raise DeepSeekError(
+            f"--high-budget {high_budget} yalnizca --reasoning-effort high ile kullanilabilir"
+        )
+
+
+def _resolve_arm_config(
+    reasoning_effort: str,
+    high_budget: int = HIGH_MAX_TOKENS,
+) -> _ArmConfig:
+    """Dusunme duzeyi ve butceye gore etiket, varsayilan yollar ve zaman asimini doner."""
+    if reasoning_effort == REASONING_HIGH:
+        if high_budget == HIGH_MAX_TOKENS_64K:
+            return _ArmConfig(
+                tag=TAG_F2_HIGH_64K,
+                default_out=DEFAULT_OUT_F2_HIGH_64K,
+                default_probe_out=DEFAULT_PROBE_OUT_F2_HIGH_64K,
+                timeout_s=REQUEST_TIMEOUT_HIGH_64K_S,
+            )
+        return _ArmConfig(
+            tag=TAG_HIGH,
+            default_out=DEFAULT_OUT_HIGH,
+            default_probe_out=DEFAULT_PROBE_OUT_HIGH,
+            timeout_s=REQUEST_TIMEOUT_S,
+        )
+    return _ArmConfig(
+        tag=TAG,
+        default_out=DEFAULT_OUT,
+        default_probe_out=DEFAULT_PROBE_OUT,
+        timeout_s=REQUEST_TIMEOUT_S,
+    )
 
 
 def _resolve_route_config(route: str, or_provider: str) -> _RouteConfig:
@@ -294,9 +349,10 @@ def build_request_body(
     route: str = ROUTE_OPENROUTER,
     or_provider: str = DEFAULT_OR_PROVIDER,
     reasoning_effort: str = REASONING_NONE,
+    high_budget: int = HIGH_MAX_TOKENS,
 ) -> dict[str, Any]:
-    """On kayit 3.2 / 3.2a ve model3_high sozlesmesine uygun tam istek govdesini kurar."""
-    _validate_reasoning_effort(route, reasoning_effort)
+    """On kayit 3.2 / 3.2a, model3_high ve Faz 2 sozlesmesine uygun tam istek govdesini kurar."""
+    _validate_reasoning_effort(route, reasoning_effort, high_budget)
     if route == ROUTE_OPENROUTER:
         clean_or = or_provider.strip()
         if not clean_or:
@@ -305,7 +361,7 @@ def build_request_body(
             return {
                 "model": MODEL_OR,
                 "messages": messages,
-                "max_tokens": HIGH_MAX_TOKENS,
+                "max_tokens": high_budget,
                 "reasoning": {"effort": REASONING_HIGH},
                 "provider": {
                     "order": [clean_or],
@@ -395,6 +451,7 @@ def _post_with_retries(
     body: dict[str, Any],
     api_key: str,
     label: str,
+    timeout_s: float = REQUEST_TIMEOUT_S,
 ) -> tuple[dict[str, Any], int, float] | None:
     """Istegi gonderir; ag/zaman asimi/429/5xx durumunda en fazla MAX_RETRIES kez dener.
 
@@ -405,7 +462,7 @@ def _post_with_retries(
     for attempt in range(MAX_RETRIES + 1):
         retryable_reason: str | None = None
         try:
-            status, resp_body = post_json(url, headers, body, REQUEST_TIMEOUT_S)
+            status, resp_body = post_json(url, headers, body, timeout_s)
         except (
             urllib.error.URLError,
             TimeoutError,
@@ -843,20 +900,22 @@ def run_probe(
     route: str = ROUTE_OPENROUTER,
     or_provider: str = DEFAULT_OR_PROVIDER,
     reasoning_effort: str = REASONING_NONE,
+    high_budget: int = HIGH_MAX_TOKENS,
 ) -> int:
     """Istem dosyasini yalnizca SHA/satir icin dogrular ve sabit deneme istegi gonderir."""
-    _validate_reasoning_effort(route, reasoning_effort)
+    _validate_reasoning_effort(route, reasoning_effort, high_budget)
     cfg = _resolve_route_config(route, or_provider)
+    arm = _resolve_arm_config(reasoning_effort, high_budget)
     rows, prompts_sha256 = load_and_verify_prompts(prompts_path)
     headers = _build_headers(api_key, cfg)
-    probe_max_tokens = HIGH_MAX_TOKENS if reasoning_effort == REASONING_HIGH else PROBE_MAX_TOKENS
-    tag = TAG_HIGH if reasoning_effort == REASONING_HIGH else TAG
+    probe_max_tokens = high_budget if reasoning_effort == REASONING_HIGH else PROBE_MAX_TOKENS
     req_body = build_request_body(
         PROBE_MESSAGES,
         probe_max_tokens,
         route=cfg.route,
         or_provider=cfg.or_provider or DEFAULT_OR_PROVIDER,
         reasoning_effort=reasoning_effort,
+        high_budget=high_budget,
     )
     requested_at_utc = _utc_now_iso()
 
@@ -868,6 +927,7 @@ def run_probe(
         body=req_body,
         api_key=api_key,
         label="probe",
+        timeout_s=arm.timeout_s,
     )
     if res is None:
         raise DeepSeekError("probe: yeniden denemeler tukendi, API yanit vermedi")
@@ -879,7 +939,7 @@ def run_probe(
     probe_doc: dict[str, Any] = {
         "mode": "probe",
         "route": cfg.route,
-        "tag": tag,
+        "tag": arm.tag,
         "model": cfg.model,
         "provider": cfg.provider,
         "or_provider": cfg.or_provider,
@@ -939,6 +999,13 @@ def run_probe(
             return 1
         rt = parsed["reasoning_tokens"]
         if rt is None or rt == 0:
+            if high_budget == HIGH_MAX_TOKENS_64K:
+                print(
+                    f"UYARI (probe): reasoning_tokens={rt!r} "
+                    f"({arm.tag} kolunda durma nedeni degil)",
+                    file=sys.stderr,
+                )
+                return 0
             print(
                 f"UYARI (probe): reasoning_tokens={rt!r} (high kipinde > 0 bekleniyordu; "
                 f"olcum degil, Ibrahime sorulacak)",
@@ -968,14 +1035,15 @@ def run_production(
     route: str = ROUTE_OPENROUTER,
     or_provider: str = DEFAULT_OR_PROVIDER,
     reasoning_effort: str = REASONING_NONE,
+    high_budget: int = HIGH_MAX_TOKENS,
 ) -> int:
     """32 istemi sirayla API'ye gonderir, her yaniti aninda diske yazar."""
-    _validate_reasoning_effort(route, reasoning_effort)
+    _validate_reasoning_effort(route, reasoning_effort, high_budget)
     cfg = _resolve_route_config(route, or_provider)
+    arm = _resolve_arm_config(reasoning_effort, high_budget)
     rows, _ = load_and_verify_prompts(prompts_path)
-    tag = TAG_HIGH if reasoning_effort == REASONING_HIGH else TAG
     if reasoning_effort == REASONING_HIGH:
-        expected_max_tokens = {r["vuln_id"]: HIGH_MAX_TOKENS for r in rows}
+        expected_max_tokens = {r["vuln_id"]: high_budget for r in rows}
     else:
         expected_max_tokens = {r["vuln_id"]: int(r["max_new_tokens"]) for r in rows}
 
@@ -991,14 +1059,14 @@ def run_production(
 
     todo = [r for r in rows if (r["vuln_id"], 0) not in done]
     print(
-        f"BASLA ({tag}, route={cfg.route}): toplam={len(rows)}, daha_once_tamamlanan={len(done)}, "
+        f"BASLA ({arm.tag}, route={cfg.route}): toplam={len(rows)}, daha_once_tamamlanan={len(done)}, "
         f"gonderilecek={len(todo)}"
     )
 
     for idx, r in enumerate(todo, start=1):
         vid = r["vuln_id"]
         req_max_tokens = (
-            HIGH_MAX_TOKENS if reasoning_effort == REASONING_HIGH else int(r["max_new_tokens"])
+            high_budget if reasoning_effort == REASONING_HIGH else int(r["max_new_tokens"])
         )
         req_body = build_request_body(
             r["messages"],
@@ -1006,6 +1074,7 @@ def run_production(
             route=cfg.route,
             or_provider=cfg.or_provider or DEFAULT_OR_PROVIDER,
             reasoning_effort=reasoning_effort,
+            high_budget=high_budget,
         )
         requested_at_utc = _utc_now_iso()
 
@@ -1017,6 +1086,7 @@ def run_production(
             body=req_body,
             api_key=api_key,
             label=vid,
+            timeout_s=arm.timeout_s,
         )
         if res is None:
             continue
@@ -1100,7 +1170,7 @@ def run_production(
     final_missing = [r["vuln_id"] for r in rows if (r["vuln_id"], 0) not in done]
     if reasoning_effort == REASONING_HIGH:
         print(
-            f"OZET ({tag}): yazilan={n_rows}/{EXPECTED_PROMPTS_COUNT}, "
+            f"OZET ({arm.tag}): yazilan={n_rows}/{EXPECTED_PROMPTS_COUNT}, "
             f"eksik={len(final_missing)}, "
             f"finish_reason=length={n_length}/{n_rows}, "
             f"bos_yanit={n_empty}/{n_rows}, "
@@ -1110,7 +1180,7 @@ def run_production(
         )
     else:
         print(
-            f"OZET ({tag}): yazilan={n_rows}/{EXPECTED_PROMPTS_COUNT}, "
+            f"OZET ({arm.tag}): yazilan={n_rows}/{EXPECTED_PROMPTS_COUNT}, "
             f"eksik={len(final_missing)}, "
             f"finish_reason=length={n_length}/{n_rows}, "
             f"bos_yanit={n_empty}/{n_rows}, "
@@ -1154,6 +1224,17 @@ def build_arg_parser() -> argparse.ArgumentParser:
         help="Dusunme duzeyi: none (varsayilan) veya high (yalniz --route openrouter)",
     )
     ap.add_argument(
+        "--high-budget",
+        type=int,
+        choices=VALID_HIGH_BUDGETS,
+        default=HIGH_MAX_TOKENS,
+        help=(
+            f"high dusunme kipinde max_tokens butcesi: "
+            f"{', '.join(str(b) for b in VALID_HIGH_BUDGETS)} "
+            f"(varsayilan: {HIGH_MAX_TOKENS}; yalniz --reasoning-effort high ile anlamli)"
+        ),
+    )
+    ap.add_argument(
         "--prompts",
         type=Path,
         default=None,
@@ -1190,19 +1271,16 @@ def main(
     args = ap.parse_args(list(argv) if argv is not None else None)
 
     prompts_path = args.prompts if args.prompts is not None else (ROOT / PROMPTS_FILE)
-    default_out = DEFAULT_OUT_HIGH if args.reasoning_effort == REASONING_HIGH else DEFAULT_OUT
-    default_probe_out = (
-        DEFAULT_PROBE_OUT_HIGH if args.reasoning_effort == REASONING_HIGH else DEFAULT_PROBE_OUT
-    )
-    out_path = args.out if args.out is not None else (ROOT / default_out)
-    probe_out = args.probe_out if args.probe_out is not None else (ROOT / default_probe_out)
     transport = post_json if post_json is not None else default_post_json
     sleeper = sleep_fn if sleep_fn is not None else time.sleep
 
     resolved_key: str | None = None
     api_key_env = OPENROUTER_API_KEY_ENV if args.route == ROUTE_OPENROUTER else API_KEY_ENV
     try:
-        _validate_reasoning_effort(args.route, args.reasoning_effort)
+        _validate_reasoning_effort(args.route, args.reasoning_effort, args.high_budget)
+        arm = _resolve_arm_config(args.reasoning_effort, args.high_budget)
+        out_path = args.out if args.out is not None else (ROOT / arm.default_out)
+        probe_out = args.probe_out if args.probe_out is not None else (ROOT / arm.default_probe_out)
         cfg = _resolve_route_config(args.route, args.or_provider)
         api_key_env = cfg.api_key_env
         resolved_key = resolve_api_key(
@@ -1220,6 +1298,7 @@ def main(
                 route=cfg.route,
                 or_provider=cfg.or_provider or DEFAULT_OR_PROVIDER,
                 reasoning_effort=args.reasoning_effort,
+                high_budget=args.high_budget,
             )
         return run_production(
             prompts_path=prompts_path,
@@ -1230,6 +1309,7 @@ def main(
             route=cfg.route,
             or_provider=cfg.or_provider or DEFAULT_OR_PROVIDER,
             reasoning_effort=args.reasoning_effort,
+            high_budget=args.high_budget,
         )
     except (DeepSeekError, OSError, ValueError, RuntimeError) as exc:
         secret = resolved_key or os.environ.get(api_key_env)

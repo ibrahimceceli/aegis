@@ -197,3 +197,66 @@ Sonuç `data/results/model3_high/probe_w12-ds-high.json` dosyasına yazılır. B
    bash scripts/run_mvp_eval.sh --stage /tmp/mvp_stage_w12-ds-taint-v2-high --out /tmp/mvp_out_w12-ds-taint-v2-high
    ```
 3. Hosta alma, DB yedeği (`before_w12_ds_high_ingest`), `ingest-eval` ve `report` (`--experiment w12-ds-taint-v2-high`, `--oracle-version v2.1`, `--report-dir data/results/mvp/w12-ds-taint-v2-high/report`).
+
+---
+
+## 6. Faz 2 Taban Kolu (`high`, bütçe `64000`)
+
+Bu kol (`f2-ds-high-b64k`), dondurulmuş ön kayıt [`data/results/faz2/CRITERIA_taban.md`](../data/results/faz2/CRITERIA_taban.md) kapsamında tanımlanan Faz 2 taban koşusudur (`F1`/`F2` hipotezleri ve kapı `G`).
+
+- Bölüm 5 (`high`) kuralları geçerlidir; tek fark `--high-budget 64000` (`max_tokens = 64000`) ve uzun düşünme nedeniyle istek başına zaman aşımının `1800` sn olmasıdır.
+- Düşünme metni kayda yazılmaz; yalnızca `reasoning_tokens` sayısı kaydedilir. `--reasoning-effort none` ile `--high-budget 64000` birlikte verilirse betik hata verir.
+
+### 6.1 Deneme İsteği (`probe`, Ölçüm Değildir)
+
+```powershell
+.venv/Scripts/python.exe scripts/generate_api_deepseek.py --mode probe --reasoning-effort high --high-budget 64000
+```
+
+Sonuç `data/results/faz2/probe_f2-ds-high-b64k.json` dosyasına yazılır. Başarı ölçütü:
+- çıkış kodu `0`,
+- `served_provider` DeepSeek (`or_provider` ile eşleşmeli; uyuşmazsa çıkış kodu `1`),
+- `finish_reason='stop'`, `max_tokens: 64000`.
+
+Ön kayıt Bölüm 3 gereği bu kolda `reasoning_tokens` değerinin `0` veya `null` çıkması tek başına durma nedeni değildir; uyarı basılır ve çıkış kodu `0` döner.
+
+### 6.2 Tam Üretim (`run`)
+
+```powershell
+.venv/Scripts/python.exe scripts/generate_api_deepseek.py --mode run --reasoning-effort high --high-budget 64000
+```
+
+Çıktı `data/outputs/outputs_f2-ds-high-b64k.jsonl` dosyasına yazılır. Başarı ölçütü: çıkış kodu `0` ve özet satırında `OZET (f2-ds-high-b64k): yazilan=32/32, eksik=0, ...`. Eksik varsa (çıkış kodu `2`) aynı komutla devam edilir; `none` ya da `16000` kayıtlarıyla aynı dosyada karıştırılmaz.
+
+### 6.3 Sonraki Değerlendirme (`replay`, `stage-eval`, `[K]`, `ingest-eval`, `report`) ve Kapı `G`
+
+1. Çıktı denetimi (`32/32` satır, `OfflineReplayGenerator` uyumu) ve DB yedeği (`before_f2_ds_b64k_generate`) sonrası `generate --provider replay` ve `stage-eval` çalıştırılır:
+   ```powershell
+   .venv/Scripts/python.exe scripts/run_aegis_pipeline.py generate `
+     --experiment f2-ds-high-b64k `
+     --prompts data/prompts/aegis_evidence_v1_taint_v2_b6000.jsonl `
+     --db data/aegis.db `
+     --manifest data/src/manifest.tsv `
+     --src data/src `
+     --runs-dir data/results/mvp/f2-ds-high-b64k/runs `
+     --provider replay `
+     --replay-jsonl data/outputs/outputs_f2-ds-high-b64k.jsonl `
+     --n 1 `
+     --temperature 0.0 `
+     --seed 0 `
+     --oracle-version v2.1
+
+   .venv/Scripts/python.exe scripts/run_aegis_pipeline.py stage-eval `
+     --experiment f2-ds-high-b64k `
+     --db data/aegis.db `
+     --stage-dir data/results/mvp/f2-ds-high-b64k/stage `
+     --oracle-version v2.1
+   ```
+   Buradaki `--n 1 --temperature 0.0 --seed 0` bayrakları yalnızca `OfflineReplayGenerator` eşleşmesi içindir, API isteği ayarı değildir (ham JSONL kaydında `temperature: null`, `top_p: null`, `seed: null` saklanır).
+
+2. `[K]` konteyner koşusu (`/tmp/mvp_stage_f2-ds-high-b64k` ve `/tmp/mvp_out_f2-ds-high-b64k`):
+   ```bash
+   bash scripts/run_mvp_eval.sh --stage /tmp/mvp_stage_f2-ds-high-b64k --out /tmp/mvp_out_f2-ds-high-b64k
+   ```
+3. Hosta alma, DB yedeği (`before_f2_ds_b64k_ingest`), `ingest-eval` ve `report` (`--experiment f2-ds-high-b64k`, `--oracle-version v2.1`, `--report-dir data/results/mvp/f2-ds-high-b64k/report`).
+4. **Kapı `G` (`CRITERIA_taban.md` Bölüm 5):** `f2-ds-high-b64k` kolunda makul yama sayısı en az `10/32` ise Faz 2 ablasyonlarına (RQ4, sonra RQ2/RQ3) geçilir; eşiğin altında kalırsa Faz 2 durur ve taban koşusu farklı ayarlarla tekrarlanmaz.

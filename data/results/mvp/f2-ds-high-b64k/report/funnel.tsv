@@ -1,0 +1,9 @@
+experiment	oracle_version	step	count	denominator
+f2-ds-high-b64k	v2.1	generated	32	32
+f2-ds-high-b64k	v2.1	applied	27	32
+f2-ds-high-b64k	v2.1	plausible	4	27
+f2-ds-high-b64k	v2.1	pgs_measured	3	4
+f2-ds-high-b64k	v2.1	pgs_1	3	3
+f2-ds-high-b64k	v2.1	static_clean	3	3
+f2-ds-high-b64k	v2.1	durable_fix	3	3
+f2-ds-high-b64k	v2.1	apply_unknown	0	32
