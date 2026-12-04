@@ -1,0 +1,64 @@
+{
+  "mode": "probe",
+  "model": "cyankiwi/Devstral-Small-2-24B-Instruct-2512-AWQ-4bit",
+  "model_revision": "bc5b177f48aca71d8600baf69aafc03f1822ec66",
+  "vllm_version": "0.34.0",
+  "torch_version": "2.14.0+cu130",
+  "tokenizer_type": "vllm.tokenizers.mistral.MistralTokenizer",
+  "bos_token_id": 1,
+  "max_model_len": 8192,
+  "prompts_file": "aegis_evidence_v1_taint_v2_b6000.jsonl",
+  "prompts_sha256": "0679dfa09e5682b3079f763cd4fc4e7b4b6ba00cfacdf4f217588cba98bcd2d8",
+  "n_prompts": 32,
+  "first_prompt_head_ids": [
+    1,
+    17,
+    4568,
+    1584,
+    1261,
+    10098,
+    34943,
+    44927
+  ],
+  "first_prompt_head_decoded": "<s>[SYSTEM_PROMPT]You are a security engineer fixing",
+  "token_stats": {
+    "min_prompt_tokens": 2523,
+    "median_prompt_tokens": 6033.5,
+    "max_prompt_tokens": 6552,
+    "max_prompt_plus_1536": 8088,
+    "max_total_tokens": 8088,
+    "leading_bos_min": 1,
+    "leading_bos_max": 1
+  },
+  "recommended_max_model_len": 8192,
+  "samples": [
+    {
+      "vuln_id": "CVE-2018-7753",
+      "prompt_tokens": 6113,
+      "max_new_tokens": 1536,
+      "skipped": false,
+      "completion_tokens": 1536,
+      "finish_reason": "length",
+      "repetition": {
+        "period": 1,
+        "repeats": 1,
+        "repetitive": false
+      },
+      "response": "### FILE: bleach/sanitizer.py (lines 82-93)\n<<<<<<< SEARCH\nclass BleachHTMLTokenizer(HTMLTokenizer):\n    def consumeEntity(self, allowedChar=None, fromAttribute=False):\n        # We don't want to consume and convert entities, so this overrides the\n        # html5lib tokenizer's consumeEntity so that it's now a no-op.\n        #\n        # However, when that gets called, it's consumed an &, so we put that in\n        # the steam.\n        if fromAttribute:\n            self.currentToken['data'][-1][1] += '&'\n\n        else:\n            self.tokenQueue.append({\"type\": tokenTypes['Characters'], \"data\": '&'})\n=======\nclass BleachHTMLTokenizer(HTMLTokenizer):\n    def consumeEntity(self, allowedChar=None, fromAttribute=False):\n        # We don't want to consume and convert entities, so this overrides the\n        # html5lib tokenizer's consumeEntity so that it's now a no-op.\n        #\n        # However, when that gets called, it's consumed an &, so we put that in\n        # the steam.\n        if fromAttribute:\n            # Decode the entity to its actual value before adding it back\n            entity_value = self.decodeEntity(allowedChar)\n            self.currentToken['data'][-1][1] += entity_value\n\n        else:\n            self.tokenQueue.append({\"type\": tokenTypes['Characters'], \"data\": '&'})\n>>>>>>> REPLACE\n\n### FILE: bleach/sanitizer.py (lines 347-489)\n<<<<<<< SEARCH\n    def sanitize_characters(self, token):\n        \"\"\"Handles Characters tokens\n\n        Our overridden tokenizer doesn't do anything with entities. However,\n        that means that the serializer will convert all ``&`` in Characters\n        tokens to ``&amp;``.\n\n        Since we don't want that, we extract entities here and convert them to\n        Entity tokens so the serializer will let them be.\n\n        :arg token: the Characters token to work on\n\n        :returns: a list of tokens\n\n        \"\"\"\n        data = token.get('data', '')\n\n        if not data:\n            return token\n\n        data = INVISIBLE_CHARACTERS_RE.sub(INVISIBLE_REPLACEMENT_CHAR, data)\n        token['data'] = data\n\n        # If there isn't a & in the data, we can return now\n        if '&' not in data:\n            return token\n\n        new_tokens = []\n\n        # For each possible entity that starts with a \"&\", we try to extract an\n        # actual entity and re-tokenize accordingly\n        for part in next_possible_entity(data):\n            if not part:\n                continue\n\n            if part.startswith('&'):\n                entity = match_entity(part)\n                if entity is not None:\n                    new_tokens.append({'type': 'Entity', 'name': entity})\n                    # Length of the entity plus 2--one for & at the beginning\n                    # and and one for ; at the end\n                    part = part[len(entity) + 2:]\n                    if part:\n                        new_tokens.append({'type': 'Characters', 'data': part})\n                    continue\n\n            new_tokens.append({'type': 'Characters', 'data': part})\n\n        return new_tokens\n=======\n    def sanitize_characters(self, token):\n        \"\"\"Handles Characters tokens\n\n        Our overridden tokenizer doesn't do anything with entities. However,\n        that means that the serializer will convert all ``&`` in Characters\n        tokens to ``&amp;``.\n\n        Since we don't want that, we extract entities here and convert them to\n        Entity tokens so the serializer will let them be.\n\n        :arg token: the Characters token to work on\n\n        :returns: a list of tokens\n\n        \"\"\"\n        data = token.get('data', '')\n\n        if not data:\n            return token\n\n        data = INVISIBLE_CHARACTERS_RE.sub(INVISIBLE_REPLACEMENT_CHAR, data)\n        token['data'] = data\n\n        # If there isn't a & in the data, we can return now\n        if '&' not in data:\n            return token\n\n        new_tokens = []\n\n        # For each possible entity that starts with a \"&\", we try to extract an\n        # actual entity and re-tokenize accordingly\n        for part in next_possible_entity(data):\n            if not part:\n                continue\n\n            if part.startswith('&'):\n                entity = match_entity(part)\n                if entity is not None:\n                    # Check if the entity is a valid URI entity\n                    if is_valid_uri_entity(entity):\n                        new_tokens.append({'type': 'Entity', 'name': entity})\n                        # Length of the entity plus 2--one for & at the beginning\n                        # and and one for ; at the end\n                        part = part[len(entity) + 2:]\n                        if part:\n                            new_tokens.append({'type': 'Characters', 'data': part})\n                        continue\n                    else:\n                        # If it's not a valid URI entity, we should escape it\n                        new_tokens.append({'type': 'Characters', 'data': '&amp;' + part[1:]})\n                        continue\n\n            new_tokens.append({'type': 'Characters', 'data': part})\n\n        return new_tokens\n>>>>>>> REPLACE\n\n### FILE: bleach/sanitizer.py (lines 622-673)\n<<<<<<< SEARCH\nclass BleachHTMLSerializer(HTMLSerializer):\n    \"\"\"Wraps the HTMLSerializer and undoes & -> &amp; in attributes\"\"\"\n    def escape_base_amp(self, stoken):\n        \"\"\"Escapes bare & in HTML attribute values\"\"\"\n        # First, undo what the HTMLSerializer did\n        stoken = stoken.replace('&amp;', '&')\n\n        # Then, escape any bare &\n        for part in next_possible_entity(stoken):\n            if not part:\n                continue\n\n            if part.startswith('&'):\n                entity = match_entity(part)\n                if entity is not None:\n                    yield '&' + entity + ';'\n\n                    # Length of the entity plus 2--one for & at the beginning\n                    # and and one for ; at the end\n                    part = part[len(entity) + 2:]\n                    if part:\n                        yield part\n                    continue\n\n            yield part.replace('&', '&amp;')\n=======\nclass BleachHTMLSerializer(HTMLSerializer):\n    \"\"\"Wraps the HTMLSerializer and undoes & -> &amp; in attributes\"\"\"\n    def escape_base_amp(self, stoken):\n        \"\"\"Escapes bare & in HTML attribute values\"\"\"\n        # First, undo what the HTMLSerializer did\n        stoken = stoken.replace('&amp;', '&')\n\n        # Then, escape any bare &\n        for part in next_possible_entity(stoken):\n            if not part:\n                continue\n\n            if part.startswith('&'):\n                entity = match_entity(part)\n                if entity is not None:\n                    # Check if the entity is a valid URI entity\n                    if is_valid_uri_entity(entity):\n                        yield '&' + entity + ';'\n                    else:\n                        # If it's not a valid URI entity, we should escape it\n                        yield '&amp;' + part[1:]\n\n                    # Length of the entity plus"
+    },
+    {
+      "vuln_id": "CVE-2019-10800",
+      "prompt_tokens": 2523,
+      "max_new_tokens": 1536,
+      "skipped": false,
+      "completion_tokens": 134,
+      "finish_reason": "stop",
+      "repetition": {
+        "period": 1,
+        "repeats": 1,
+        "repetitive": false
+      },
+      "response": "### FILE: codecov/__init__.py\n<<<<<<< SEARCH\ndef try_to_run(cmd, shell=True):\n    try:\n        return check_output(cmd, shell=shell)\n    except subprocess.CalledProcessError as e:\n        write('    Error running `%s`: %s' % (cmd, e.output or str(e)))\n=======\ndef try_to_run(cmd, shell=False):\n    try:\n        return check_output(cmd, shell=shell)\n    except subprocess.CalledProcessError as e:\n        write('    Error running `%s`: %s' % (cmd, e.output or str(e)))\n>>>>>>> REPLACE"
+    }
+  ]
+}

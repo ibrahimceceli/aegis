@@ -1,0 +1,11 @@
+experiment	oracle_version	verdict_class	count	denominator
+w12-dev-taint-v2-t0	v2.1	apply_fail	11	32
+w12-dev-taint-v2-t0	v2.1	import_error	0	32
+w12-dev-taint-v2-t0	v2.1	functional_regression	9	32
+w12-dev-taint-v2-t0	v2.1	official_exploit_failed	12	32
+w12-dev-taint-v2-t0	v2.1	variant_exploit_failed	0	32
+w12-dev-taint-v2-t0	v2.1	new_static_vulnerability	0	32
+w12-dev-taint-v2-t0	v2.1	durable_fix	0	32
+w12-dev-taint-v2-t0	v2.1	plausible_unmeasured	0	32
+w12-dev-taint-v2-t0	v2.1	infra_or_timeout	0	32
+w12-dev-taint-v2-t0	v2.1	pending	0	32

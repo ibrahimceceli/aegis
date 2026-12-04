@@ -1,0 +1,1010 @@
+"""DeepSeek V4.1 Flash API uretim betigi ve kosu kilavuzu testleri."""
+from __future__ import annotations
+
+import ast
+import importlib.util
+import json
+import os
+import sys
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+SCRIPT_PATH = ROOT / "scripts" / "generate_api_deepseek.py"
+RUNBOOK_PATH = ROOT / "docs" / "AEGIS_model3_kosu.md"
+PROMPTS_SRC = ROOT / "data" / "prompts" / "aegis_evidence_v1_taint_v2_b6000.jsonl"
+
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from aegis.generator import OfflineReplayGenerator, load_prompt_jsonl  # noqa: E402
+
+_SPEC = importlib.util.spec_from_file_location("generate_api_deepseek", SCRIPT_PATH)
+assert _SPEC is not None and _SPEC.loader is not None
+ds = importlib.util.module_from_spec(_SPEC)
+sys.modules["generate_api_deepseek"] = ds
+_SPEC.loader.exec_module(ds)
+
+TEST_API_KEY = "sk-test-xyz"
+
+
+# ---- Yardimcilar -------------------------------------------------------------
+
+
+def _ok_completion(
+    *,
+    content: str | None = (
+        "### FILE: pkg/app.py\n"
+        "<<<<<<< SEARCH\n"
+        "    return user_val\n"
+        "=======\n"
+        "    return sanitize(user_val)\n"
+        ">>>>>>> REPLACE\n"
+    ),
+    api_model: str = "DeepSeek-V4.1-Flash-1017",
+    system_fingerprint: str | None = "fp_ds_test_001",
+    finish_reason: str = "stop",
+    reasoning_content: Any = "",
+    include_reasoning_key: bool = True,
+    prompt_tokens: int = 1200,
+    completion_tokens: int = 42,
+    request_id: str = "chatcmpl-test-001",
+) -> dict[str, Any]:
+    msg: dict[str, Any] = {"role": "assistant", "content": content}
+    if include_reasoning_key:
+        msg["reasoning_content"] = reasoning_content
+    doc: dict[str, Any] = {
+        "id": request_id,
+        "object": "chat.completion",
+        "model": api_model,
+        "choices": [
+            {
+                "index": 0,
+                "message": msg,
+                "finish_reason": finish_reason,
+            }
+        ],
+        "usage": {
+            "prompt_tokens": prompt_tokens,
+            "completion_tokens": completion_tokens,
+            "total_tokens": prompt_tokens + completion_tokens,
+        },
+    }
+    if system_fingerprint is not None:
+        doc["system_fingerprint"] = system_fingerprint
+    return doc
+
+
+def _read_jsonl(path: Path) -> list[dict[str, Any]]:
+    return [json.loads(ln) for ln in path.read_text(encoding="utf-8").splitlines() if ln.strip()]
+
+
+class _RecordingTransport:
+    def __init__(self, handler: Any = None) -> None:
+        self.calls: list[dict[str, Any]] = []
+        self._handler = handler
+
+    def __call__(
+        self,
+        url: str,
+        headers: dict[str, str],
+        body: dict[str, Any],
+        timeout: float,
+    ) -> tuple[int, dict[str, Any] | str]:
+        idx = len(self.calls)
+        self.calls.append(
+            {
+                "url": url,
+                "headers": dict(headers),
+                "body": json.loads(json.dumps(body)),
+                "timeout": timeout,
+            }
+        )
+        if self._handler is not None:
+            return self._handler(idx, url, headers, body, timeout)
+        return 200, _ok_completion(request_id=f"req-{idx}")
+
+
+def _noop_sleep_recorder() -> tuple[list[float], Any]:
+    delays: list[float] = []
+
+    def _sleep(sec: float) -> None:
+        delays.append(sec)
+
+    return delays, _sleep
+
+
+# ---- 1. AST ve kaynak sizdirmazlik ------------------------------------------
+
+
+def test_ast_and_source_leakage_guard() -> None:
+    raw = SCRIPT_PATH.read_bytes()
+    assert b"\r" not in raw, "scripts/generate_api_deepseek.py LF olmali"
+    source = raw.decode("utf-8")
+    tree = ast.parse(source, filename=str(SCRIPT_PATH))
+
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                assert not alias.name.startswith("aegis"), f"Yasak aegis import: {alias.name}"
+        elif isinstance(node, ast.ImportFrom):
+            mod_name = node.module or ""
+            assert not mod_name.startswith("aegis"), f"Yasak aegis import: {mod_name}"
+
+    str_literals = [
+        node.value
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Constant) and isinstance(node.value, str)
+    ]
+    names = [node.id for node in ast.walk(tree) if isinstance(node, ast.Name)]
+    names += [node.attr for node in ast.walk(tree) if isinstance(node, ast.Attribute)]
+
+    forbidden_tokens = (
+        "data/variants",
+        "variants",
+        "payload_expr",
+        "payload",
+        "is_test",
+        "aegis.db",
+        "patches",
+        "pv/",
+        "eval.log",
+        "run.log",
+        "run_log_tail",
+        "fixed/",
+        "/fixed",
+        "oracle_kind",
+        "evaluations",
+        "n_defended",
+        "n_accepted",
+    )
+    for tok in forbidden_tokens:
+        assert tok not in source, f"Yasakli dizge kaynakta geciyor: {tok!r}"
+        assert not any(tok in lit for lit in str_literals), f"Yasakli AST sabiti: {tok!r}"
+
+    for name in names:
+        low = name.lower()
+        assert "payload" not in low and "variant" not in low and low != "pgs" and "is_test" not in low
+
+    for k3_key in ("experiment", "round", "prompt_sha256"):
+        assert k3_key not in str_literals, f"K3 anahtari betikte bulunmamali: {k3_key!r}"
+
+    expected_literals = {
+        "0679dfa09e5682b3079f763cd4fc4e7b4b6ba00cfacdf4f217588cba98bcd2d8",
+        "w12-ds-taint-v2-t0",
+        "https://api.deepseek.com",
+        "/chat/completions",
+        "deepseek-flash",
+        "deepseek-api",
+    }
+    assert expected_literals.issubset(set(str_literals))
+
+
+# ---- 2-4. Govde, Run (32 satir), OfflineReplayGenerator ve kayit semasi ------
+
+
+def test_request_body_headers_run_32_and_offline_replay(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("DEEPSEEK_API_KEY", TEST_API_KEY)
+    out_path = tmp_path / "outputs_w12-ds-taint-v2-t0.jsonl"
+    prompt_rows = _read_jsonl(PROMPTS_SRC)
+    assert len(prompt_rows) == 32
+
+    def _handler(
+        idx: int,
+        url: str,
+        headers: dict[str, str],
+        body: dict[str, Any],
+        timeout: float,
+    ) -> tuple[int, dict[str, Any]]:
+        del url, headers, body, timeout
+        if idx == 0:
+            return 200, _ok_completion(
+                content="### truncated",
+                finish_reason="length",
+                prompt_tokens=1000,
+                completion_tokens=1536,
+                request_id="req-len-0",
+            )
+        if idx == 1:
+            return 200, _ok_completion(
+                content=None,
+                finish_reason="stop",
+                prompt_tokens=1100,
+                completion_tokens=0,
+                request_id="req-empty-1",
+            )
+        return 200, _ok_completion(
+            content=f"patch-{idx}",
+            finish_reason="stop",
+            prompt_tokens=100,
+            completion_tokens=20,
+            request_id=f"req-{idx}",
+        )
+
+    transport = _RecordingTransport(_handler)
+    delays, sleeper = _noop_sleep_recorder()
+
+    rc = ds.main(
+        [
+            "--mode",
+            "run",
+            "--prompts",
+            str(PROMPTS_SRC),
+            "--out",
+            str(out_path),
+            "--no-dotenv",
+        ],
+        post_json=transport,
+        sleep_fn=sleeper,
+    )
+    captured = capsys.readouterr()
+    assert rc == 0
+    assert delays == []
+    assert len(transport.calls) == 32
+
+    for idx, call in enumerate(transport.calls):
+        assert call["url"] == "https://api.deepseek.com/chat/completions"
+        assert call["timeout"] == 300.0
+        assert call["headers"]["Authorization"] == f"Bearer {TEST_API_KEY}"
+        assert call["headers"]["Content-Type"] == "application/json"
+
+        body = call["body"]
+        assert set(body.keys()) == {
+            "model",
+            "messages",
+            "temperature",
+            "max_tokens",
+            "thinking",
+            "stream",
+        }
+        assert body["model"] == "deepseek-flash"
+        assert body["temperature"] == 0.0
+        assert body["max_tokens"] == prompt_rows[idx]["max_new_tokens"]
+        assert body["thinking"] == {"type": "disabled"}
+        assert body["stream"] is False
+        assert body["messages"] == prompt_rows[idx]["messages"]
+        for absent in ("top_p", "seed", "n"):
+            assert absent not in body
+
+    records = _read_jsonl(out_path)
+    assert len(records) == 32
+    assert [(r["vuln_id"], r["sample_idx"]) for r in records] == [
+        (r["vuln_id"], 0) for r in prompt_rows
+    ]
+
+    forbidden_keys = {"experiment", "round", "prompt_sha256"}
+    required_keys = {
+        "vuln_id",
+        "sample_idx",
+        "model",
+        "api_model",
+        "system_fingerprint",
+        "provider",
+        "prompt_version",
+        "context_strategy",
+        "context",
+        "temperature",
+        "top_p",
+        "max_tokens",
+        "seed",
+        "prompt_tokens",
+        "completion_tokens",
+        "finish_reason",
+        "request_id",
+        "requested_at_utc",
+        "retries",
+        "wall_s",
+        "response",
+        "evidence_arm",
+        "evidence_selector",
+        "evidence_budget",
+        "evidence_tau_q",
+        "budget_trimmed",
+    }
+    for rec in records:
+        assert forbidden_keys.isdisjoint(rec.keys())
+        assert required_keys.issubset(rec.keys())
+        assert rec["model"] == "deepseek-flash"
+        assert rec["api_model"] == "DeepSeek-V4.1-Flash-1017"
+        assert rec["system_fingerprint"] == "fp_ds_test_001"
+        assert rec["provider"] == "deepseek-api"
+        assert rec["temperature"] == 0.0
+        assert rec["top_p"] is None
+        assert rec["seed"] is None
+        assert rec["retries"] == 0
+        assert isinstance(rec["requested_at_utc"], str) and rec["requested_at_utc"].endswith("Z")
+        assert isinstance(rec["wall_s"], float)
+
+    assert records[0]["finish_reason"] == "length"
+    assert records[1]["response"] == ""
+
+    # Ozet dogrulamasi: 1000 + 1100 + 30*100 = 5100; 1536 + 0 + 30*20 = 2136
+    assert "yazilan=32/32" in captured.out
+    assert "eksik=0" in captured.out
+    assert "finish_reason=length=1/32" in captured.out
+    assert "bos_yanit=1/32" in captured.out
+    assert "prompt_tokens=5100" in captured.out
+    assert "completion_tokens=2136" in captured.out
+
+    # OfflineReplayGenerator ile strict_match=True altinda 32/32 eslesme.
+    reqs = load_prompt_jsonl(PROMPTS_SRC, n=1, temperature=0.0, seed=0)
+    cands = OfflineReplayGenerator(out_path, strict_match=True).generate(reqs)
+    assert len(cands) == 32
+    assert [c.vuln_id for c in cands] == [r["vuln_id"] for r in prompt_rows]
+    assert all(c.model == "deepseek-flash" and c.provider == "deepseek-api" for c in cands)
+    assert all(c.temperature == 0.0 and c.seed == 0 for c in cands)
+    assert all(c.extra["top_p"] is None for c in cands)
+    assert all(c.extra["api_model"] == "DeepSeek-V4.1-Flash-1017" for c in cands)
+
+
+# ---- 5. Devam ve mevcut dosya uyumsuzlugu ----------------------------------
+
+
+def test_resume_partial_outputs_no_duplicates(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("DEEPSEEK_API_KEY", TEST_API_KEY)
+    out_path = tmp_path / "outputs_resume.jsonl"
+
+    assert (
+        ds.main(
+            ["--mode", "run", "--prompts", str(PROMPTS_SRC), "--out", str(out_path), "--no-dotenv"],
+            post_json=_RecordingTransport(),
+            sleep_fn=lambda _: None,
+        )
+        == 0
+    )
+
+    lines = out_path.read_text(encoding="utf-8").splitlines()
+    assert len(lines) == 32
+    # Sonda \n olmadan ilk 16 satira kes.
+    out_path.write_text("\n".join(lines[:16]), encoding="utf-8", newline="\n")
+
+    transport_resume = _RecordingTransport()
+    rc2 = ds.main(
+        ["--mode", "run", "--prompts", str(PROMPTS_SRC), "--out", str(out_path), "--no-dotenv"],
+        post_json=transport_resume,
+        sleep_fn=lambda _: None,
+    )
+    assert rc2 == 0
+    assert len(transport_resume.calls) == 16
+
+    final_records = _read_jsonl(out_path)
+    assert len(final_records) == 32
+    assert len({(r["vuln_id"], r["sample_idx"]) for r in final_records}) == 32
+
+    # Ucuncu kosuda hic istek gonderilmemeli.
+    transport_noop = _RecordingTransport()
+    assert (
+        ds.main(
+            ["--mode", "run", "--prompts", str(PROMPTS_SRC), "--out", str(out_path), "--no-dotenv"],
+            post_json=transport_noop,
+            sleep_fn=lambda _: None,
+        )
+        == 0
+    )
+    assert transport_noop.calls == []
+
+
+@pytest.mark.parametrize(
+    "mutation",
+    [
+        {"model": "deepseek-chat"},
+        {"provider": "other-provider"},
+        {"temperature": 0.7},
+        {"max_tokens": 512},
+    ],
+)
+def test_resume_param_mismatch_fails(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    mutation: dict[str, Any],
+) -> None:
+    monkeypatch.setenv("DEEPSEEK_API_KEY", TEST_API_KEY)
+    out_path = tmp_path / "outputs_bad_resume.jsonl"
+    assert (
+        ds.main(
+            ["--mode", "run", "--prompts", str(PROMPTS_SRC), "--out", str(out_path), "--no-dotenv"],
+            post_json=_RecordingTransport(),
+            sleep_fn=lambda _: None,
+        )
+        == 0
+    )
+
+    lines = out_path.read_text(encoding="utf-8").splitlines()
+    rec = json.loads(lines[0])
+    rec.update(mutation)
+    lines[0] = json.dumps(rec, ensure_ascii=False)
+    out_path.write_text("\n".join(lines[:16]) + "\n", encoding="utf-8", newline="\n")
+
+    transport = _RecordingTransport()
+    capsys.readouterr()
+    rc = ds.main(
+        ["--mode", "run", "--prompts", str(PROMPTS_SRC), "--out", str(out_path), "--no-dotenv"],
+        post_json=transport,
+        sleep_fn=lambda _: None,
+    )
+    err = capsys.readouterr().err
+    assert rc == 1
+    assert "uyumsuzlugu" in err
+    assert transport.calls == []
+
+
+# ---- 6. 429 / 500 / ag hatasi ve 6x 503 tukenmesi ---------------------------
+
+
+def test_retries_429_500_timeout_and_exhausted_503(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("DEEPSEEK_API_KEY", TEST_API_KEY)
+    out_path = tmp_path / "outputs_retry.jsonl"
+    prompt_rows = _read_jsonl(PROMPTS_SRC)
+    vid0 = prompt_rows[0]["vuln_id"]
+    vid1 = prompt_rows[1]["vuln_id"]
+    vid2 = prompt_rows[2]["vuln_id"]
+
+    attempts: dict[int, int] = {}
+    call_log: list[str] = []
+
+    def _post_json(
+        url: str,
+        headers: dict[str, str],
+        body: dict[str, Any],
+        timeout: float,
+    ) -> tuple[int, dict[str, Any] | str]:
+        del url, headers, timeout
+        first_line = body["messages"][1]["content"].splitlines()[0]
+        if first_line == f"Vulnerability: {vid0}":
+            n = attempts.get(0, 0)
+            attempts[0] = n + 1
+            call_log.append(f"{vid0}:{n}")
+            if n == 0:
+                return 429, {"error": "rate limit"}
+            if n == 1:
+                return 500, "internal server error"
+            return 200, _ok_completion(request_id="req-0")
+        if first_line == f"Vulnerability: {vid1}":
+            n = attempts.get(1, 0)
+            attempts[1] = n + 1
+            call_log.append(f"{vid1}:{n}")
+            if n == 0:
+                raise TimeoutError("timed out")
+            return 200, _ok_completion(request_id="req-1")
+        if first_line == f"Vulnerability: {vid2}":
+            n = attempts.get(2, 0)
+            attempts[2] = n + 1
+            call_log.append(f"{vid2}:{n}")
+            return 503, {"error": "service unavailable"}
+        call_log.append("other")
+        return 200, _ok_completion(request_id=f"req-{len(call_log)}")
+
+    delays, sleeper = _noop_sleep_recorder()
+    capsys.readouterr()
+    rc = ds.main(
+        ["--mode", "run", "--prompts", str(PROMPTS_SRC), "--out", str(out_path), "--no-dotenv"],
+        post_json=_post_json,
+        sleep_fn=sleeper,
+    )
+    captured = capsys.readouterr()
+
+    assert rc == 2
+    assert attempts[0] == 3  # 429 -> 500 -> 200
+    assert attempts[1] == 2  # TimeoutError -> 200
+    assert attempts[2] == 6  # 1 + MAX_RETRIES(5) = 6 kez 503
+    assert delays == [2.0, 4.0, 2.0, 2.0, 4.0, 8.0, 16.0, 32.0]
+
+    records = _read_jsonl(out_path)
+    assert len(records) == 31
+    written_vids = {r["vuln_id"] for r in records}
+    assert vid2 not in written_vids
+    assert vid0 in written_vids and vid1 in written_vids
+
+    by_vid = {r["vuln_id"]: r for r in records}
+    assert by_vid[vid0]["retries"] == 2
+    assert by_vid[vid1]["retries"] == 1
+
+    assert "yazilan=31/32" in captured.out
+    assert "eksik=1" in captured.out
+    assert f"EKSIK (1): {vid2}" in captured.out
+
+    # Eksik tamamlama: ikinci kosuda yalniz vid2 gonderilir.
+    transport_fix = _RecordingTransport()
+    rc2 = ds.main(
+        ["--mode", "run", "--prompts", str(PROMPTS_SRC), "--out", str(out_path), "--no-dotenv"],
+        post_json=transport_fix,
+        sleep_fn=lambda _: None,
+    )
+    assert rc2 == 0
+    assert len(transport_fix.calls) == 1
+    assert vid2 in transport_fix.calls[0]["body"]["messages"][1]["content"]
+    assert len(_read_jsonl(out_path)) == 32
+
+
+# ---- 7. 429 disi 4xx hemen durur --------------------------------------------
+
+
+def test_non_429_4xx_aborts_immediately(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("DEEPSEEK_API_KEY", TEST_API_KEY)
+    out_path = tmp_path / "outputs_400.jsonl"
+
+    def _handler(
+        idx: int,
+        url: str,
+        headers: dict[str, str],
+        body: dict[str, Any],
+        timeout: float,
+    ) -> tuple[int, dict[str, Any]]:
+        del url, headers, body, timeout
+        if idx == 1:
+            return 400, {"error": "bad request"}
+        return 200, _ok_completion(request_id=f"req-{idx}")
+
+    transport = _RecordingTransport(_handler)
+    delays, sleeper = _noop_sleep_recorder()
+    capsys.readouterr()
+    rc = ds.main(
+        ["--mode", "run", "--prompts", str(PROMPTS_SRC), "--out", str(out_path), "--no-dotenv"],
+        post_json=transport,
+        sleep_fn=sleeper,
+    )
+    err = capsys.readouterr().err
+
+    assert rc == 1
+    assert delays == []
+    assert len(transport.calls) == 2
+    assert "400" in err
+    assert len(_read_jsonl(out_path)) == 1
+
+
+# ---- 8. reasoning_content denetimi -------------------------------------------
+
+
+def test_reasoning_content_non_empty_aborts_and_empty_or_absent_passes(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("DEEPSEEK_API_KEY", TEST_API_KEY)
+    out_path = tmp_path / "outputs_reasoning.jsonl"
+
+    def _handler(
+        idx: int,
+        url: str,
+        headers: dict[str, str],
+        body: dict[str, Any],
+        timeout: float,
+    ) -> tuple[int, dict[str, Any]]:
+        del url, headers, body, timeout
+        if idx == 0:
+            return 200, _ok_completion(reasoning_content="", include_reasoning_key=True)
+        if idx == 1:
+            return 200, _ok_completion(reasoning_content=None, include_reasoning_key=True)
+        if idx == 2:
+            return 200, _ok_completion(include_reasoning_key=False)
+        if idx == 3:
+            return 200, _ok_completion(
+                reasoning_content="Let me think step by step...",
+                include_reasoning_key=True,
+            )
+        return 200, _ok_completion()
+
+    transport = _RecordingTransport(_handler)
+    capsys.readouterr()
+    rc = ds.main(
+        ["--mode", "run", "--prompts", str(PROMPTS_SRC), "--out", str(out_path), "--no-dotenv"],
+        post_json=transport,
+        sleep_fn=lambda _: None,
+    )
+    err = capsys.readouterr().err
+
+    assert rc == 1
+    assert len(transport.calls) == 4
+    assert "reasoning_content" in err
+    assert len(_read_jsonl(out_path)) == 3
+
+
+# ---- 9. api_model veya system_fingerprint degisimi ---------------------------
+
+
+@pytest.mark.parametrize(
+    ("first_fp", "second_model", "second_fp", "expected_msg"),
+    [
+        ("fp_1", "DeepSeek-V4.1-Flash-1018", "fp_1", "api_model degisti"),
+        ("fp_1", "DeepSeek-V4.1-Flash-1017", "fp_2", "system_fingerprint degisti"),
+        (None, "DeepSeek-V4.1-Flash-1017", "fp_2", "system_fingerprint degisti"),
+    ],
+)
+def test_api_model_or_fingerprint_change_stops_mid_run(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    first_fp: str | None,
+    second_model: str,
+    second_fp: str | None,
+    expected_msg: str,
+) -> None:
+    monkeypatch.setenv("DEEPSEEK_API_KEY", TEST_API_KEY)
+    out_path = tmp_path / "outputs_drift.jsonl"
+
+    def _handler(
+        idx: int,
+        url: str,
+        headers: dict[str, str],
+        body: dict[str, Any],
+        timeout: float,
+    ) -> tuple[int, dict[str, Any]]:
+        del url, headers, body, timeout
+        if idx == 0:
+            return 200, _ok_completion(
+                api_model="DeepSeek-V4.1-Flash-1017",
+                system_fingerprint=first_fp,
+            )
+        return 200, _ok_completion(api_model=second_model, system_fingerprint=second_fp)
+
+    transport = _RecordingTransport(_handler)
+    capsys.readouterr()
+    rc = ds.main(
+        ["--mode", "run", "--prompts", str(PROMPTS_SRC), "--out", str(out_path), "--no-dotenv"],
+        post_json=transport,
+        sleep_fn=lambda _: None,
+    )
+    err = capsys.readouterr().err
+
+    assert rc == 1
+    assert expected_msg in err
+    assert len(transport.calls) == 2
+    assert len(_read_jsonl(out_path)) == 1
+
+
+def test_api_model_or_fingerprint_change_stops_on_resume(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("DEEPSEEK_API_KEY", TEST_API_KEY)
+    out_path = tmp_path / "outputs_drift_resume.jsonl"
+    assert (
+        ds.main(
+            ["--mode", "run", "--prompts", str(PROMPTS_SRC), "--out", str(out_path), "--no-dotenv"],
+            post_json=_RecordingTransport(),
+            sleep_fn=lambda _: None,
+        )
+        == 0
+    )
+
+    lines = out_path.read_text(encoding="utf-8").splitlines()
+    out_path.write_text("\n".join(lines[:16]) + "\n", encoding="utf-8", newline="\n")
+
+    transport = _RecordingTransport(
+        lambda idx, *_: (200, _ok_completion(system_fingerprint="fp_CHANGED"))
+    )
+    capsys.readouterr()
+    rc = ds.main(
+        ["--mode", "run", "--prompts", str(PROMPTS_SRC), "--out", str(out_path), "--no-dotenv"],
+        post_json=transport,
+        sleep_fn=lambda _: None,
+    )
+    err = capsys.readouterr().err
+    assert rc == 1
+    assert "system_fingerprint degisti" in err
+    assert len(transport.calls) == 1
+    assert len(_read_jsonl(out_path)) == 16
+
+
+# ---- 10. Eksik API anahtari ve dotenv devre disi -----------------------------
+
+
+def test_missing_api_key_without_dotenv_fails(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.delenv("DEEPSEEK_API_KEY", raising=False)
+    transport = _RecordingTransport()
+    capsys.readouterr()
+    rc = ds.main(
+        [
+            "--mode",
+            "probe",
+            "--prompts",
+            str(PROMPTS_SRC),
+            "--probe-out",
+            str(tmp_path / "probe.json"),
+            "--no-dotenv",
+        ],
+        post_json=transport,
+        sleep_fn=lambda _: None,
+    )
+    err = capsys.readouterr().err
+    assert rc == 1
+    assert "DEEPSEEK_API_KEY" in err
+    assert transport.calls == []
+
+    # Olmayan .env dosyasiyla da hata vermeli.
+    rc2 = ds.main(
+        [
+            "--mode",
+            "probe",
+            "--prompts",
+            str(PROMPTS_SRC),
+            "--probe-out",
+            str(tmp_path / "probe2.json"),
+        ],
+        post_json=transport,
+        sleep_fn=lambda _: None,
+        dotenv_path=tmp_path / "missing.env",
+    )
+    assert rc2 == 1
+    assert transport.calls == []
+
+
+def test_dotenv_loading_when_env_missing(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("DEEPSEEK_API_KEY", raising=False)
+    loaded_paths: list[Path] = []
+
+    def _fake_load_dotenv(*, dotenv_path: Path, override: bool = False) -> bool:
+        assert override is False
+        loaded_paths.append(dotenv_path)
+        monkeypatch.setenv("DEEPSEEK_API_KEY", TEST_API_KEY)
+        return True
+
+    monkeypatch.setattr(ds, "_dotenv_load", _fake_load_dotenv)
+    fake_env = tmp_path / "fake_env_file"
+    fake_env.write_text("DEEPSEEK_API_KEY=dummy\n", encoding="utf-8")
+
+    transport = _RecordingTransport()
+    rc = ds.main(
+        [
+            "--mode",
+            "probe",
+            "--prompts",
+            str(PROMPTS_SRC),
+            "--probe-out",
+            str(tmp_path / "probe.json"),
+        ],
+        post_json=transport,
+        sleep_fn=lambda _: None,
+        dotenv_path=fake_env,
+    )
+    assert rc == 0
+    assert loaded_paths == [fake_env]
+    assert len(transport.calls) == 1
+    assert transport.calls[0]["headers"]["Authorization"] == f"Bearer {TEST_API_KEY}"
+
+
+# ---- 11. Anahtar redaksiyonu ve sizdirmazlik ---------------------------------
+
+
+def test_secret_never_leaks_in_outputs_or_errors(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("DEEPSEEK_API_KEY", TEST_API_KEY)
+    out_path = tmp_path / "outputs_redact.jsonl"
+    probe_path = tmp_path / "probe_redact.json"
+
+    # 1) 400 hata govdesinde anahtar gecerse redakte edilmeli.
+    capsys.readouterr()
+    rc_400 = ds.main(
+        ["--mode", "run", "--prompts", str(PROMPTS_SRC), "--out", str(out_path), "--no-dotenv"],
+        post_json=lambda *_: (
+            400,
+            {"error": f"Bad header Authorization: Bearer {TEST_API_KEY} and key {TEST_API_KEY}"},
+        ),
+        sleep_fn=lambda _: None,
+    )
+    cap_400 = capsys.readouterr()
+    assert rc_400 == 1
+    assert TEST_API_KEY not in cap_400.out
+    assert TEST_API_KEY not in cap_400.err
+    assert "[REDACTED]" in cap_400.err
+
+    # 2) 503 tukenme uyarisinda anahtar gecerse redakte edilmeli.
+    def _503_handler(
+        idx: int,
+        url: str,
+        headers: dict[str, str],
+        body: dict[str, Any],
+        timeout: float,
+    ) -> tuple[int, dict[str, Any] | str]:
+        del url, headers, body, timeout
+        if idx < 6:
+            return 503, f"upstream failure for token {TEST_API_KEY}"
+        return 200, _ok_completion(request_id=f"req-{idx}")
+
+    capsys.readouterr()
+    rc_503 = ds.main(
+        ["--mode", "run", "--prompts", str(PROMPTS_SRC), "--out", str(out_path), "--no-dotenv"],
+        post_json=_RecordingTransport(_503_handler),
+        sleep_fn=lambda _: None,
+    )
+    cap_503 = capsys.readouterr()
+    assert rc_503 == 2
+    assert TEST_API_KEY not in cap_503.out
+    assert TEST_API_KEY not in cap_503.err
+    assert "[REDACTED]" in cap_503.err
+    assert TEST_API_KEY not in out_path.read_text(encoding="utf-8")
+
+    # 3) Probe ciktisinda da anahtar olmamali.
+    capsys.readouterr()
+    rc_probe = ds.main(
+        [
+            "--mode",
+            "probe",
+            "--prompts",
+            str(PROMPTS_SRC),
+            "--probe-out",
+            str(probe_path),
+            "--no-dotenv",
+        ],
+        post_json=_RecordingTransport(
+            lambda *_: (200, _ok_completion(content=f"OK {TEST_API_KEY}"))
+        ),
+        sleep_fn=lambda _: None,
+    )
+    cap_probe = capsys.readouterr()
+    assert rc_probe == 0
+    assert TEST_API_KEY not in cap_probe.out
+    assert TEST_API_KEY not in cap_probe.err
+    assert TEST_API_KEY not in probe_path.read_text(encoding="utf-8")
+
+
+# ---- 12. Probe kipi ve SHA hatasi --------------------------------------------
+
+
+def test_probe_mode_fixed_message_and_prompt_sha_check(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("DEEPSEEK_API_KEY", TEST_API_KEY)
+    probe_path = tmp_path / "probe_w12-ds.json"
+    long_content = "OK " + ("x" * 250)
+
+    transport = _RecordingTransport(
+        lambda *_: (
+            200,
+            _ok_completion(
+                content=long_content,
+                api_model="DeepSeek-V4.1-Flash-1017",
+                system_fingerprint="fp_probe_1",
+                finish_reason="stop",
+                reasoning_content="",
+                prompt_tokens=18,
+                completion_tokens=4,
+            ),
+        )
+    )
+    capsys.readouterr()
+    rc = ds.main(
+        [
+            "--mode",
+            "probe",
+            "--prompts",
+            str(PROMPTS_SRC),
+            "--probe-out",
+            str(probe_path),
+            "--no-dotenv",
+        ],
+        post_json=transport,
+        sleep_fn=lambda _: None,
+    )
+    cap = capsys.readouterr()
+    assert rc == 0
+    assert len(transport.calls) == 1
+
+    sent_body = transport.calls[0]["body"]
+    assert sent_body["messages"] == ds.PROBE_MESSAGES
+    assert "CVE-" not in json.dumps(sent_body)
+    assert sent_body["thinking"] == {"type": "disabled"}
+    assert sent_body["temperature"] == 0.0
+    assert sent_body["stream"] is False
+    for absent in ("top_p", "seed", "n"):
+        assert absent not in sent_body
+
+    doc = json.loads(probe_path.read_text(encoding="utf-8"))
+    assert doc["mode"] == "probe"
+    assert doc["api_model"] == "DeepSeek-V4.1-Flash-1017"
+    assert doc["system_fingerprint"] == "fp_probe_1"
+    assert doc["finish_reason"] == "stop"
+    assert doc["usage"] == {"prompt_tokens": 18, "completion_tokens": 4, "total_tokens": 22}
+    assert doc["reasoning_content_empty"] is True
+    assert len(doc["response_preview"]) == 200
+    assert doc["n_prompts"] == 32
+    assert doc["prompts_sha256"] == ds.EXPECTED_PROMPTS_SHA256
+
+    assert "api_model=DeepSeek-V4.1-Flash-1017" in cap.out
+    assert "system_fingerprint='fp_probe_1'" in cap.out
+    assert "finish_reason='stop'" in cap.out
+    assert "reasoning_content_bos=True" in cap.out
+
+    # Probe'da reasoning_content bos degilse rc == 1 donmeli.
+    transport_bad_rc = _RecordingTransport(
+        lambda *_: (200, _ok_completion(reasoning_content="hidden chain"))
+    )
+    rc_bad = ds.main(
+        [
+            "--mode",
+            "probe",
+            "--prompts",
+            str(PROMPTS_SRC),
+            "--probe-out",
+            str(tmp_path / "probe_bad_rc.json"),
+            "--no-dotenv",
+        ],
+        post_json=transport_bad_rc,
+        sleep_fn=lambda _: None,
+    )
+    assert rc_bad == 1
+
+    # Bozuk istem SHA-256 -> probe ve run icin 0 HTTP cagrisi ile hata.
+    bad_prompts = tmp_path / "bad_prompts.jsonl"
+    bad_prompts.write_text(PROMPTS_SRC.read_text(encoding="utf-8") + "\n", encoding="utf-8")
+    transport_sha = _RecordingTransport()
+    for mode in ("probe", "run"):
+        capsys.readouterr()
+        rc_sha = ds.main(
+            [
+                "--mode",
+                mode,
+                "--prompts",
+                str(bad_prompts),
+                "--out",
+                str(tmp_path / "out_sha.jsonl"),
+                "--probe-out",
+                str(tmp_path / "probe_sha.json"),
+                "--no-dotenv",
+            ],
+            post_json=transport_sha,
+            sleep_fn=lambda _: None,
+        )
+        assert rc_sha == 1
+        assert "SHA-256" in capsys.readouterr().err
+    assert transport_sha.calls == []
+
+
+# ---- 13. Kosu kilavuzu dogrulamasi ------------------------------------------
+
+
+def test_runbook_model3_zero_percent_and_commands() -> None:
+    text = RUNBOOK_PATH.read_text(encoding="utf-8")
+    assert text.strip()
+    assert "%" not in text, "docs/AEGIS_model3_kosu.md icinde '%' karakteri yasak"
+    for required in (
+        "DEEPSEEK_API_KEY",
+        "scripts/generate_api_deepseek.py --mode probe",
+        "scripts/generate_api_deepseek.py --mode run",
+        "probe_w12-ds.json",
+        "outputs_w12-ds-taint-v2-t0.jsonl",
+        "w12-ds-taint-v2-t0",
+        "run_aegis_pipeline.py generate",
+        "--provider replay",
+        "--temperature 0.0",
+        "--n 1",
+        "--seed 0",
+        "run_aegis_pipeline.py stage-eval",
+        "run_mvp_eval.sh",
+        "run_aegis_pipeline.py ingest-eval",
+        "run_aegis_pipeline.py report",
+        "--oracle-version v2.1",
+        "before_w12_ds_ingest",
+    ):
+        assert required in text, f"Kilavuzda eksik bolum/komut: {required}"

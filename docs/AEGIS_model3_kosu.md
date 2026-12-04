@@ -1,0 +1,132 @@
+# AEGIS — Üçüncü Model Kolu (DeepSeek V4.1 Flash, API) Koşu Kılavuzu
+
+Bu kılavuz, Hafta 12 üçüncü model kolu olan DeepSeek V4.1 Flash (`w12-ds-taint-v2-t0`, `T = 0.0`, `n = 1`) üretimini ve değerlendirme hattını yürütmek için hazırlanmıştır. Ön kayıt sözleşmesi [`data/results/model3/CRITERIA.md`](../data/results/model3/CRITERIA.md), API üretim betiği [`scripts/generate_api_deepseek.py`](../scripts/generate_api_deepseek.py) içindedir.
+
+> [!IMPORTANT]
+> **Kural 1, 2 ve 6:** Üretim betiği yalnızca `data/prompts/aegis_evidence_v1_taint_v2_b6000.jsonl` (`32` satır, SHA-256 `0679dfa09e5682b3079f763cd4fc4e7b4b6ba00cfacdf4f217588cba98bcd2d8`) dosyasını okur; `data/variants/`, `data/payloads/`, `patches/`, `data/aegis.db` ve `is_test == "1"` test dosyalarını okumaz. `CRITERIA.md` içindeki hipotezler (`D1`, `D2`) değiştirilmez; tüm oranlar ham `pay/payda` verilir.
+
+---
+
+## 1. Ön Koşul
+
+1. Proje kökündeki `.env` dosyasına (git dışı) İbrahim tarafından eklenir:
+   ```env
+   DEEPSEEK_API_KEY=<anahtar>
+   ```
+   API anahtarı hiçbir zaman sohbete yapıştırılmaz ve repoya yazılmaz.
+2. DeepSeek API hesabında `32` istek ve `1` deneme isteği için yeterli bakiye olduğu doğrulanır.
+
+---
+
+## 2. Deneme İsteği (`probe`, Ölçüm Değildir)
+
+Tam koşudan önce istem dosyasından olmayan sabit kısa bir mesajla API yapılandırması denetlenir:
+
+```powershell
+.venv/Scripts/python.exe scripts/generate_api_deepseek.py --mode probe
+```
+
+Sonuç `data/results/model3/probe_w12-ds.json` dosyasına yazılır. Bakılacaklar:
+- `reasoning_content` boş olmalı (`reasoning_content_bos=True` / `reasoning_content_empty: true`),
+- `api_model` ve `system_fingerprint` değerleri görünmeli,
+- `finish_reason=stop` ve `usage` (`prompt_tokens`, `completion_tokens`) dolu olmalı.
+
+`reasoning_content` boş değilse çıkış kodu `1` döner; tam koşuya geçilmez.
+
+---
+
+## 3. Tam Üretim (`run`) ve Eksik Tamamlama
+
+```powershell
+.venv/Scripts/python.exe scripts/generate_api_deepseek.py --mode run
+```
+
+Her başarılı HTTP 200 yanıtı anında `data/outputs/outputs_w12-ds-taint-v2-t0.jsonl` dosyasına yazılır (`flush` + `fsync`).
+
+**Beklenen özet satırı (başarılı tam koşu, çıkış kodu `0`):**
+```text
+OZET (w12-ds-taint-v2-t0): yazilan=32/32, eksik=0, finish_reason=length=<n>/32, bos_yanit=<m>/32, prompt_tokens=<...>, completion_tokens=<...>
+```
+
+**Eksik varsa (çıkış kodu `2`):** Ağ/429/5xx hatasında aynı istem en fazla `5` kez yeniden denenir; yine başarısızsa dosyaya yazılmaz ve sonda `EKSIK (<k>): <vuln_id listesi>` basılır. Bu durumda dosya silinmeden **aynı komut** yeniden koşulur; betik tamamlanmış `(vuln_id, 0)` kayıtlarını atlar ve yalnız eksik örnekleri ister. HTTP 200 dönen hiçbir örnek bir daha gönderilmez. `api_model` ya da `system_fingerprint` değişirse koşu hemen durur (`CRITERIA.md` Bölüm 3.2).
+
+---
+
+## 4. Sonrası (Claude Yapar)
+
+### 4.1 Çıktı Denetimi, DB Yedeği ve Aşama A–C (`prepare`, `generate`, `stage-eval`)
+
+1. `data/outputs/outputs_w12-ds-taint-v2-t0.jsonl` denetlenir (`32/32` satır, yinelenen `(vuln_id, 0)` yok, `api_model` ve `system_fingerprint` tek değer, `OfflineReplayGenerator` uyumu).
+2. DB yedeği alınır:
+   ```powershell
+   Copy-Item data/aegis.db data/aegis.db.bak_<tarih>_before_w12_ds_generate
+   ```
+3. `prepare` (gerekirse), `generate --provider replay` ve `stage-eval` çalıştırılır:
+   ```powershell
+   .venv/Scripts/python.exe scripts/run_aegis_pipeline.py prepare `
+     --prompts data/prompts/aegis_evidence_v1_taint_v2_b6000.jsonl `
+     --manifest data/src/manifest.tsv
+
+   .venv/Scripts/python.exe scripts/run_aegis_pipeline.py generate `
+     --experiment w12-ds-taint-v2-t0 `
+     --prompts data/prompts/aegis_evidence_v1_taint_v2_b6000.jsonl `
+     --db data/aegis.db `
+     --manifest data/src/manifest.tsv `
+     --src data/src `
+     --runs-dir data/results/mvp/w12-ds-taint-v2-t0/runs `
+     --provider replay `
+     --replay-jsonl data/outputs/outputs_w12-ds-taint-v2-t0.jsonl `
+     --n 1 `
+     --temperature 0.0 `
+     --seed 0 `
+     --oracle-version v2.1
+
+   .venv/Scripts/python.exe scripts/run_aegis_pipeline.py stage-eval `
+     --experiment w12-ds-taint-v2-t0 `
+     --db data/aegis.db `
+     --stage-dir data/results/mvp/w12-ds-taint-v2-t0/stage `
+     --oracle-version v2.1
+   ```
+
+   DeepSeek API `seed` desteklemez ve istekte gönderilmez; ham JSONL'de `seed: null`'dur. Replay, istem dosyasının varsayılanını kullandığı için DB'de bu kolun `seed` değeri `0` görünür; bu bir API ayarı değildir.
+
+### 4.2 `[K]` Konteyner Değerlendirmesi (`run_mvp_eval.sh`)
+
+Güncel temiz `HEAD` kodu konteynere (`/tmp/aegis_mvp`) ve `data/results/mvp/w12-ds-taint-v2-t0/stage` dizini `/tmp/mvp_stage_w12-ds-taint-v2-t0` yoluna aktarılır (`/tmp/mvp_out_w12-ds-taint-v2-t0` boş veya yok olmalıdır):
+
+```bash
+bash scripts/run_mvp_eval.sh --stage /tmp/mvp_stage_w12-ds-taint-v2-t0 --out /tmp/mvp_out_w12-ds-taint-v2-t0
+```
+
+Başarı ölçütü: çıkış kodu `0`, son satır `ALL_DONE hata=0 infra=0 infra_timeout=0 infra_other=0` ve `/tmp/mvp_out_w12-ds-taint-v2-t0/meta.tsv` dosyasının oluşmuş olması. `infra > 0` veya `hata > 0` olursa çıktılar yine hosta alınır, `logs/infra_ids.txt` ve `logs/hata_ids.txt` incelenir (`infra_or_timeout` örnekleri `CRITERIA.md` gereği yeniden koşulmaz).
+
+### 4.3 Hosta Alma, DB Yedeği, `ingest-eval` ve `report`
+
+1. `/tmp/mvp_out_w12-ds-taint-v2-t0` hostta `data/results/mvp/w12-ds-taint-v2-t0/out/` altına kopyalanır.
+2. DB yedeği alınır:
+   ```powershell
+   Copy-Item data/aegis.db data/aegis.db.bak_<tarih>_before_w12_ds_ingest
+   ```
+3. `ingest-eval` ve `report` çalıştırılır:
+   ```powershell
+   .venv/Scripts/python.exe scripts/run_aegis_pipeline.py ingest-eval `
+     --experiment w12-ds-taint-v2-t0 `
+     --db data/aegis.db `
+     --eval-out-dir data/results/mvp/w12-ds-taint-v2-t0/out `
+     --stage-dir data/results/mvp/w12-ds-taint-v2-t0/stage `
+     --manifest data/src/manifest.tsv `
+     --src data/src `
+     --accepted data/variants/accepted `
+     --oracle-version v2.1
+
+   .venv/Scripts/python.exe scripts/run_aegis_pipeline.py report `
+     --experiment w12-ds-taint-v2-t0 `
+     --db data/aegis.db `
+     --report-dir data/results/mvp/w12-ds-taint-v2-t0/report `
+     --accepted data/variants/accepted `
+     --oracle-version v2.1
+   ```
+4. **Rapor sonu denetimleri (`CRITERIA.md` Bölüm 1 ve Bölüm 6):**
+   - `ingest-eval` stderr'de `UYARI:` basmamalı (`run_mvp_eval_sha256` ve `aegis_code_sha256` yerel kodla eşleşmeli).
+   - `data/results/mvp/w12-ds-taint-v2-t0/report/meta.tsv` içinde `oracle_version=v2.1` ve `variant_set=13b4e5d2d56938796d4cc927e65b11146b8b1f510cec0ac428f504711419fde6` doğrulanmalıdır.
+   - `report/patches.tsv` içinde `32` satır, `pending=0` ve `N_0 = 17` dahil her `original_decision == "plausible"` satırda `static_decision` (`clean` veya `new_critical`) dolu olmalıdır.
