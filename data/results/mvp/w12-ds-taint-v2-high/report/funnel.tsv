@@ -1,0 +1,9 @@
+experiment	oracle_version	step	count	denominator
+w12-ds-taint-v2-high	v2.1	generated	32	32
+w12-ds-taint-v2-high	v2.1	applied	16	32
+w12-ds-taint-v2-high	v2.1	plausible	5	16
+w12-ds-taint-v2-high	v2.1	pgs_measured	3	5
+w12-ds-taint-v2-high	v2.1	pgs_1	3	3
+w12-ds-taint-v2-high	v2.1	static_clean	3	3
+w12-ds-taint-v2-high	v2.1	durable_fix	3	3
+w12-ds-taint-v2-high	v2.1	apply_unknown	0	32

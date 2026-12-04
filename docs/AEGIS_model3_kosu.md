@@ -133,3 +133,67 @@ Başarı ölçütü: çıkış kodu `0`, son satır `ALL_DONE hata=0 infra=0 inf
    - `ingest-eval` stderr'de `UYARI:` basmamalı (`run_mvp_eval_sha256` ve `aegis_code_sha256` yerel kodla eşleşmeli).
    - `data/results/mvp/w12-ds-taint-v2-t0/report/meta.tsv` içinde `oracle_version=v2.1` ve `variant_set=13b4e5d2d56938796d4cc927e65b11146b8b1f510cec0ac428f504711419fde6` doğrulanmalıdır.
    - `report/patches.tsv` içinde `32` satır, `pending=0` ve `N_0 = 17` dahil her `original_decision == "plausible"` satırda `static_decision` (`clean` veya `new_critical`) dolu olmalıdır.
+
+---
+
+## 5. Keşif Kolu (`high`)
+
+Bu kol (`w12-ds-taint-v2-high`), düşünmesiz kolun ardından eklenen **keşif amaçlı** bir koldur; kayıtlı hipotez yoktur ve sayılar betimsel raporlanır. Dondurulmuş tasarım sözleşmesi [`data/results/model3_high/CRITERIA.md`](../data/results/model3_high/CRITERIA.md) içindedir.
+
+- Yalnız `--route openrouter` ile geçerlidir (`--route deepseek` ile hata verir).
+- İstek gövdesinde `max_tokens=16000` ve `reasoning: {"effort": "high"}` gönderilir; `temperature`, `top_p`, `seed` ve `n` gönderilmez.
+- Düşünme metni (`reasoning`, `reasoning_content`, `reasoning_details`) kayda yazılmaz; yalnız `reasoning_tokens` sayısı kaydedilir (`response` alanı yalnızca `message.content` içeriğidir).
+
+### 5.1 Deneme İsteği (`probe`, Ölçüm Değildir)
+
+```powershell
+.venv/Scripts/python.exe scripts/generate_api_deepseek.py --mode probe --reasoning-effort high
+```
+
+Sonuç `data/results/model3_high/probe_w12-ds-high.json` dosyasına yazılır. Başarı ölçütü:
+- çıkış kodu `0`,
+- `served_provider` DeepSeek (`or_provider` ile eşleşmeli),
+- `reasoning_tokens > 0`,
+- `finish_reason='stop'`.
+
+`reasoning_tokens` `0` veya `null` ise uyarı basılır ve çıkış kodu `3` döner; ölçüm değildir, tam koşuya geçmeden İbrahim'e sorulur. `served_provider` uyuşmazsa çıkış kodu `1` döner.
+
+### 5.2 Tam Üretim (`run`)
+
+```powershell
+.venv/Scripts/python.exe scripts/generate_api_deepseek.py --mode run --reasoning-effort high
+```
+
+Çıktı `data/outputs/outputs_w12-ds-taint-v2-high.jsonl` dosyasına yazılır. Başarı ölçütü: çıkış kodu `0` ve özet satırında `OZET (w12-ds-taint-v2-high): yazilan=32/32, eksik=0, ...` (`reasoning_tokens_sifir` sayısı da basılır; `reasoning_tokens` `0` veya `null` olan satırlar için uyarı basılır ama koşu durmaz). Eksik varsa (çıkış kodu `2`) aynı komutla devam edilir (`none` ve `high` kayıtları aynı dosyada karıştırılmaz).
+
+### 5.3 Sonraki Değerlendirme (`replay`, `stage-eval`, `[K]`, `ingest-eval`, `report`)
+
+1. Çıktı denetimi (`32/32` satır, `OfflineReplayGenerator` uyumu) ve DB yedeği (`before_w12_ds_high_generate`) sonrası `generate --provider replay` ve `stage-eval` çalıştırılır:
+   ```powershell
+   .venv/Scripts/python.exe scripts/run_aegis_pipeline.py generate `
+     --experiment w12-ds-taint-v2-high `
+     --prompts data/prompts/aegis_evidence_v1_taint_v2_b6000.jsonl `
+     --db data/aegis.db `
+     --manifest data/src/manifest.tsv `
+     --src data/src `
+     --runs-dir data/results/mvp/w12-ds-taint-v2-high/runs `
+     --provider replay `
+     --replay-jsonl data/outputs/outputs_w12-ds-taint-v2-high.jsonl `
+     --n 1 `
+     --temperature 0.0 `
+     --seed 0 `
+     --oracle-version v2.1
+
+   .venv/Scripts/python.exe scripts/run_aegis_pipeline.py stage-eval `
+     --experiment w12-ds-taint-v2-high `
+     --db data/aegis.db `
+     --stage-dir data/results/mvp/w12-ds-taint-v2-high/stage `
+     --oracle-version v2.1
+   ```
+   Buradaki `--n 1 --temperature 0.0 --seed 0` bayrakları yalnızca `OfflineReplayGenerator` eşleşmesi içindir, API isteği ayarı değildir (ham JSONL kaydında `temperature: null`, `top_p: null`, `seed: null` saklanır).
+
+2. `[K]` konteyner koşusu (`/tmp/mvp_stage_w12-ds-taint-v2-high` ve `/tmp/mvp_out_w12-ds-taint-v2-high`):
+   ```bash
+   bash scripts/run_mvp_eval.sh --stage /tmp/mvp_stage_w12-ds-taint-v2-high --out /tmp/mvp_out_w12-ds-taint-v2-high
+   ```
+3. Hosta alma, DB yedeği (`before_w12_ds_high_ingest`), `ingest-eval` ve `report` (`--experiment w12-ds-taint-v2-high`, `--oracle-version v2.1`, `--report-dir data/results/mvp/w12-ds-taint-v2-high/report`).

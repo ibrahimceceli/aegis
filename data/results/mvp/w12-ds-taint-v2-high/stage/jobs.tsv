@@ -1,0 +1,17 @@
+gen_id	agent	cve_id	experiment	attempt	diff_sha256	rel_patch_path
+1693	mvp_w12-ds-taint-v2-high_a1	CVE-2021-32839	w12-ds-taint-v2-high	1	02897cfaabffa879011095406504a88b4e306dae0cf1b1f9942a0456577eabb2	patches/mvp_w12-ds-taint-v2-high_a1/CVE-2021-32839/patch.diff
+1697	mvp_w12-ds-taint-v2-high_a1	CVE-2023-6681	w12-ds-taint-v2-high	1	f1617f625b349fcbb65bed771c6e22d2b078d7ca7c872d4eeb1cbcdc4271f941	patches/mvp_w12-ds-taint-v2-high_a1/CVE-2023-6681/patch.diff
+1699	mvp_w12-ds-taint-v2-high_a1	CVE-2024-42353	w12-ds-taint-v2-high	1	f64fa4bb99767a2410cf5e88de6866467c46033c73401d043f00dbc6e2302749	patches/mvp_w12-ds-taint-v2-high_a1/CVE-2024-42353/patch.diff
+1703	mvp_w12-ds-taint-v2-high_a1	CVE-2024-53861	w12-ds-taint-v2-high	1	b720467f4ccfd87b256a3149cc54c884cd478e9276899adcc24358758f77b8fd	patches/mvp_w12-ds-taint-v2-high_a1/CVE-2024-53861/patch.diff
+1707	mvp_w12-ds-taint-v2-high_a1	CVE-2024-56326	w12-ds-taint-v2-high	1	4897794b3207e31584cce800c0384bca2358200f45dfb94137ad7e6844bc6aa8	patches/mvp_w12-ds-taint-v2-high_a1/CVE-2024-56326/patch.diff
+1708	mvp_w12-ds-taint-v2-high_a1	CVE-2024-6844	w12-ds-taint-v2-high	1	d5309a8a8d067743521962da592308653e8d64ee072a9b3ae78b11170a614d39	patches/mvp_w12-ds-taint-v2-high_a1/CVE-2024-6844/patch.diff
+1709	mvp_w12-ds-taint-v2-high_a1	CVE-2024-6866	w12-ds-taint-v2-high	1	9aca9fd89474497078d5429e0d6aa9d3ab09d0b340b4814e349185eec6647603	patches/mvp_w12-ds-taint-v2-high_a1/CVE-2024-6866/patch.diff
+1710	mvp_w12-ds-taint-v2-high_a1	CVE-2025-24359	w12-ds-taint-v2-high	1	7ed035e205ec97faa329168c68631def42a432b371ebf0827f865c5f925183de	patches/mvp_w12-ds-taint-v2-high_a1/CVE-2025-24359/patch.diff
+1711	mvp_w12-ds-taint-v2-high_a1	CVE-2025-27516	w12-ds-taint-v2-high	1	1b682aff0fdf0ad73da59b1bcbf15f144b53dc23f55eb58ae3a0d203402ce63a	patches/mvp_w12-ds-taint-v2-high_a1/CVE-2025-27516/patch.diff
+1713	mvp_w12-ds-taint-v2-high_a1	CVE-2025-46656	w12-ds-taint-v2-high	1	13b60f8c7d11e5fb5a7b39366a18459ecdd1c886c6d396732a885922b12a9e5f	patches/mvp_w12-ds-taint-v2-high_a1/CVE-2025-46656/patch.diff
+1715	mvp_w12-ds-taint-v2-high_a1	CVE-2025-57804	w12-ds-taint-v2-high	1	32a7190582ba9726ba3b494938ab871db30595c90dc3929fb6fa2f231c88799b	patches/mvp_w12-ds-taint-v2-high_a1/CVE-2025-57804/patch.diff
+1718	mvp_w12-ds-taint-v2-high_a1	CVE-2025-59940	w12-ds-taint-v2-high	1	e26071843f1ddbab9d146741a37c26dd129fe701d7a9b8b097c0b309e7151fe1	patches/mvp_w12-ds-taint-v2-high_a1/CVE-2025-59940/patch.diff
+1719	mvp_w12-ds-taint-v2-high_a1	CVE-2025-61920	w12-ds-taint-v2-high	1	b765a334d7bff65f0f2dfc63aa4de89d803c1b96c66d96db8134ebc78f9c3ba9	patches/mvp_w12-ds-taint-v2-high_a1/CVE-2025-61920/patch.diff
+1720	mvp_w12-ds-taint-v2-high_a1	CVE-2025-62800	w12-ds-taint-v2-high	1	84696274af4418e962dee9817f8614abc488125d8e2d1c0141edc41f8f5b38f4	patches/mvp_w12-ds-taint-v2-high_a1/CVE-2025-62800/patch.diff
+1721	mvp_w12-ds-taint-v2-high_a1	GHSA-3gf5-cxq9-w223	w12-ds-taint-v2-high	1	b13d536439ef72387926e0118597fa473c3f9cf6974818bc8279af59998759fb	patches/mvp_w12-ds-taint-v2-high_a1/GHSA-3gf5-cxq9-w223/patch.diff
+1722	mvp_w12-ds-taint-v2-high_a1	GHSA-4r9r-ch6f-vxmx	w12-ds-taint-v2-high	1	1befc3e7e87e63a90441fc65026ea18ddabce8fd773978e6c450d3dacf869792	patches/mvp_w12-ds-taint-v2-high_a1/GHSA-4r9r-ch6f-vxmx/patch.diff

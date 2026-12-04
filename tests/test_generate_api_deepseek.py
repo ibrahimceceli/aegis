@@ -1776,3 +1776,617 @@ def test_runbook_model3_zero_percent_and_commands() -> None:
         "before_w12_ds_ingest",
     ):
         assert required in text, f"Kilavuzda eksik bolum/komut: {required}"
+
+
+# ---- 15. Kesif kolu (high) testleri ------------------------------------------
+
+
+def test_reasoning_effort_default_none_and_high_request_body() -> None:
+    ap = ds.build_arg_parser()
+    assert ap.parse_args([]).reasoning_effort == "none"
+    assert ap.parse_args(["--reasoning-effort", "high"]).reasoning_effort == "high"
+
+    none_default = ds.build_request_body(ds.PROBE_MESSAGES, 1536)
+    none_explicit = ds.build_request_body(
+        ds.PROBE_MESSAGES, 1536, route="openrouter", reasoning_effort="none"
+    )
+    assert none_default == none_explicit == {
+        "model": "deepseek/deepseek-v4.1-flash-1017",
+        "messages": ds.PROBE_MESSAGES,
+        "temperature": 0.0,
+        "max_tokens": 1536,
+        "reasoning": {"effort": "none"},
+        "provider": {
+            "order": ["deepseek"],
+            "allow_fallbacks": False,
+            "require_parameters": True,
+        },
+        "stream": False,
+    }
+
+    high_body = ds.build_request_body(
+        ds.PROBE_MESSAGES, 1536, route="openrouter", reasoning_effort="high"
+    )
+    assert set(high_body.keys()) == {
+        "model",
+        "messages",
+        "max_tokens",
+        "reasoning",
+        "provider",
+        "stream",
+    }
+    assert high_body["model"] == ds.MODEL_OR
+    assert high_body["messages"] == ds.PROBE_MESSAGES
+    assert high_body["max_tokens"] == 16000
+    assert high_body["reasoning"] == {"effort": "high"}
+    assert high_body["provider"] == {
+        "order": ["deepseek"],
+        "allow_fallbacks": False,
+        "require_parameters": True,
+    }
+    assert high_body["stream"] is False
+    for absent in ("temperature", "top_p", "seed", "n", "thinking"):
+        assert absent not in high_body
+
+
+def test_high_probe_body_default_path_and_exit_codes(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("OPENROUTER_API_KEY", TEST_OR_API_KEY)
+    monkeypatch.setattr(ds, "ROOT", tmp_path)
+
+    transport_ok = _RecordingTransport(
+        lambda *_: (
+            200,
+            _ok_completion(
+                content="OK",
+                api_model="deepseek/deepseek-v4.1-flash-1017",
+                system_fingerprint="fp_or_high_1",
+                finish_reason="stop",
+                reasoning="thinking text",
+                include_reasoning_field=True,
+                reasoning_content="thinking content",
+                include_reasoning_key=True,
+                reasoning_details=[{"type": "reasoning.text", "text": "step"}],
+                include_reasoning_details=True,
+                reasoning_tokens=32,
+                cost=0.00045,
+                top_provider="DeepSeek",
+                prompt_tokens=20,
+                completion_tokens=36,
+            ),
+        )
+    )
+    capsys.readouterr()
+    rc_ok = ds.main(
+        [
+            "--mode",
+            "probe",
+            "--reasoning-effort",
+            "high",
+            "--prompts",
+            str(PROMPTS_SRC),
+            "--no-dotenv",
+        ],
+        post_json=transport_ok,
+        sleep_fn=lambda _: None,
+    )
+    cap_ok = capsys.readouterr()
+    assert rc_ok == 0
+    assert len(transport_ok.calls) == 1
+
+    sent_body = transport_ok.calls[0]["body"]
+    assert set(sent_body.keys()) == {
+        "model",
+        "messages",
+        "max_tokens",
+        "reasoning",
+        "provider",
+        "stream",
+    }
+    assert sent_body["max_tokens"] == 16000
+    assert sent_body["reasoning"] == {"effort": "high"}
+    for absent in ("temperature", "top_p", "seed", "n", "thinking"):
+        assert absent not in sent_body
+
+    default_probe = tmp_path / "data" / "results" / "model3_high" / "probe_w12-ds-high.json"
+    assert default_probe.is_file()
+    doc = json.loads(default_probe.read_text(encoding="utf-8"))
+    assert doc["tag"] == "w12-ds-taint-v2-high"
+    assert doc["reasoning_effort"] == "high"
+    assert doc["max_tokens"] == 16000
+    assert doc["reasoning_tokens"] == 32
+    assert doc["served_provider"] == "DeepSeek"
+    assert doc["finish_reason"] == "stop"
+    assert "PROBE yazildi ->" in cap_ok.out
+
+    # reasoning_tokens 0 veya None iken cikis kodu 3 ve uyari.
+    for rt_val in (0, None):
+        probe_zero = tmp_path / f"probe_rt_{rt_val}.json"
+        capsys.readouterr()
+        rc_zero = ds.main(
+            [
+                "--mode",
+                "probe",
+                "--reasoning-effort",
+                "high",
+                "--prompts",
+                str(PROMPTS_SRC),
+                "--probe-out",
+                str(probe_zero),
+                "--no-dotenv",
+            ],
+            post_json=_RecordingTransport(
+                lambda *_, val=rt_val: (
+                    200,
+                    _ok_completion(
+                        content="OK",
+                        api_model="deepseek/deepseek-v4.1-flash-1017",
+                        top_provider="DeepSeek",
+                        reasoning_tokens=val,
+                    ),
+                )
+            ),
+            sleep_fn=lambda _: None,
+        )
+        err_zero = capsys.readouterr().err
+        assert rc_zero == 3
+        assert "UYARI" in err_zero
+        assert "reasoning_tokens" in err_zero
+        assert json.loads(probe_zero.read_text(encoding="utf-8"))["reasoning_tokens"] == rt_val
+
+    # served_provider uyusmazsa cikis kodu 1.
+    rc_bad_prov = ds.main(
+        [
+            "--mode",
+            "probe",
+            "--reasoning-effort",
+            "high",
+            "--prompts",
+            str(PROMPTS_SRC),
+            "--probe-out",
+            str(tmp_path / "probe_bad_prov.json"),
+            "--no-dotenv",
+        ],
+        post_json=_RecordingTransport(
+            lambda *_: (
+                200,
+                _ok_completion(
+                    content="OK",
+                    api_model="deepseek/deepseek-v4.1-flash-1017",
+                    top_provider="Together",
+                    reasoning_tokens=20,
+                ),
+            )
+        ),
+        sleep_fn=lambda _: None,
+    )
+    assert rc_bad_prov == 1
+
+
+def test_high_run_32_separate_path_tag_no_thinking_text_and_offline_replay(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("OPENROUTER_API_KEY", TEST_OR_API_KEY)
+    monkeypatch.setattr(ds, "ROOT", tmp_path)
+    prompt_rows = _read_jsonl(PROMPTS_SRC)
+    assert len(prompt_rows) == 32
+
+    def _handler(
+        idx: int,
+        url: str,
+        headers: dict[str, str],
+        body: dict[str, Any],
+        timeout: float,
+    ) -> tuple[int, dict[str, Any]]:
+        del url, headers, body, timeout
+        return 200, _ok_completion(
+            content=f"patch-only-{idx}",
+            api_model="deepseek/deepseek-v4.1-flash-1017",
+            system_fingerprint="fp_high_001",
+            finish_reason="stop",
+            reasoning=f"hidden-r-{idx}",
+            include_reasoning_field=True,
+            reasoning_content=f"hidden-rc-{idx}",
+            include_reasoning_key=True,
+            reasoning_details=[{"type": "reasoning.text", "text": f"hidden-rd-{idx}"}],
+            include_reasoning_details=True,
+            reasoning_tokens=120 + idx,
+            cost=0.002,
+            top_provider="DeepSeek",
+            prompt_tokens=100,
+            completion_tokens=140,
+            request_id=f"high-req-{idx}",
+        )
+
+    transport = _RecordingTransport(_handler)
+    delays, sleeper = _noop_sleep_recorder()
+    capsys.readouterr()
+    rc = ds.main(
+        [
+            "--mode",
+            "run",
+            "--reasoning-effort",
+            "high",
+            "--prompts",
+            str(PROMPTS_SRC),
+            "--no-dotenv",
+        ],
+        post_json=transport,
+        sleep_fn=sleeper,
+    )
+    captured = capsys.readouterr()
+    assert rc == 0
+    assert delays == []
+    assert len(transport.calls) == 32
+
+    for idx, call in enumerate(transport.calls):
+        body = call["body"]
+        assert set(body.keys()) == {
+            "model",
+            "messages",
+            "max_tokens",
+            "reasoning",
+            "provider",
+            "stream",
+        }
+        assert body["model"] == "deepseek/deepseek-v4.1-flash-1017"
+        assert body["max_tokens"] == 16000
+        assert body["reasoning"] == {"effort": "high"}
+        assert body["provider"] == {
+            "order": ["deepseek"],
+            "allow_fallbacks": False,
+            "require_parameters": True,
+        }
+        assert body["stream"] is False
+        assert body["messages"] == prompt_rows[idx]["messages"]
+        for absent in ("temperature", "top_p", "seed", "n", "thinking"):
+            assert absent not in body
+
+    expected_out = tmp_path / "data" / "outputs" / "outputs_w12-ds-taint-v2-high.jsonl"
+    assert expected_out.is_file()
+    assert not (tmp_path / "data" / "outputs" / "outputs_w12-ds-taint-v2-t0.jsonl").exists()
+
+    raw_text = expected_out.read_text(encoding="utf-8")
+    for hidden_tok in ("hidden-r-", "hidden-rc-", "hidden-rd-"):
+        assert hidden_tok not in raw_text
+
+    records = _read_jsonl(expected_out)
+    assert len(records) == 32
+    for idx, rec in enumerate(records):
+        assert rec["vuln_id"] == prompt_rows[idx]["vuln_id"]
+        assert rec["temperature"] is None
+        assert rec["top_p"] is None
+        assert rec["seed"] is None
+        assert rec["max_tokens"] == 16000
+        assert rec["max_new_tokens"] == prompt_rows[idx]["max_new_tokens"]
+        assert rec["reasoning_effort"] == "high"
+        assert rec["reasoning_tokens"] == 120 + idx
+        assert rec["served_provider"] == "DeepSeek"
+        assert rec["cost"] == pytest.approx(0.002)
+        assert rec["response"] == f"patch-only-{idx}"
+        for forbidden_rec_key in ("reasoning", "reasoning_content", "reasoning_details"):
+            assert forbidden_rec_key not in rec
+
+    assert "BASLA (w12-ds-taint-v2-high," in captured.out
+    assert "OZET (w12-ds-taint-v2-high): yazilan=32/32" in captured.out
+    assert "reasoning_tokens_sifir=0/32" in captured.out
+
+    reqs = load_prompt_jsonl(PROMPTS_SRC, n=1, temperature=0.0, seed=0)
+    cands = OfflineReplayGenerator(expected_out, strict_match=True).generate(reqs)
+    assert len(cands) == 32
+    assert [c.vuln_id for c in cands] == [r["vuln_id"] for r in prompt_rows]
+    assert all(c.temperature == 0.0 and c.seed == 0 for c in cands)
+    assert all(
+        c.extra["reasoning_effort"] == "high"
+        and c.extra["max_tokens"] == 16000
+        and c.extra["served_provider"] == "DeepSeek"
+        for c in cands
+    )
+
+
+def test_high_run_zero_or_missing_reasoning_tokens_warns_and_continues(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("OPENROUTER_API_KEY", TEST_OR_API_KEY)
+    out_path = tmp_path / "outputs_high_zero_rt.jsonl"
+
+    def _handler(
+        idx: int,
+        url: str,
+        headers: dict[str, str],
+        body: dict[str, Any],
+        timeout: float,
+    ) -> tuple[int, dict[str, Any]]:
+        del url, headers, body, timeout
+        rt: int | None = 50
+        if idx == 0:
+            rt = 0
+        elif idx == 1:
+            rt = None
+        return 200, _ok_completion(
+            content=f"patch-{idx}",
+            api_model="deepseek/deepseek-v4.1-flash-1017",
+            top_provider="DeepSeek",
+            reasoning_tokens=rt,
+            request_id=f"rt-{idx}",
+        )
+
+    transport = _RecordingTransport(_handler)
+    capsys.readouterr()
+    rc = ds.main(
+        [
+            "--mode",
+            "run",
+            "--reasoning-effort",
+            "high",
+            "--prompts",
+            str(PROMPTS_SRC),
+            "--out",
+            str(out_path),
+            "--no-dotenv",
+        ],
+        post_json=transport,
+        sleep_fn=lambda _: None,
+    )
+    cap = capsys.readouterr()
+    assert rc == 0
+    assert len(transport.calls) == 32
+    assert "UYARI" in cap.err
+    assert "reasoning_tokens_sifir=2/32" in cap.out
+    assert "reasoning_tokens=1500" in cap.out
+
+    records = _read_jsonl(out_path)
+    assert len(records) == 32
+    assert records[0]["reasoning_tokens"] == 0
+    assert records[1]["reasoning_tokens"] is None
+
+
+def test_deepseek_route_rejects_reasoning_effort_high(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("DEEPSEEK_API_KEY", TEST_API_KEY)
+    monkeypatch.setenv("OPENROUTER_API_KEY", TEST_OR_API_KEY)
+
+    with pytest.raises(ds.DeepSeekError):
+        ds.build_request_body(
+            ds.PROBE_MESSAGES, 16000, route="deepseek", reasoning_effort="high"
+        )
+
+    for mode in ("probe", "run"):
+        transport = _RecordingTransport()
+        capsys.readouterr()
+        rc = ds.main(
+            [
+                "--route",
+                "deepseek",
+                "--reasoning-effort",
+                "high",
+                "--mode",
+                mode,
+                "--prompts",
+                str(PROMPTS_SRC),
+                "--out",
+                str(tmp_path / "out.jsonl"),
+                "--probe-out",
+                str(tmp_path / "probe.json"),
+                "--no-dotenv",
+            ],
+            post_json=transport,
+            sleep_fn=lambda _: None,
+        )
+        err = capsys.readouterr().err
+        assert rc == 1
+        assert "openrouter" in err
+        assert transport.calls == []
+
+
+def test_resume_rejects_mixing_none_and_high_and_allows_high_resume(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("OPENROUTER_API_KEY", TEST_OR_API_KEY)
+
+    # 1) none kayitlari high kipinde reddedilmeli.
+    out_none = tmp_path / "outputs_none.jsonl"
+    assert (
+        ds.main(
+            [
+                "--mode",
+                "run",
+                "--reasoning-effort",
+                "none",
+                "--prompts",
+                str(PROMPTS_SRC),
+                "--out",
+                str(out_none),
+                "--no-dotenv",
+            ],
+            post_json=_RecordingTransport(
+                lambda idx, *_: (
+                    200,
+                    _ok_completion(
+                        api_model="deepseek/deepseek-v4.1-flash-1017",
+                        top_provider="DeepSeek",
+                        reasoning_tokens=0,
+                        request_id=f"n-{idx}",
+                    ),
+                )
+            ),
+            sleep_fn=lambda _: None,
+        )
+        == 0
+    )
+    none_lines = out_none.read_text(encoding="utf-8").splitlines()
+    out_none.write_text("\n".join(none_lines[:16]) + "\n", encoding="utf-8", newline="\n")
+
+    transport_block = _RecordingTransport()
+    capsys.readouterr()
+    rc_mix_1 = ds.main(
+        [
+            "--mode",
+            "run",
+            "--reasoning-effort",
+            "high",
+            "--prompts",
+            str(PROMPTS_SRC),
+            "--out",
+            str(out_none),
+            "--no-dotenv",
+        ],
+        post_json=transport_block,
+        sleep_fn=lambda _: None,
+    )
+    assert rc_mix_1 == 1
+    assert "uyumsuzlugu" in capsys.readouterr().err
+    assert transport_block.calls == []
+
+    # 2) high kayitlari none kipinde reddedilmeli ve high kipinde devam edebilmeli.
+    out_high = tmp_path / "outputs_high.jsonl"
+    high_transport = _RecordingTransport(
+        lambda idx, *_: (
+            200,
+            _ok_completion(
+                api_model="deepseek/deepseek-v4.1-flash-1017",
+                top_provider="DeepSeek",
+                reasoning="chain",
+                include_reasoning_field=True,
+                reasoning_tokens=40,
+                request_id=f"h-{idx}",
+            ),
+        )
+    )
+    assert (
+        ds.main(
+            [
+                "--mode",
+                "run",
+                "--reasoning-effort",
+                "high",
+                "--prompts",
+                str(PROMPTS_SRC),
+                "--out",
+                str(out_high),
+                "--no-dotenv",
+            ],
+            post_json=high_transport,
+            sleep_fn=lambda _: None,
+        )
+        == 0
+    )
+    high_lines = out_high.read_text(encoding="utf-8").splitlines()
+    out_high.write_text("\n".join(high_lines[:16]) + "\n", encoding="utf-8", newline="\n")
+
+    capsys.readouterr()
+    rc_mix_2 = ds.main(
+        [
+            "--mode",
+            "run",
+            "--reasoning-effort",
+            "none",
+            "--prompts",
+            str(PROMPTS_SRC),
+            "--out",
+            str(out_high),
+            "--no-dotenv",
+        ],
+        post_json=transport_block,
+        sleep_fn=lambda _: None,
+    )
+    assert rc_mix_2 == 1
+    assert "uyumsuzlugu" in capsys.readouterr().err
+    assert transport_block.calls == []
+
+    # Parametre mutasyonlari (max_tokens, reasoning_effort, model, provider) reddedilmeli.
+    for mut in (
+        {"max_tokens": 1536},
+        {"reasoning_effort": "none"},
+        {"model": "deepseek-chat"},
+        {"provider": "other-provider"},
+    ):
+        bad_path = tmp_path / "outputs_high_mut.jsonl"
+        mut_lines = list(high_lines[:16])
+        rec0 = json.loads(mut_lines[0])
+        rec0.update(mut)
+        mut_lines[0] = json.dumps(rec0, ensure_ascii=False)
+        bad_path.write_text("\n".join(mut_lines) + "\n", encoding="utf-8", newline="\n")
+        capsys.readouterr()
+        rc_mut = ds.main(
+            [
+                "--mode",
+                "run",
+                "--reasoning-effort",
+                "high",
+                "--prompts",
+                str(PROMPTS_SRC),
+                "--out",
+                str(bad_path),
+                "--no-dotenv",
+            ],
+            post_json=transport_block,
+            sleep_fn=lambda _: None,
+        )
+        assert rc_mut == 1
+        assert "uyumsuzlugu" in capsys.readouterr().err
+        assert transport_block.calls == []
+
+    # Gecerli high devami yalniz kalan 16 ornegi gondermeli.
+    resume_transport = _RecordingTransport(
+        lambda idx, *_: (
+            200,
+            _ok_completion(
+                api_model="deepseek/deepseek-v4.1-flash-1017",
+                top_provider="DeepSeek",
+                reasoning="chain",
+                include_reasoning_field=True,
+                reasoning_tokens=45,
+                request_id=f"hr-{idx}",
+            ),
+        )
+    )
+    rc_resume = ds.main(
+        [
+            "--mode",
+            "run",
+            "--reasoning-effort",
+            "high",
+            "--prompts",
+            str(PROMPTS_SRC),
+            "--out",
+            str(out_high),
+            "--no-dotenv",
+        ],
+        post_json=resume_transport,
+        sleep_fn=lambda _: None,
+    )
+    assert rc_resume == 0
+    assert len(resume_transport.calls) == 16
+    final_high = _read_jsonl(out_high)
+    assert len(final_high) == 32
+    assert len({(r["vuln_id"], r["sample_idx"]) for r in final_high}) == 32
+
+
+def test_runbook_model3_high_section() -> None:
+    text = RUNBOOK_PATH.read_text(encoding="utf-8")
+    assert "%" not in text, "docs/AEGIS_model3_kosu.md icinde '%' karakteri yasak"
+    for required in (
+        "Keşif Kolu (`high`)",
+        "data/results/model3_high/CRITERIA.md",
+        "--reasoning-effort high",
+        "probe_w12-ds-high.json",
+        "outputs_w12-ds-taint-v2-high.jsonl",
+        "w12-ds-taint-v2-high",
+        "yazilan=32/32",
+        "before_w12_ds_high_generate",
+        "before_w12_ds_high_ingest",
+    ):
+        assert required in text, f"Kilavuz high bolumunde eksik oge: {required}"
