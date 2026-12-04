@@ -41,6 +41,14 @@
   - `finish_reason`, istek zamanı (UTC), istek kimliği, yeniden deneme sayısı.
 - **Sürüm sabitliği:** Koşu boyunca `api_model` değişirse koşu durur. `system_fingerprint` değişimi kaydedilir ama koşuyu durdurmaz (sağlayıcı arka uç yapılandırmasını değiştirebilir; model aynı kalır).
 
+### 3.2a Ölçüm öncesi düzeltme: Çıktı sınırı `64000` (2026-12-05, İbrahim kararı)
+
+- **Değişiklik:** Bölüm 3.2'deki `max_completion_tokens = 16000` yerine `max_completion_tokens = 64000` gönderilir ve kayda yazılır. İstek zaman aşımı `300` sn yerine `1800` sn olur. Bölüm 6'daki `16000` ifadeleri `64000` diye okunur. Kol adı, model, `reasoning_effort = "medium"`, istemler, hipotez `Y1`, ölçüm eşiği ve durma kuralı değişmez.
+- **Zamanlama ve körlük:** Bu not, bu kolun hiçbir isteği gönderilmeden (deneme isteği dahil) yazıldı. Astra'nın hiçbir çıktısı görülmedi.
+- **Gerekçe:** DeepSeek keşif kolunda (`data/results/model3_high/CRITERIA.md`, düşünme `high`, toplam sınır `16000`) yanıtların `16/32`'si bütçeyi düşünmeye harcayıp boş kaldı. Bu kolda da sınır düşünmeyi kapsadığı için aynı kesilme olabilir. Kesilme olursa `Y1` için "kapasite yetersiz" sonucu ile "bütçe yetersiz" sonucu ayırt edilemez. `64000`, Faz 2 taban kolunun (`data/results/faz2/CRITERIA_taban.md`) bütçesiyle aynıdır.
+- **Şeffaflık:** Not yazılırken DeepSeek keşif ve Faz 2 sonuçları biliniyordu. Faz 2'de bütçe artışı kesilmeyi kaldırdı (`length` `16/32` → `0/32`), makul sayısını artırmadı (`5/32` → `4/32`). Değişikliğin yönü bu sonuçtan değil, kesilmenin ölçümü belirsizleştirmesinden türetildi; makul sayısı üzerine bu kolda hipotez yoktur (Bölüm 1).
+- **Maliyet:** Girdi ~`0.19M` × `8` USD/M ≈ `1.5` USD. Çıktı tavanı `32 × 64000` × `40` USD/M ≈ `82` USD. Gerçekçi tahmin ~`8–20` USD. İbrahim OpenAI panelinde harcama limiti koyar; limit dolarsa betik kaldığı yerden devam eder (Bölüm 3.3 tekrar kuralları değişmez).
+
 ### 3.3 Tekrar, hata, ayrıştırma ve değerlendirme
 
 - `data/results/model3/CRITERIA.md` Bölüm 3.3–3.4 ile aynıdır:

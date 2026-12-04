@@ -214,8 +214,8 @@ def test_request_body_headers_run_32_and_offline_replay(
                 content="### truncated",
                 finish_reason="length",
                 prompt_tokens=1000,
-                completion_tokens=16000,
-                reasoning_tokens=14500,
+                completion_tokens=64000,
+                reasoning_tokens=62500,
                 request_id="req-len-0",
             )
         if idx == 1:
@@ -260,7 +260,7 @@ def test_request_body_headers_run_32_and_offline_replay(
 
     for idx, call in enumerate(transport.calls):
         assert call["url"] == "https://api.openai.com/v1/chat/completions"
-        assert call["timeout"] == 300.0
+        assert call["timeout"] == 1800.0
         assert call["headers"]["Authorization"] == f"Bearer {TEST_API_KEY}"
         assert call["headers"]["Content-Type"] == "application/json"
 
@@ -273,7 +273,7 @@ def test_request_body_headers_run_32_and_offline_replay(
         }
         assert body["model"] == "gpt-6.2-astra"
         assert body["reasoning_effort"] == "medium"
-        assert body["max_completion_tokens"] == 16000
+        assert body["max_completion_tokens"] == 64000
         assert body["messages"] == prompt_rows[idx]["messages"]
         for absent in ("temperature", "top_p", "seed", "n", "max_tokens", "store", "stream", "thinking"):
             assert absent not in body
@@ -327,7 +327,7 @@ def test_request_body_headers_run_32_and_offline_replay(
         assert rec["temperature"] is None
         assert rec["top_p"] is None
         assert rec["seed"] is None
-        assert rec["max_completion_tokens"] == 16000
+        assert rec["max_completion_tokens"] == 64000
         assert rec["max_new_tokens"] == prompt_rows[idx]["max_new_tokens"]
         assert rec["reasoning_effort"] == "medium"
         assert rec["retries"] == 0
@@ -335,19 +335,19 @@ def test_request_body_headers_run_32_and_offline_replay(
         assert isinstance(rec["wall_s"], float)
 
     assert records[0]["finish_reason"] == "length"
-    assert records[0]["reasoning_tokens"] == 14500
+    assert records[0]["reasoning_tokens"] == 62500
     assert records[1]["response"] == ""
     assert records[1]["reasoning_tokens"] is None
     assert records[2]["reasoning_tokens"] == 10
 
-    # Ozet dogrulamasi: 1000+1100+30*100=5100; 16000+0+30*20=16600; 14500+0+30*10=14800
+    # Ozet dogrulamasi: 1000+1100+30*100=5100; 64000+0+30*20=64600; 62500+0+30*10=62800
     assert "yazilan=32/32" in captured.out
     assert "eksik=0" in captured.out
     assert "finish_reason=length=1/32" in captured.out
     assert "bos_yanit=1/32" in captured.out
     assert "prompt_tokens=5100" in captured.out
-    assert "completion_tokens=16600" in captured.out
-    assert "reasoning_tokens=14800" in captured.out
+    assert "completion_tokens=64600" in captured.out
+    assert "reasoning_tokens=62800" in captured.out
     assert "system_fingerprints=1" in captured.out
 
     # OfflineReplayGenerator ile strict_match=True altinda 32/32 eslesme.
@@ -358,7 +358,7 @@ def test_request_body_headers_run_32_and_offline_replay(
     assert all(c.model == "gpt-6.2-astra" and c.provider == "openai-api" for c in cands)
     assert all(c.temperature == 0.0 and c.seed == 0 for c in cands)
     assert all(c.extra["top_p"] is None for c in cands)
-    assert all(c.extra["max_completion_tokens"] == 16000 for c in cands)
+    assert all(c.extra["max_completion_tokens"] == 64000 for c in cands)
     assert all(c.extra["reasoning_effort"] == "medium" for c in cands)
     assert all(c.extra["api_model"] == "gpt-6.2-astra-2026-10" for c in cands)
 
@@ -456,6 +456,42 @@ def test_resume_param_mismatch_fails(
     err = capsys.readouterr().err
     assert rc == 1
     assert "uyumsuzlugu" in err
+    assert transport.calls == []
+
+
+def test_resume_rejects_16000_max_completion_tokens(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("OPENAI_API_KEY", TEST_API_KEY)
+    out_path = tmp_path / "outputs_old_16k.jsonl"
+    assert (
+        oai.main(
+            ["--mode", "run", "--prompts", str(PROMPTS_SRC), "--out", str(out_path), "--no-dotenv"],
+            post_json=_RecordingTransport(),
+            sleep_fn=lambda _: None,
+        )
+        == 0
+    )
+
+    lines = out_path.read_text(encoding="utf-8").splitlines()
+    rec = json.loads(lines[0])
+    rec["max_completion_tokens"] = 16000
+    lines[0] = json.dumps(rec, ensure_ascii=False)
+    out_path.write_text("\n".join(lines[:16]) + "\n", encoding="utf-8", newline="\n")
+
+    transport = _RecordingTransport()
+    capsys.readouterr()
+    rc = oai.main(
+        ["--mode", "run", "--prompts", str(PROMPTS_SRC), "--out", str(out_path), "--no-dotenv"],
+        post_json=transport,
+        sleep_fn=lambda _: None,
+    )
+    err = capsys.readouterr().err
+    assert rc == 1
+    assert "uyumsuzlugu" in err
+    assert "16000" in err
     assert transport.calls == []
 
 
@@ -784,15 +820,15 @@ def test_finish_reason_length_written_and_not_retried(
             return 200, _ok_completion(
                 content="",
                 finish_reason="length",
-                completion_tokens=16000,
-                reasoning_tokens=16000,
+                completion_tokens=64000,
+                reasoning_tokens=64000,
             )
         if idx == 5:
             return 200, _ok_completion(
                 content="### partial diff",
                 finish_reason="length",
-                completion_tokens=16000,
-                reasoning_tokens=15000,
+                completion_tokens=64000,
+                reasoning_tokens=63000,
             )
         return 200, _ok_completion(finish_reason="stop")
 
@@ -1023,6 +1059,7 @@ def test_probe_mode_fixed_message_and_prompt_sha_check(
     assert rc == 0
     assert len(transport.calls) == 1
 
+    assert transport.calls[0]["timeout"] == 1800.0
     sent_body = transport.calls[0]["body"]
     assert set(sent_body.keys()) == {
         "model",
@@ -1034,7 +1071,7 @@ def test_probe_mode_fixed_message_and_prompt_sha_check(
     assert "CVE-" not in json.dumps(sent_body)
     assert sent_body["model"] == "gpt-6.2-astra"
     assert sent_body["reasoning_effort"] == "medium"
-    assert sent_body["max_completion_tokens"] == 16000
+    assert sent_body["max_completion_tokens"] == 64000
     for absent in ("temperature", "top_p", "seed", "n", "max_tokens", "store", "stream", "thinking"):
         assert absent not in sent_body
 
@@ -1044,7 +1081,7 @@ def test_probe_mode_fixed_message_and_prompt_sha_check(
     assert doc["model"] == "gpt-6.2-astra"
     assert doc["provider"] == "openai-api"
     assert doc["reasoning_effort"] == "medium"
-    assert doc["max_completion_tokens"] == 16000
+    assert doc["max_completion_tokens"] == 64000
     assert doc["api_model"] == "gpt-6.2-astra-2026-10"
     assert doc["system_fingerprint"] == "fp_probe_1"
     assert doc["finish_reason"] == "stop"

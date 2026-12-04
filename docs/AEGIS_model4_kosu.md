@@ -1,6 +1,6 @@
 # AEGIS — K1 Kapasite Kolu (GPT-6.2 Astra, API) Koşu Kılavuzu
 
-Bu kılavuz, Hafta 12 K1 kapasite kolu olan GPT-6.2 Astra (`w12-gpt-taint-v2-r1`, `reasoning_effort = medium`, `max_completion_tokens = 16000`, `n = 1`) üretimini ve değerlendirme hattını yürütmek için hazırlanmıştır. Ön kayıt sözleşmesi [`data/results/model4/CRITERIA.md`](../data/results/model4/CRITERIA.md), API üretim betiği [`scripts/generate_api_openai.py`](../scripts/generate_api_openai.py) içindedir.
+Bu kılavuz, Hafta 12 K1 kapasite kolu olan GPT-6.2 Astra (`w12-gpt-taint-v2-r1`, `reasoning_effort = medium`, `max_completion_tokens = 64000`, istek zaman aşımı `1800` sn, `n = 1`) üretimini ve değerlendirme hattını yürütmek için hazırlanmıştır. Ön kayıt sözleşmesi [`data/results/model4/CRITERIA.md`](../data/results/model4/CRITERIA.md) (Bölüm 3.2 ve ölçüm öncesi düzeltme Bölüm 3.2a), API üretim betiği [`scripts/generate_api_openai.py`](../scripts/generate_api_openai.py) içindedir.
 
 > [!IMPORTANT]
 > **Kural 1, 2 ve 6:** Üretim betiği yalnızca `data/prompts/aegis_evidence_v1_taint_v2_b6000.jsonl` (`32` satır, SHA-256 `0679dfa09e5682b3079f763cd4fc4e7b4b6ba00cfacdf4f217588cba98bcd2d8`) dosyasını okur; `data/variants/`, `data/payloads/`, `patches/`, `data/aegis.db` ve `is_test == "1"` test dosyalarını okumaz. `CRITERIA.md` içindeki ön kayıtlı ölçütler, `M >= 3` ölçüm eşiği ve `Y1` hipotezi (Bölüm 5) değiştirilmez; tüm oranlar ham `pay/payda` verilir.
@@ -14,13 +14,13 @@ Bu kılavuz, Hafta 12 K1 kapasite kolu olan GPT-6.2 Astra (`w12-gpt-taint-v2-r1`
    OPENAI_API_KEY=<anahtar>
    ```
    API anahtarı hiçbir zaman sohbete yapıştırılmaz ve repoya yazılmaz.
-2. OpenAI API hesabında `32` üretim isteği ve `1` deneme isteği için yeterli bakiye ve hız limiti olduğu doğrulanır. Tahmini toplam maliyet ~`8–15` USD aralığındadır (en kötü durumda tüm örneklerde `16000` tamamlama sınırı dolarsa ~`23` USD).
+2. OpenAI API hesabında `32` üretim isteği ve `1` deneme isteği için yeterli bakiye ve hız limiti olduğu doğrulanır. Gerçekçi tahmin ~`8–20` USD; tavan (`32 × 64000` çıktı) ~`82` USD; girdi ~`1.5` USD. Koşudan önce OpenAI panelinde harcama limiti (ör. `30` USD) konur; limit dolarsa aynı komutla devam edilir.
 
 ---
 
 ## 2. Deneme İsteği (`probe`, Ölçüm Değildir)
 
-Tam koşudan önce istem dosyasından olmayan sabit kısa bir mesajla API yapılandırması denetlenir (`model = "gpt-6.2-astra"`, `reasoning_effort = "medium"`, `max_completion_tokens = 16000`; `temperature`, `top_p`, `seed`, `n`, `max_tokens`, `store`, `stream`, `thinking` gönderilmez):
+Tam koşudan önce istem dosyasından olmayan sabit kısa bir mesajla API yapılandırması denetlenir (`model = "gpt-6.2-astra"`, `reasoning_effort = "medium"`, `max_completion_tokens = 64000`; `temperature`, `top_p`, `seed`, `n`, `max_tokens`, `store`, `stream`, `thinking` gönderilmez):
 
 ```powershell
 .venv/Scripts/python.exe scripts/generate_api_openai.py --mode probe
@@ -48,7 +48,8 @@ OZET (w12-gpt-taint-v2-r1): yazilan=32/32, eksik=0, finish_reason=length=<n>/32,
 
 **Eksik varsa (çıkış kodu `2`):** Ağ/429/5xx hatasında aynı istem en fazla `5` kez yeniden denenir; yine başarısızsa dosyaya yazılmaz ve sonda `EKSIK (<k>): <vuln_id listesi>` basılır. Bu durumda dosya silinmeden **aynı komut** yeniden koşulur; betik tamamlanmış `(vuln_id, 0)` kayıtlarını atlar ve yalnız eksik örnekleri ister. HTTP 200 dönen hiçbir örnek bir daha gönderilmez.
 
-**Diğer davranış kuralları (`CRITERIA.md` Bölüm 3.2–3.3):**
+**Diğer davranış kuralları (`CRITERIA.md` Bölüm 3.2, 3.2a ve 3.3):**
+- İstek zaman aşımı `1800` sn'dir (ön kayıt Bölüm 3.2a); `max_completion_tokens = 64000` değeri ile uyumsuz önceki kayıtlar devam sırasında reddedilir.
 - 429 dışı 4xx hatasında koşu hemen durur (çıkış kodu `1`).
 - `api_model` değişirse koşu hemen durur; `system_fingerprint` değişimi durdurmaz, her satıra kaydedilir ve koşu sonunda farklı değerlerin sayısı ile listesi özet satırında basılır.
 - `finish_reason=length` olan veya boş `content` dönen yanıtlar normal kayıt olarak yazılır ve yeniden istenmez.
@@ -91,7 +92,7 @@ OZET (w12-gpt-taint-v2-r1): yazilan=32/32, eksik=0, finish_reason=length=<n>/32,
      --oracle-version v2.1
    ```
 
-   **Replay ve kayıt alanı notu:** OpenAI API isteğinde `temperature`, `top_p`, `seed` ve `max_tokens` gönderilmez; ham JSONL kaydında `temperature: null`, `top_p: null`, `seed: null`, `max_completion_tokens: 16000` ve istem satırındaki bütçe olan `max_new_tokens` yazılır. `aegis/generator.py` içindeki `OfflineReplayGenerator` (`_REPLAY_KNOWN_KEYS`), K3 dışı kollarda `max_tokens` alanını aramaz (bu yüzden kayda `max_tokens` yazılması gerekmez) ve `temperature`/`seed` alanları `null` olduğunda istek nesnesindeki değeri kullanır. Yukarıdaki `--temperature 0.0 --seed 0` bayrakları yalnızca replay eşleşmesi içindir, API ayarı değildir; DB'de `temperature = 0.0` ve `seed = 0` görünse bile gerçek API kaydı ham JSONL'dir (`CRITERIA.md` Bölüm 6.7).
+   **Replay ve kayıt alanı notu:** OpenAI API isteğinde `temperature`, `top_p`, `seed` ve `max_tokens` gönderilmez; ham JSONL kaydında `temperature: null`, `top_p: null`, `seed: null`, `max_completion_tokens: 64000` ve istem satırındaki bütçe olan `max_new_tokens` yazılır. `aegis/generator.py` içindeki `OfflineReplayGenerator` (`_REPLAY_KNOWN_KEYS`), K3 dışı kollarda `max_tokens` alanını aramaz (bu yüzden kayda `max_tokens` yazılması gerekmez) ve `temperature`/`seed` alanları `null` olduğunda istek nesnesindeki değeri kullanır. Yukarıdaki `--temperature 0.0 --seed 0` bayrakları yalnızca replay eşleşmesi içindir, API ayarı değildir; DB'de `temperature = 0.0` ve `seed = 0` görünse bile gerçek API kaydı ham JSONL'dir (`CRITERIA.md` Bölüm 6.7).
 
 ### 4.2 `[K]` Konteyner Değerlendirmesi (`run_mvp_eval.sh`)
 

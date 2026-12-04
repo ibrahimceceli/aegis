@@ -49,9 +49,9 @@ CHAT_COMPLETIONS_PATH = "/chat/completions"
 MODEL = "gpt-6.2-astra"
 PROVIDER = "openai-api"
 REASONING_EFFORT = "medium"
-MAX_COMPLETION_TOKENS = 16000
+MAX_COMPLETION_TOKENS = 64000
 MAX_RETRIES = 5
-REQUEST_TIMEOUT_S = 300.0
+REQUEST_TIMEOUT_S = 1800.0
 BASE_BACKOFF_S = 2.0
 MAX_BACKOFF_S = 60.0
 
@@ -201,7 +201,7 @@ def load_and_verify_prompts(prompts_path: Path) -> tuple[list[dict[str, Any]], s
 
 
 def build_request_body(messages: list[dict[str, Any]]) -> dict[str, Any]:
-    """On kayit 3.2 sozlesmesine uygun tam istek govdesini kurar."""
+    """On kayit Bolum 3.2 ve Bolum 3.2a sozlesmesine uygun tam istek govdesini kurar."""
     return {
         "model": MODEL,
         "messages": messages,
