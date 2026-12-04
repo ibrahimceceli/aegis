@@ -5,7 +5,8 @@ Kipler (`--mode`):
     istem dosyasindan olmayan sabit kisa bir mesajla API yapilandirmasini ve
     dusunme kipinin kapali oldugunu denetler, sonucu `probe_w12-ds.json`'a yazar.
   - `run`: `w12-ds-taint-v2-t0` (`T=0.0`, `n=1`) kolu icin 32 istemi sirayla
-    DeepSeek `/chat/completions` uc noktasina gonderir ve JSONL olarak yazar.
+    secilen yol (`--route openrouter` varsayilan veya `--route deepseek`)
+    uzerinden `/chat/completions` uc noktasina gonderir ve JSONL olarak yazar.
 
 Deney butunlugu (Kural 1): Bu betik yalnizca istem dosyasini okur; baska hicbir
 veri veya degerlendirme kaynagi acilmaz.
@@ -13,6 +14,7 @@ veri veya degerlendirme kaynagi acilmaz.
 from __future__ import annotations
 
 import argparse
+from dataclasses import dataclass
 import hashlib
 import http.client
 import json
@@ -44,10 +46,20 @@ TAG = "w12-ds-taint-v2-t0"
 DEFAULT_OUT = Path(f"data/outputs/outputs_{TAG}.jsonl")
 DEFAULT_PROBE_OUT = Path("data/results/model3/probe_w12-ds.json")
 
+ROUTE_OPENROUTER = "openrouter"
+ROUTE_DEEPSEEK = "deepseek"
+VALID_ROUTES: tuple[str, ...] = (ROUTE_OPENROUTER, ROUTE_DEEPSEEK)
+
 BASE_URL = "https://api.deepseek.com"
 CHAT_COMPLETIONS_PATH = "/chat/completions"
 MODEL = "deepseek-flash"
 PROVIDER = "deepseek-api"
+
+OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
+MODEL_OR = "deepseek/deepseek-v4.1-flash-1017"
+PROVIDER_OR = "openrouter-deepseek"
+DEFAULT_OR_PROVIDER = "deepseek"
+
 TEMPERATURE = 0.0
 MAX_RETRIES = 5
 REQUEST_TIMEOUT_S = 300.0
@@ -69,6 +81,7 @@ EVIDENCE_FIELDS: tuple[str, ...] = (
 )
 
 API_KEY_ENV = "DEEPSEEK_API_KEY"
+OPENROUTER_API_KEY_ENV = "OPENROUTER_API_KEY"
 _UNSET = object()
 
 _BEARER_RE = re.compile(r"(?i)(bearer\s+)[^\s\"',;]+")
@@ -85,6 +98,45 @@ PostJsonFn = Callable[
 
 class DeepSeekError(RuntimeError):
     """Yapilandirma, istem dogrulama veya durdurma kosulu hatasi."""
+
+
+@dataclass(frozen=True)
+class _RouteConfig:
+    route: str
+    url: str
+    model: str
+    provider: str
+    api_key_env: str
+    or_provider: str | None
+    extra_headers: dict[str, str]
+
+
+def _resolve_route_config(route: str, or_provider: str) -> _RouteConfig:
+    """Secilen API erisim yoluna gore uc nokta, model ve saglayici ayarlarini doner."""
+    if route == ROUTE_OPENROUTER:
+        clean_or = or_provider.strip()
+        if not clean_or:
+            raise DeepSeekError("--or-provider bos olamaz")
+        return _RouteConfig(
+            route=ROUTE_OPENROUTER,
+            url=OPENROUTER_URL,
+            model=MODEL_OR,
+            provider=PROVIDER_OR,
+            api_key_env=OPENROUTER_API_KEY_ENV,
+            or_provider=clean_or,
+            extra_headers={"X-OpenRouter-Metadata": "enabled"},
+        )
+    if route == ROUTE_DEEPSEEK:
+        return _RouteConfig(
+            route=ROUTE_DEEPSEEK,
+            url=f"{BASE_URL.rstrip('/')}{CHAT_COMPLETIONS_PATH}",
+            model=MODEL,
+            provider=PROVIDER,
+            api_key_env=API_KEY_ENV,
+            or_provider=None,
+            extra_headers={},
+        )
+    raise DeepSeekError(f"Gecersiz erisim yolu (--route): {route!r}")
 
 
 # ---- Yardimcilar -----------------------------------------------------------
@@ -140,17 +192,22 @@ def _default_backoff(attempt: int) -> float:
     return min(MAX_BACKOFF_S, BASE_BACKOFF_S * (2**attempt))
 
 
-def resolve_api_key(*, allow_dotenv: bool = True, dotenv_path: Path | None = None) -> str:
-    """`DEEPSEEK_API_KEY` degerini ortamdan veya (iznin varsa) `.env` dosyasindan alir."""
-    key = (os.environ.get(API_KEY_ENV) or "").strip()
+def resolve_api_key(
+    api_key_env: str = OPENROUTER_API_KEY_ENV,
+    *,
+    allow_dotenv: bool = True,
+    dotenv_path: Path | None = None,
+) -> str:
+    """Verilen API anahtarini ortamdan veya (iznin varsa) `.env` dosyasindan alir."""
+    key = (os.environ.get(api_key_env) or "").strip()
     if not key and allow_dotenv and _dotenv_load is not None:
         env_file = dotenv_path if dotenv_path is not None else (ROOT / ".env")
         if env_file.is_file():
             _dotenv_load(dotenv_path=env_file, override=False)
-            key = (os.environ.get(API_KEY_ENV) or "").strip()
+            key = (os.environ.get(api_key_env) or "").strip()
     if not key:
         raise DeepSeekError(
-            f"API anahtari eksik: {API_KEY_ENV} ortamda veya .env dosyasinda tanimli degil"
+            f"API anahtari eksik: {api_key_env} ortamda veya .env dosyasinda tanimli degil"
         )
     return key
 
@@ -209,16 +266,41 @@ def load_and_verify_prompts(prompts_path: Path) -> tuple[list[dict[str, Any]], s
     return rows, sha256
 
 
-def build_request_body(messages: list[dict[str, Any]], max_tokens: int) -> dict[str, Any]:
-    """On kayit 3.2 sozlesmesine uygun tam istek govdesini kurar."""
-    return {
-        "model": MODEL,
-        "messages": messages,
-        "temperature": TEMPERATURE,
-        "max_tokens": max_tokens,
-        "thinking": {"type": "disabled"},
-        "stream": False,
-    }
+def build_request_body(
+    messages: list[dict[str, Any]],
+    max_tokens: int,
+    *,
+    route: str = ROUTE_OPENROUTER,
+    or_provider: str = DEFAULT_OR_PROVIDER,
+) -> dict[str, Any]:
+    """On kayit 3.2 / 3.2a sozlesmesine uygun tam istek govdesini kurar."""
+    if route == ROUTE_OPENROUTER:
+        clean_or = or_provider.strip()
+        if not clean_or:
+            raise DeepSeekError("--or-provider bos olamaz")
+        return {
+            "model": MODEL_OR,
+            "messages": messages,
+            "temperature": TEMPERATURE,
+            "max_tokens": max_tokens,
+            "reasoning": {"effort": "none"},
+            "provider": {
+                "order": [clean_or],
+                "allow_fallbacks": False,
+                "require_parameters": True,
+            },
+            "stream": False,
+        }
+    if route == ROUTE_DEEPSEEK:
+        return {
+            "model": MODEL,
+            "messages": messages,
+            "temperature": TEMPERATURE,
+            "max_tokens": max_tokens,
+            "thinking": {"type": "disabled"},
+            "stream": False,
+        }
+    raise DeepSeekError(f"Gecersiz erisim yolu (--route): {route!r}")
 
 
 def default_post_json(
@@ -323,11 +405,75 @@ def _post_with_retries(
     return None
 
 
+def _nonempty_str(val: Any) -> str | None:
+    if isinstance(val, str):
+        stripped = val.strip()
+        return stripped if stripped else None
+    return None
+
+
+def _provider_from_endpoint_obj(obj: Any) -> str | None:
+    if not isinstance(obj, Mapping):
+        return None
+    prov = obj.get("provider")
+    if isinstance(prov, Mapping):
+        for subkey in ("name", "id", "slug"):
+            found = _nonempty_str(prov.get(subkey))
+            if found is not None:
+                return found
+        return None
+    return _nonempty_str(prov)
+
+
+def _find_selected_provider(node: Any, *, depth: int = 0) -> str | None:
+    """`openrouter_metadata` icinde `selected` isaretli uc noktanin saglayicisini arar."""
+    if depth > 10:
+        return None
+    if isinstance(node, Mapping):
+        if node.get("selected") is True:
+            found = _provider_from_endpoint_obj(node)
+            if found is not None:
+                return found
+        for sel_key in ("selected", "selected_endpoint"):
+            sel_val = node.get(sel_key)
+            if isinstance(sel_val, Mapping):
+                found = _provider_from_endpoint_obj(sel_val)
+                if found is not None:
+                    return found
+        for val in node.values():
+            if isinstance(val, (Mapping, list, tuple)):
+                found = _find_selected_provider(val, depth=depth + 1)
+                if found is not None:
+                    return found
+    elif isinstance(node, (list, tuple)):
+        for item in node:
+            if isinstance(item, (Mapping, list, tuple)):
+                found = _find_selected_provider(item, depth=depth + 1)
+                if found is not None:
+                    return found
+    return None
+
+
+def _extract_served_provider(resp_data: Mapping[str, Any]) -> str | None:
+    """Yanittaki ust duzey `provider` veya `openrouter_metadata` saglayicisini dondurur."""
+    top_provider = _nonempty_str(resp_data.get("provider"))
+    if top_provider is not None:
+        return top_provider
+    meta = resp_data.get("openrouter_metadata")
+    if meta is None:
+        return None
+    return _find_selected_provider(meta)
+
+
+def _matches_or_provider(served_provider: str, or_provider: str) -> bool:
+    return or_provider.strip().lower() in served_provider.lower()
+
+
 def _parse_chat_completion(
     resp_data: dict[str, Any],
     label: str,
 ) -> dict[str, Any]:
-    """Chat completions yanitini ayristirir ve `reasoning_content` kuralini denetler."""
+    """Chat completions yanitini ayristirir ve dusunme alanlarini denetler."""
     choices = resp_data.get("choices")
     if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
         raise DeepSeekError(f"{label}: API yanitinda gecerli choices[0] yok")
@@ -336,8 +482,35 @@ def _parse_chat_completion(
     if not isinstance(msg, dict):
         raise DeepSeekError(f"{label}: API yanitinda choices[0].message dict degil")
 
-    rc = msg.get("reasoning_content")
-    reasoning_empty = rc is None or rc == ""
+    reasoning_raw = msg.get("reasoning")
+    if reasoning_raw is None or reasoning_raw == "":
+        reasoning_field_empty = True
+    elif isinstance(reasoning_raw, str):
+        reasoning_field_empty = False
+    else:
+        raise DeepSeekError(
+            f"{label}: choices[0].message.reasoning dize veya None olmali, gelen={type(reasoning_raw).__name__}"
+        )
+
+    rc_raw = msg.get("reasoning_content")
+    if rc_raw is None or rc_raw == "":
+        reasoning_content_empty = True
+    elif isinstance(rc_raw, str):
+        reasoning_content_empty = False
+    else:
+        raise DeepSeekError(
+            f"{label}: choices[0].message.reasoning_content dize veya None olmali, gelen={type(rc_raw).__name__}"
+        )
+
+    rd_raw = msg.get("reasoning_details")
+    if rd_raw is None or (isinstance(rd_raw, list) and len(rd_raw) == 0):
+        reasoning_details_empty = True
+    elif isinstance(rd_raw, list):
+        reasoning_details_empty = False
+    else:
+        raise DeepSeekError(
+            f"{label}: choices[0].message.reasoning_details liste veya None olmali, gelen={type(rd_raw).__name__}"
+        )
 
     content_raw = msg.get("content")
     if content_raw is None:
@@ -372,6 +545,28 @@ def _parse_chat_completion(
         usage.get("completion_tokens"), "completion_tokens", label
     )
 
+    ctd_raw = usage.get("completion_tokens_details")
+    if ctd_raw is None:
+        reasoning_tokens: int | None = None
+    elif isinstance(ctd_raw, dict):
+        reasoning_tokens = _optional_exact_int(
+            ctd_raw.get("reasoning_tokens"), "reasoning_tokens", label
+        )
+        if reasoning_tokens is not None and reasoning_tokens < 0:
+            raise DeepSeekError(
+                f"{label}: 'reasoning_tokens' >= 0 olmali, gelen={reasoning_tokens}"
+            )
+    else:
+        raise DeepSeekError(f"{label}: API yanitinda gecersiz 'completion_tokens_details' alani")
+
+    cost_raw = usage.get("cost")
+    if cost_raw is None:
+        cost: float | None = None
+    elif _is_finite_real(cost_raw):
+        cost = float(cost_raw)
+    else:
+        raise DeepSeekError(f"{label}: API yanitinda gecersiz 'usage.cost': {cost_raw!r}")
+
     finish_reason = choice0.get("finish_reason")
     if finish_reason is not None and not isinstance(finish_reason, str):
         raise DeepSeekError(f"{label}: gecersiz finish_reason: {finish_reason!r}")
@@ -380,6 +575,16 @@ def _parse_chat_completion(
     if request_id is not None and not isinstance(request_id, str):
         request_id = str(request_id)
 
+    thinking_reasons: list[str] = []
+    if not reasoning_field_empty:
+        thinking_reasons.append("message.reasoning bos degil")
+    if not reasoning_content_empty:
+        thinking_reasons.append("message.reasoning_content bos degil")
+    if not reasoning_details_empty:
+        thinking_reasons.append("message.reasoning_details bos degil")
+    if reasoning_tokens is not None and reasoning_tokens > 0:
+        thinking_reasons.append(f"reasoning_tokens={reasoning_tokens} (> 0)")
+
     return {
         "api_model": api_model,
         "system_fingerprint": sys_fp,
@@ -387,8 +592,15 @@ def _parse_chat_completion(
         "usage": usage,
         "prompt_tokens": prompt_tokens,
         "completion_tokens": completion_tokens,
+        "reasoning_tokens": reasoning_tokens,
+        "cost": cost,
         "request_id": request_id,
-        "reasoning_empty": reasoning_empty,
+        "reasoning_empty": not thinking_reasons,
+        "reasoning_field_empty": reasoning_field_empty,
+        "reasoning_content_empty": reasoning_content_empty,
+        "reasoning_details_empty": reasoning_details_empty,
+        "thinking_reasons": thinking_reasons,
+        "served_provider": _extract_served_provider(resp_data),
         "content": content,
     }
 
@@ -420,6 +632,9 @@ def _append_jsonl_synced(
 def _load_resume_state(
     out_path: Path,
     expected_max_tokens: Mapping[str, int],
+    *,
+    expected_model: str,
+    expected_provider: str,
 ) -> tuple[set[tuple[str, int]], Any, Any, bool]:
     """Mevcut cikti JSONL'sini dogrular ve tamamlanmis `(vuln_id, sample_idx)` kumesini doner."""
     done: set[tuple[str, int]] = set()
@@ -457,8 +672,8 @@ def _load_resume_state(
             rec_temp = rec.get("temperature")
             rec_max_tok = rec.get("max_tokens")
             same = (
-                rec.get("model") == MODEL
-                and rec.get("provider") == PROVIDER
+                rec.get("model") == expected_model
+                and rec.get("provider") == expected_provider
                 and _is_finite_real(rec_temp)
                 and math.isclose(float(rec_temp), TEMPERATURE, rel_tol=1e-9, abs_tol=1e-9)
                 and _is_exact_int(rec_max_tok)
@@ -498,11 +713,12 @@ def _load_resume_state(
     return done, expected_api_model, expected_sys_fp, _needs_leading_newline(out_path)
 
 
-def _summarize_output_file(out_path: Path) -> tuple[int, int, int, int, int]:
+def _summarize_output_file(out_path: Path) -> tuple[int, int, int, int, int, int, float]:
     """Cikti JSONL dosyasindan ozet sayaclari hesaplar."""
-    n_rows = n_length = n_empty = total_pt = total_ct = 0
+    n_rows = n_length = n_empty = total_pt = total_ct = total_rt = 0
+    total_cost = 0.0
     if not out_path.exists():
-        return n_rows, n_length, n_empty, total_pt, total_ct
+        return n_rows, n_length, n_empty, total_pt, total_ct, total_rt, total_cost
     with open(out_path, encoding="utf-8") as fh:
         for lineno, line in enumerate(fh, start=1):
             if not line.strip():
@@ -513,10 +729,56 @@ def _summarize_output_file(out_path: Path) -> tuple[int, int, int, int, int]:
             n_empty += int(not (rec.get("response") or "").strip())
             total_pt += int(rec.get("prompt_tokens") or 0)
             total_ct += int(rec.get("completion_tokens") or 0)
-    return n_rows, n_length, n_empty, total_pt, total_ct
+            total_rt += int(rec.get("reasoning_tokens") or 0)
+            if rec.get("cost") is not None:
+                total_cost += float(rec["cost"])
+    return n_rows, n_length, n_empty, total_pt, total_ct, total_rt, total_cost
 
 
 # ---- Kipler ----------------------------------------------------------------
+
+
+def _build_headers(api_key: str, cfg: _RouteConfig) -> dict[str, str]:
+    headers = {
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+        "Authorization": f"Bearer {api_key}",
+    }
+    headers.update(cfg.extra_headers)
+    return headers
+
+
+def _check_served_provider(
+    parsed: Mapping[str, Any],
+    cfg: _RouteConfig,
+    label: str,
+    *,
+    strict_raise: bool,
+) -> bool:
+    """OpenRouter yolunda yaniti veren saglayiciyi denetler.
+
+    Donus: uyusmazlik varsa `False` (yalniz `strict_raise=False` iken), aksi halde `True`.
+    """
+    if cfg.route != ROUTE_OPENROUTER or cfg.or_provider is None:
+        return True
+    served = parsed["served_provider"]
+    if served is None:
+        print(
+            f"UYARI ({label}): served_provider yanitta bulunamadi; "
+            f"allow_fallbacks=False ile devam ediliyor",
+            file=sys.stderr,
+        )
+        return True
+    if not _matches_or_provider(served, cfg.or_provider):
+        msg = (
+            f"{label}: yaniti veren saglayici uyumsuz "
+            f"(beklenen={cfg.or_provider!r}, gelen={served!r})"
+        )
+        if strict_raise:
+            raise DeepSeekError(msg)
+        print(f"HATA ({msg})", file=sys.stderr)
+        return False
+    return True
 
 
 def run_probe(
@@ -526,22 +788,25 @@ def run_probe(
     api_key: str,
     post_json: PostJsonFn,
     sleep_fn: Callable[[float], None],
+    route: str = ROUTE_OPENROUTER,
+    or_provider: str = DEFAULT_OR_PROVIDER,
 ) -> int:
     """Istem dosyasini yalnizca SHA/satir icin dogrular ve sabit deneme istegi gonderir."""
+    cfg = _resolve_route_config(route, or_provider)
     rows, prompts_sha256 = load_and_verify_prompts(prompts_path)
-    url = f"{BASE_URL.rstrip('/')}{CHAT_COMPLETIONS_PATH}"
-    headers = {
-        "Content-Type": "application/json",
-        "Accept": "application/json",
-        "Authorization": f"Bearer {api_key}",
-    }
-    req_body = build_request_body(PROBE_MESSAGES, PROBE_MAX_TOKENS)
+    headers = _build_headers(api_key, cfg)
+    req_body = build_request_body(
+        PROBE_MESSAGES,
+        PROBE_MAX_TOKENS,
+        route=cfg.route,
+        or_provider=cfg.or_provider or DEFAULT_OR_PROVIDER,
+    )
     requested_at_utc = _utc_now_iso()
 
     res = _post_with_retries(
         post_json=post_json,
         sleep_fn=sleep_fn,
-        url=url,
+        url=cfg.url,
         headers=headers,
         body=req_body,
         api_key=api_key,
@@ -556,10 +821,14 @@ def run_probe(
 
     probe_doc: dict[str, Any] = {
         "mode": "probe",
+        "route": cfg.route,
         "tag": TAG,
-        "model": MODEL,
-        "provider": PROVIDER,
-        "base_url": BASE_URL,
+        "model": cfg.model,
+        "provider": cfg.provider,
+        "or_provider": cfg.or_provider,
+        "served_provider": parsed["served_provider"],
+        "url": cfg.url,
+        "base_url": BASE_URL if cfg.route == ROUTE_DEEPSEEK else cfg.url,
         "prompts_file": str(PROMPTS_FILE.as_posix()),
         "prompts_sha256": prompts_sha256,
         "n_prompts": len(rows),
@@ -569,7 +838,12 @@ def run_probe(
         "system_fingerprint": parsed["system_fingerprint"],
         "finish_reason": parsed["finish_reason"],
         "usage": parsed["usage"],
-        "reasoning_content_empty": parsed["reasoning_empty"],
+        "reasoning_tokens": parsed["reasoning_tokens"],
+        "cost": parsed["cost"],
+        "reasoning_empty": parsed["reasoning_empty"],
+        "reasoning_field_empty": parsed["reasoning_field_empty"],
+        "reasoning_content_empty": parsed["reasoning_content_empty"],
+        "reasoning_details_empty": parsed["reasoning_details_empty"],
         "response_preview": preview,
         "retries": retries,
         "wall_s": round(wall_s, 4),
@@ -583,20 +857,31 @@ def run_probe(
     )
 
     print(
-        f"PROBE: api_model={parsed['api_model']}, "
+        f"PROBE: route={cfg.route}, "
+        f"served_provider={parsed['served_provider']!r}, "
+        f"api_model={parsed['api_model']}, "
         f"system_fingerprint={parsed['system_fingerprint']!r}, "
         f"finish_reason={parsed['finish_reason']!r}, "
-        f"reasoning_content_bos={parsed['reasoning_empty']}, "
+        f"dusunme_bos={parsed['reasoning_empty']}, "
+        f"reasoning_content_bos={parsed['reasoning_content_empty']}, "
+        f"reasoning_bos={parsed['reasoning_field_empty']}, "
+        f"reasoning_details_bos={parsed['reasoning_details_empty']}, "
+        f"reasoning_tokens={parsed['reasoning_tokens']!r}, "
+        f"cost={parsed['cost']!r}, "
         f"usage={json.dumps(parsed['usage'], ensure_ascii=False)}"
     )
     print(f"PROBE yanit_onizleme (<=200): {preview!r}")
     print(f"PROBE yazildi -> {probe_out}")
 
+    provider_ok = _check_served_provider(parsed, cfg, "probe", strict_raise=False)
     if not parsed["reasoning_empty"]:
+        reasons = ", ".join(parsed["thinking_reasons"])
         print(
-            "HATA (probe): reasoning_content bos degil; dusunme kipi kapanmamis!",
+            f"HATA (probe): dusunme alani dolu ({reasons}); dusunme kipi kapanmamis!",
             file=sys.stderr,
         )
+        return 1
+    if not provider_ok:
         return 1
     return 0
 
@@ -608,37 +893,43 @@ def run_production(
     api_key: str,
     post_json: PostJsonFn,
     sleep_fn: Callable[[float], None],
+    route: str = ROUTE_OPENROUTER,
+    or_provider: str = DEFAULT_OR_PROVIDER,
 ) -> int:
     """32 istemi sirayla API'ye gonderir, her yaniti aninda diske yazar."""
+    cfg = _resolve_route_config(route, or_provider)
     rows, _ = load_and_verify_prompts(prompts_path)
     expected_max_tokens = {r["vuln_id"]: int(r["max_new_tokens"]) for r in rows}
 
     done, expected_api_model, expected_sys_fp, needs_nl = _load_resume_state(
-        out_path, expected_max_tokens
+        out_path,
+        expected_max_tokens,
+        expected_model=cfg.model,
+        expected_provider=cfg.provider,
     )
 
-    url = f"{BASE_URL.rstrip('/')}{CHAT_COMPLETIONS_PATH}"
-    headers = {
-        "Content-Type": "application/json",
-        "Accept": "application/json",
-        "Authorization": f"Bearer {api_key}",
-    }
+    headers = _build_headers(api_key, cfg)
 
     todo = [r for r in rows if (r["vuln_id"], 0) not in done]
     print(
-        f"BASLA ({TAG}): toplam={len(rows)}, daha_once_tamamlanan={len(done)}, "
+        f"BASLA ({TAG}, route={cfg.route}): toplam={len(rows)}, daha_once_tamamlanan={len(done)}, "
         f"gonderilecek={len(todo)}"
     )
 
     for idx, r in enumerate(todo, start=1):
         vid = r["vuln_id"]
-        req_body = build_request_body(r["messages"], int(r["max_new_tokens"]))
+        req_body = build_request_body(
+            r["messages"],
+            int(r["max_new_tokens"]),
+            route=cfg.route,
+            or_provider=cfg.or_provider or DEFAULT_OR_PROVIDER,
+        )
         requested_at_utc = _utc_now_iso()
 
         res = _post_with_retries(
             post_json=post_json,
             sleep_fn=sleep_fn,
-            url=url,
+            url=cfg.url,
             headers=headers,
             body=req_body,
             api_key=api_key,
@@ -651,9 +942,12 @@ def run_production(
         parsed = _parse_chat_completion(resp_data, vid)
 
         if not parsed["reasoning_empty"]:
+            reasons = ", ".join(parsed["thinking_reasons"])
             raise DeepSeekError(
-                f"{vid}: reasoning_content bos degil; kosu durduruldu"
+                f"{vid}: dusunme alani dolu ({reasons}); kosu durduruldu"
             )
+
+        _check_served_provider(parsed, cfg, vid, strict_raise=True)
 
         if expected_api_model is _UNSET:
             expected_api_model = parsed["api_model"]
@@ -672,10 +966,10 @@ def run_production(
         rec: dict[str, Any] = {
             "vuln_id": vid,
             "sample_idx": 0,
-            "model": MODEL,
+            "model": cfg.model,
             "api_model": parsed["api_model"],
             "system_fingerprint": parsed["system_fingerprint"],
-            "provider": PROVIDER,
+            "provider": cfg.provider,
             "prompt_version": r["prompt_version"],
             "context_strategy": r["context_strategy"],
             "context": r["context"],
@@ -692,6 +986,10 @@ def run_production(
             "wall_s": round(wall_s, 4),
             "response": parsed["content"],
         }
+        if cfg.route == ROUTE_OPENROUTER:
+            rec["served_provider"] = parsed["served_provider"]
+            rec["reasoning_tokens"] = parsed["reasoning_tokens"]
+            rec["cost"] = parsed["cost"]
         for key in EVIDENCE_FIELDS:
             if key in r:
                 rec[key] = r[key]
@@ -703,14 +1001,17 @@ def run_production(
             f"retries={retries}, wall_s={rec['wall_s']}"
         )
 
-    n_rows, n_length, n_empty, total_pt, total_ct = _summarize_output_file(out_path)
+    n_rows, n_length, n_empty, total_pt, total_ct, total_rt, total_cost = _summarize_output_file(
+        out_path
+    )
     final_missing = [r["vuln_id"] for r in rows if (r["vuln_id"], 0) not in done]
     print(
         f"OZET ({TAG}): yazilan={n_rows}/{EXPECTED_PROMPTS_COUNT}, "
         f"eksik={len(final_missing)}, "
         f"finish_reason=length={n_length}/{n_rows}, "
         f"bos_yanit={n_empty}/{n_rows}, "
-        f"prompt_tokens={total_pt}, completion_tokens={total_ct}"
+        f"prompt_tokens={total_pt}, completion_tokens={total_ct}, "
+        f"reasoning_tokens={total_rt}, cost={total_cost:.6f}"
     )
     if final_missing:
         print(f"EKSIK ({len(final_missing)}): {', '.join(final_missing)}")
@@ -730,6 +1031,17 @@ def build_arg_parser() -> argparse.ArgumentParser:
         choices=("probe", "run"),
         default="probe",
         help="Calisma kipi: probe (deneme istegi) veya run (32 istem tam kosu)",
+    )
+    ap.add_argument(
+        "--route",
+        choices=VALID_ROUTES,
+        default=ROUTE_OPENROUTER,
+        help="API erisim yolu: openrouter (varsayilan) veya deepseek (dogrudan)",
+    )
+    ap.add_argument(
+        "--or-provider",
+        default=DEFAULT_OR_PROVIDER,
+        help=f"OpenRouter saglayici kimligi (varsayilan: {DEFAULT_OR_PROVIDER})",
     )
     ap.add_argument(
         "--prompts",
@@ -774,8 +1086,12 @@ def main(
     sleeper = sleep_fn if sleep_fn is not None else time.sleep
 
     resolved_key: str | None = None
+    api_key_env = OPENROUTER_API_KEY_ENV if args.route == ROUTE_OPENROUTER else API_KEY_ENV
     try:
+        cfg = _resolve_route_config(args.route, args.or_provider)
+        api_key_env = cfg.api_key_env
         resolved_key = resolve_api_key(
+            cfg.api_key_env,
             allow_dotenv=not args.no_dotenv,
             dotenv_path=dotenv_path,
         )
@@ -786,6 +1102,8 @@ def main(
                 api_key=resolved_key,
                 post_json=transport,
                 sleep_fn=sleeper,
+                route=cfg.route,
+                or_provider=cfg.or_provider or DEFAULT_OR_PROVIDER,
             )
         return run_production(
             prompts_path=prompts_path,
@@ -793,9 +1111,11 @@ def main(
             api_key=resolved_key,
             post_json=transport,
             sleep_fn=sleeper,
+            route=cfg.route,
+            or_provider=cfg.or_provider or DEFAULT_OR_PROVIDER,
         )
     except (DeepSeekError, OSError, ValueError, RuntimeError) as exc:
-        secret = resolved_key or os.environ.get(API_KEY_ENV)
+        secret = resolved_key or os.environ.get(api_key_env)
         safe_msg = redact_secrets(str(exc), secret)
         print(f"HATA: {safe_msg}", file=sys.stderr)
         return 1

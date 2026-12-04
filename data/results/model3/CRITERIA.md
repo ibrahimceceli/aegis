@@ -1,6 +1,6 @@
 # Üçüncü Model Kolu (DeepSeek V4.1 Flash, API): Tasarım Sözleşmesi ve Ön Kayıt Ölçütleri
 
-> **Durum: Donduruldu (İbrahim onayı, 2026-12-04; Devstral `[K]` sonuçları görülmeden).** Dondurma SHA-256'sı `STATUS.md` "Kararlar"dadır. Bu belge API üretiminden önce de, ölçümden sonra da değişmez (Kural 2).
+> **Durum: Donduruldu (İbrahim onayı, 2026-12-04; Devstral `[K]` sonuçları görülmeden; 2026-12-04'te ölçüm öncesi erişim yolu düzeltmesi, Bölüm 3.2a).** Dondurma SHA-256'sı `STATUS.md` "Kararlar"dadır. Bu belge API üretiminden önce de, ölçümden sonra da değişmez (Kural 2).
 
 ## 1. Amaç ve Bağlayıcılık
 
@@ -41,6 +41,22 @@
   - `usage.prompt_tokens` ve `usage.completion_tokens` (bu kolun token muhasebesi, sağlayıcı tokenizer'ında).
   - `finish_reason`, istek zamanı (UTC) ve istek kimliği (varsa).
 - **Sürüm sabitliği:** Koşu boyunca `api_model` ya da `system_fingerprint` değişirse koşu durur. Kayıtlı satırlar korunur ve durum `STATUS.md`'ye yazılır; yeniden koşma kararı ayrı kayıtla verilir.
+
+### 3.2a Düzeltme notu (2026-12-04, ölçümden önce): Erişim yolu OpenRouter
+
+DeepSeek'in kendi ödeme sayfası İbrahim'in kartını kabul etmedi (hiçbir istek gönderilmeden, hiçbir çıktı görülmeden). Erişim yolu OpenRouter olarak değiştirildi. Hipotezler (`D1`, `D2`), karar kuralları, kol, istemler ve değerlendirme değişmez. Bölüm 3.2'nin yerine şu geçer (OpenRouter resmî dokümanı, 2026-12-04'te okundu):
+
+- **Uç nokta:** `https://openrouter.ai/api/v1/chat/completions`. Anahtar `OPENROUTER_API_KEY` ortam değişkeninden okunur.
+- **Model:** `deepseek/deepseek-v4.1-flash-1017`. OpenRouter bunu "`deepseek-flash` API adıyla DeepSeek'in sunduğu 17 Ekim 2026 anlık görüntüsü" diye tanımlar. Aynı model, ama sabit sürüm adıyla.
+- **Sağlayıcı sabitleme:** `provider: {"order": ["<DeepSeek>"], "allow_fallbacks": false, "require_parameters": true}`.
+  - Yalnız DeepSeek'in kendi altyapısı kullanılır; başka sağlayıcıya (nicemlenmiş olabilir) düşülmez.
+  - DeepSeek'in sağlayıcı kimliği model sayfasından alınır ve deneme isteğinde doğrulanır.
+  - Yanıtı başka bir sağlayıcının verdiği görülürse koşu durur.
+- **Düşünme kipi kapalı:** `reasoning: {"effort": "none"}` gönderilir. Yanıtta boş olmayan düşünme metni (`reasoning`, `reasoning_content` ya da `reasoning_details`) ya da `reasoning_tokens > 0` varsa koşu durur. Model kapatmayı reddederse (4xx) koşu yapılmaz ve durum ayrı kayda bağlanır.
+- **Örnekleme:** `temperature = 0.0`, `max_tokens = 1536`. `top_p`, `seed` ve `n` gönderilmez.
+- **Kayıt:** Bölüm 3.2'deki alanlar, ek olarak yanıtı veren sağlayıcı ve OpenRouter'ın bildirdiği `usage.cost`.
+- **Sürüm sabitliği:** Bölüm 3.2 ile aynı. `api_model` değişirse koşu durur; `system_fingerprint` değişimi de durdurur.
+- **Sınırlılık eki (Bölüm 7.1):** Araya bir yönlendirici girer. Veri hem OpenRouter'dan hem DeepSeek'ten geçer. OpenRouter istem ve yanıtı varsayılan olarak günlüklemez, yalnız meta veri saklar.
 
 ### 3.3 Tekrar ve hata kuralı
 

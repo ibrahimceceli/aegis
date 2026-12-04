@@ -7,31 +7,34 @@ Bu kılavuz, Hafta 12 üçüncü model kolu olan DeepSeek V4.1 Flash (`w12-ds-ta
 
 ---
 
-## 1. Ön Koşul
+## 1. Ön Koşul (OpenRouter)
 
-1. Proje kökündeki `.env` dosyasına (git dışı) İbrahim tarafından eklenir:
+1. `openrouter.ai` hesabı açılır ve kredi yüklenir (kart ile; kart olmazsa AliPay ya da USDC kullanılabilir; kredi satın almada yüzde 5,5 ücret uygulanır).
+2. OpenRouter API anahtarı oluşturulur ve proje kökündeki `.env` dosyasına (git dışı) İbrahim tarafından eklenir:
    ```env
-   DEEPSEEK_API_KEY=<anahtar>
+   OPENROUTER_API_KEY=<anahtar>
    ```
    API anahtarı hiçbir zaman sohbete yapıştırılmaz ve repoya yazılmaz.
-2. DeepSeek API hesabında `32` istek ve `1` deneme isteği için yeterli bakiye olduğu doğrulanır.
+3. DeepSeek sağlayıcı kimliği model sayfasından (`openrouter.ai/deepseek/deepseek-v4.1-flash-1017`) doğrulanır: sayfadaki sağlayıcılar listesinde DeepSeek satırındaki kopyala düğmesi ile sağlayıcı kimliği alınır. Varsayılan kimlik `deepseek` tir; sayfada farklı bir kimlik görünüyorsa aşağıdaki `probe` ve `run` komutlarına `--or-provider <kimlik>` eklenir.
+4. Yedek (doğrudan DeepSeek yolu): Ödeme/erişim gerekirse `--route deepseek` yedek olarak kullanılabilir; bu yol `.env` içinde `DEEPSEEK_API_KEY=<anahtar>` gerektirir ve doğrudan `https://api.deepseek.com/chat/completions` ucunu çağırır (`CRITERIA.md` Bölüm 3.2).
 
 ---
 
 ## 2. Deneme İsteği (`probe`, Ölçüm Değildir)
 
-Tam koşudan önce istem dosyasından olmayan sabit kısa bir mesajla API yapılandırması denetlenir:
+Tam koşudan önce istem dosyasından olmayan sabit kısa bir mesajla OpenRouter yapılandırması ve sağlayıcı yönlendirmesi denetlenir (`--route openrouter` varsayılandır; sağlayıcı kimliği `deepseek` dışıysa `--or-provider <kimlik>` eklenir):
 
 ```powershell
 .venv/Scripts/python.exe scripts/generate_api_deepseek.py --mode probe
 ```
 
 Sonuç `data/results/model3/probe_w12-ds.json` dosyasına yazılır. Bakılacaklar:
-- `reasoning_content` boş olmalı (`reasoning_content_bos=True` / `reasoning_content_empty: true`),
-- `api_model` ve `system_fingerprint` değerleri görünmeli,
-- `finish_reason=stop` ve `usage` (`prompt_tokens`, `completion_tokens`) dolu olmalı.
+- `served_provider` DeepSeek olmalı (`or_provider` ile eşleşmeli; yanıtta yoksa `null` yazılır ve uyarı basılır),
+- düşünme alanları boş olmalı (`reasoning_empty: true`, `reasoning_content_empty: true`, `reasoning_field_empty: true`, `reasoning_details_empty: true`),
+- `reasoning_tokens` `0` ya da `null` olmalı,
+- `finish_reason='stop'` olmalı; `api_model`, `system_fingerprint`, `cost` ve `usage` (`prompt_tokens`, `completion_tokens`) alanları görünmeli.
 
-`reasoning_content` boş değilse çıkış kodu `1` döner; tam koşuya geçilmez.
+Düşünme alanları boş değilse (`reasoning_tokens > 0` dahil) ya da `served_provider` başka bir sağlayıcıyı gösterirse çıkış kodu `1` döner; tam koşuya geçilmez.
 
 ---
 
@@ -41,14 +44,14 @@ Sonuç `data/results/model3/probe_w12-ds.json` dosyasına yazılır. Bakılacakl
 .venv/Scripts/python.exe scripts/generate_api_deepseek.py --mode run
 ```
 
-Her başarılı HTTP 200 yanıtı anında `data/outputs/outputs_w12-ds-taint-v2-t0.jsonl` dosyasına yazılır (`flush` + `fsync`).
+(`--or-provider <kimlik>` gerekiyorsa burada da aynı değer verilir.) Her başarılı HTTP 200 yanıtı anında `data/outputs/outputs_w12-ds-taint-v2-t0.jsonl` dosyasına yazılır (`flush` + `fsync`).
 
 **Beklenen özet satırı (başarılı tam koşu, çıkış kodu `0`):**
 ```text
-OZET (w12-ds-taint-v2-t0): yazilan=32/32, eksik=0, finish_reason=length=<n>/32, bos_yanit=<m>/32, prompt_tokens=<...>, completion_tokens=<...>
+OZET (w12-ds-taint-v2-t0): yazilan=32/32, eksik=0, finish_reason=length=<n>/32, bos_yanit=<m>/32, prompt_tokens=<...>, completion_tokens=<...>, reasoning_tokens=<...>, cost=<...>
 ```
 
-**Eksik varsa (çıkış kodu `2`):** Ağ/429/5xx hatasında aynı istem en fazla `5` kez yeniden denenir; yine başarısızsa dosyaya yazılmaz ve sonda `EKSIK (<k>): <vuln_id listesi>` basılır. Bu durumda dosya silinmeden **aynı komut** yeniden koşulur; betik tamamlanmış `(vuln_id, 0)` kayıtlarını atlar ve yalnız eksik örnekleri ister. HTTP 200 dönen hiçbir örnek bir daha gönderilmez. `api_model` ya da `system_fingerprint` değişirse koşu hemen durur (`CRITERIA.md` Bölüm 3.2).
+**Eksik varsa (çıkış kodu `2`):** Ağ/429/5xx hatasında aynı istem en fazla `5` kez yeniden denenir; yine başarısızsa dosyaya yazılmaz ve sonda `EKSIK (<k>): <vuln_id listesi>` basılır. Bu durumda dosya silinmeden **aynı komut** yeniden koşulur; betik tamamlanmış `(vuln_id, 0)` kayıtlarını atlar ve yalnız eksik örnekleri ister. HTTP 200 dönen hiçbir örnek bir daha gönderilmez. Düşünme alanı doluysa, `served_provider` uyuşmazsa ya da `api_model` / `system_fingerprint` değişirse koşu hemen durur (`CRITERIA.md` Bölüm 3.2 ve 3.2a).
 
 ---
 
@@ -88,7 +91,7 @@ OZET (w12-ds-taint-v2-t0): yazilan=32/32, eksik=0, finish_reason=length=<n>/32, 
      --oracle-version v2.1
    ```
 
-   DeepSeek API `seed` desteklemez ve istekte gönderilmez; ham JSONL'de `seed: null`'dur. Replay, istem dosyasının varsayılanını kullandığı için DB'de bu kolun `seed` değeri `0` görünür; bu bir API ayarı değildir.
+   DeepSeek API (`--route deepseek`) ve OpenRouter yönlendirmesi istekte `seed` göndermez; ham JSONL'de `seed: null`'dur. Replay, istem dosyasının varsayılanını kullandığı için DB'de bu kolun `seed` değeri `0` görünür; bu bir API ayarı değildir.
 
 ### 4.2 `[K]` Konteyner Değerlendirmesi (`run_mvp_eval.sh`)
 
