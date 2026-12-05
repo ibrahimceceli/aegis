@@ -30,7 +30,7 @@
 | `w12-gpt-taint-v2-r1` (K1 kapasite) | GPT-6.2 Astra, OpenRouter → OpenAI | `medium` | `64000` (toplam) | `temperature` yok | `model4/CRITERIA.md`, `0b6f2a7a…` |
 
 - **Ortak:** `32` CVE ($N_V = 15$ varyantlı, $N_0 = 17$ varyantsız), istem dosyası `0679dfa0…` (Hafta 8, bayt bayt aynı), ayrıştırıcı `9a5be0c` toleransı, `replay` → `stage-eval` → `[K]` `v2.1` → `ingest-eval` → `report`, `variant_set` `13b4e5d2…`.
-- **Ölçüm öncesi düzeltmeler (hepsi ilgili kolun hiçbir isteği gönderilmeden):** Devstral `t07-n4` `top_p = 0.95` (Qwen kolu ile aynı); DeepSeek erişimi OpenRouter (kart reddi); Astra bütçesi `16000` → `64000` (keşif kolundaki kesilme) ve erişimi OpenRouter (bakiye).
+- **Ölçüm öncesi düzeltmeler (hepsi ilgili kolun hiçbir isteği gönderilmeden):** Devstral `t07-n4` `top_p = 0.95` (Qwen kolu ile aynı); DeepSeek erişimi OpenRouter (kart reddi); Astra bütçesi `16000` → `64000` (keşif kolundaki kesilme) ve erişimi OpenRouter (bakiye). Astra bütçe notu yazılırken DeepSeek keşif ve Faz 2 sonuçları biliniyordu; not bunu kendi şeffaflık maddesinde belirtir (`model4/CRITERIA.md` 3.2a).
 - **Kural 1:** Hiçbir üretim betiği varyant, `payload_expr`, exploit testi, `patches/` ya da DB okumaz.
 
 ## 4. Sonuçlar
@@ -46,7 +46,7 @@
 | DeepSeek Faz 2 (`64000`) | `27/32` | `4/32` | `3/15` | `0/32` | `0.29` |
 | Astra (`64000`) | `32/32` | `10/32` | `7/15` | `0/32` | `2.62` |
 
-Devstral `t07-n4` (betimsel, `128` yama): Uygulandı `87/128`, makul `2/128` yama (örnek düzeyinde `2/32`), `durable_fix` `1/128` yama (örnek düzeyinde `1/15`), `length` `17/128`. Karşılaştırılan Qwen `t07-n4-p2` kolunda makul `0/128`.
+Devstral `t07-n4` (betimsel, `128` yama): Uygulandı `87/128`, makul `2/128` yama (örnek düzeyinde `2/32`), `durable_fix` `1/128` yama (örnek düzeyinde `1/15`), `length` `17/128`. Karşılaştırılan Qwen `t07-n4-p2` kolunda makul `0/128`. Aynı CVE'nin `4` yaması bağımsız değildir; bu yüzden yama ve örnek düzeyi ayrı verilir.
 
 ### 4.2 Sınıf dağılımı (payda $N = 32$)
 
@@ -123,8 +123,8 @@ Kısaltmalar: `DF` `durable_fix`, `PU` `plausible_unmeasured`, `OEF` `official_e
 ## 5. Yorum
 
 1. **Ölçüm modele duyarlı:** Makul yama sayısı aynı istem ve oracle ile `0/32`'den `10/32`'ye değişti. Düşünmesiz ve küçük bütçeli açık modellerde (Qwen, Devstral) ve düşünmesiz DeepSeek'te paydalar K1'i yorumlamaya yetmedi. Kayıtlı karşılaştırmaların hiçbiri anlamlı bir model farkı göstermedi; uyumsuz çift sayısı `1`–`3`'te kaldı.
-2. **Düşünme kipi DeepSeek'te küçük ama tutarlı bir artış verdi** (`F1`, `F2`: `2`–`0`). Artış bütçeden değil, düşünmenin bütçe içinde bittiği istemlerden geldi; bütçeyi `4` katına çıkarmak sayıyı artırmadı. Kapı `G` geçilmediği için ablasyonların düşünen modelde tekrarı yapılmadı.
-3. **K1'in cevabı, bu ölçekte:** Daha güçlü model (Astra) daha çok makul yama üretti ve bu yamalar varyantlara karşı da dayanıklı çıktı. Ölçülen hiçbir yamada tek exploit testine aşırı uyum gözlenmedi. Projenin baştaki motivasyonu ("mevcut ölçüt yanıltıcı onarımları kaçırıyor mu?") bu veride desteklenmedi: Mevcut ölçütü geçen yamalar varyantları da geçti.
+2. **Düşünme kipi DeepSeek'te küçük bir artış verdi** (`F1`, `F2`: `2`–`0`). Bu, aynı örneklerde tek koşuda gözlenen bir yöndür; tekrar ölçülmedi. Koşudan koşuya oynama küçük değildir: Keşif ve Faz 2 kolları aynı düşünme düzeyinde makul `5/32` ve `4/32` verdi, `CVE-2025-59940` birinde makul, ötekinde `official_exploit_failed` oldu. Artış bütçeden değil, düşünmenin bütçe içinde bittiği istemlerden geldi; bütçeyi `4` katına çıkarmak sayıyı artırmadı. Kapı `G` geçilmediği için ablasyonların düşünen modelde tekrarı yapılmadı.
+3. **K1'in cevabı, bu ölçekte:** Daha güçlü model (Astra) daha çok makul yama üretti ve bu yamalar varyantlara karşı da dayanıklı çıktı. Ölçülen hiçbir yamada tek exploit testine aşırı uyum gözlenmedi. Projenin baştaki motivasyonu ("mevcut ölçüt yanıltıcı onarımları kaçırıyor mu?") bu veride desteklenmedi: Mevcut ölçütü geçen yamalar, bu varyant kümesiyle (yama başına `1`–`5` varyant, `7` CVE), varyantları da geçti.
 4. **Mutlak başarı düşük:** En iyi kolda bile `22/32` açık kapanmadı (`19` `official_exploit_failed`, `3` `functional_regression`). Gözlenen ana risk yanıltıcı onarım değil, açıkça başarısız yamalardır: Yama uygulanır, program çalışır, açık kalır.
 
 ## 6. Sınırlılıklar
@@ -134,9 +134,10 @@ Kısaltmalar: `DF` `durable_fix`, `PU` `plausible_unmeasured`, `OEF` `official_e
 3. **Seçim yanlılığı:** Astra kolu, önceki kollarda makul yama az çıktıktan sonra eklendi. K1 sonucu "güçlü bir model ile" koşullu raporlanır. Model seçimi ve durma kuralı önceden yazıldı; başka model eklenmedi.
 4. **Veri kirlenmesi:** CVE'ler 2018–2025 arasındadır; düzeltmeleri modellerin, özellikle en yeni modelin (Astra, 2026-11), eğitim verisinde olabilir. Model düzeltmeyi çıkarmak yerine hatırlıyor olabilir; bu ölçülmedi.
 5. **Belirlenimcilik ve tekrar:** Her kol tek koşudur. API kollarında `seed`/`temperature` gönderilmedi. Tekrar-tutarlılık ölçülmedi.
-6. **Sürüm kaydı:** DeepSeek tarihli kimlikle (`-1017`) ve sabit `system_fingerprint` ile kayıtlı. Astra'da OpenRouter tarihli kimliği (`-20261117`) yanıtta döndürmedi ve `system_fingerprint` gelmedi; sürüm model adı ve tarihle (2026-12-05) kayıtlı.
+6. **Sürüm kaydı:** DeepSeek tarihli kimlikle (`-1017`) ve sabit `system_fingerprint` ile kayıtlı. Astra'da OpenRouter tarihli kimliği (`-20261117`) yanıtta döndürmedi ve `system_fingerprint` gelmedi; sürüm model adı ve tarihle (2026-12-05) kayıtlı. Model adı ileride başka bir anlık görüntüye yönlenebilir; bu yüzden `Y1` sonucu bu tarihteki sürümle sınırlıdır ve Astra kolu birebir yeniden üretilemeyebilir.
 7. **Nicemleme ve oturum:** Devstral topluluk AWQ 4-bit sürümüdür; Qwen ve Devstral farklı Kaggle oturumlarında üretildi. İstem biçimi ve ayrıştırıcı toleransı Qwen çıktılarına bakılarak geliştirildi; bu, diğer modeller aleyhine biçim kaybı yaratabilir (`apply_fail` sütunu).
-8. **Aracı platform:** DeepSeek ve Astra OpenRouter üzerinden koşuldu (tek sağlayıcıya sabitlenmiş, `allow_fallbacks = false`). OpenRouter hesabında eğitime izin veren ücretli uç noktalara izin açıktı.
+8. **Sıra kanıtı:** Ön kayıtların hangi sonuçlardan önce dondurulduğu STATUS.md "Kararlar" kayıtlarına (tarih ve SHA) dayanır. Bazı commit'ler birleşiktir: Devstral sonuçları ile DeepSeek ön kaydı (`ef892e7`), DeepSeek 3.2a notu ile üretimi (`5bffba6`), Astra 3.2b notu ile üretimi (`7e1b83f`) aynı commit'tedir; bu sıralar git geçmişinden ayrıca doğrulanamaz. Git ile doğrulanabilen: Astra ön kaydı (`579a094`) DeepSeek sonuçlarından (`5bffba6`) önce commit edildi; 3.2a notu (`a9cef3d`) Astra üretiminden önce commit edildi.
+9. **Aracı platform:** DeepSeek ve Astra OpenRouter üzerinden koşuldu (tek sağlayıcıya sabitlenmiş, `allow_fallbacks = false`). OpenRouter hesabında eğitime izin veren ücretli uç noktalara izin açıktı.
 
 ## 7. Gelecek Çalışma
 
@@ -157,6 +158,7 @@ Kısaltmalar: `DF` `durable_fix`, `PU` `plausible_unmeasured`, `OEF` `official_e
 | Astra | `8455e4a9fd309d63bfdaf6095464c54f5bcd29151e73104bc6614c07c4c6f8d6` | `5993148afb854c6d` |
 
 - Ham çıktılar git dışıdır (`data/outputs/`). Değerlendirme tabloları `data/results/mvp/<kol>/` altında izlenir.
+- DB yedekleri (`data/aegis.db.bak_*`, her üretim ve içe alma öncesi) git dışıdır; SHA'ları tutulmadı, adları STATUS.md'dedir.
 - Koşu kılavuzları: `docs/AEGIS_model2_kosu.md` (Devstral), `docs/AEGIS_model3_kosu.md` (DeepSeek, keşif, Faz 2), `docs/AEGIS_model4_kosu.md` (Astra).
 - Üretim betikleri: `kaggle/generate_week12_devstral.py`, `scripts/generate_api_deepseek.py`, `scripts/generate_api_openai.py`.
-- Toplam API maliyeti `3.45` USD (DeepSeek üç kol `0.83`, Astra `2.62`); Kaggle kolları ücretsiz katmanda.
+- Toplam API maliyeti `3.445` USD (DeepSeek üç kol `0.829`: `0.072`, `0.463`, `0.293`; Astra `2.617`); Kaggle kolları ücretsiz katmanda.
