@@ -1,0 +1,24 @@
+BASLA (w12-k3-untyped-gpt-r2, route=openrouter): toplam=22, daha_once_tamamlanan=0, gonderilecek=22
+[1/22] CVE-2018-7753: finish_reason=stop, retries=0, wall_s=26.125
+[2/22] CVE-2019-10800: finish_reason=stop, retries=0, wall_s=46.828
+[3/22] CVE-2022-3102: finish_reason=stop, retries=0, wall_s=43.969
+[4/22] CVE-2023-30608: finish_reason=stop, retries=0, wall_s=35.234
+[5/22] CVE-2023-47163: finish_reason=stop, retries=0, wall_s=11.64
+[6/22] CVE-2023-6681: finish_reason=stop, retries=0, wall_s=14.61
+[7/22] CVE-2024-42353: finish_reason=stop, retries=0, wall_s=36.656
+[8/22] CVE-2024-49768: finish_reason=stop, retries=0, wall_s=25.953
+[9/22] CVE-2024-52303: finish_reason=stop, retries=0, wall_s=10.063
+[10/22] CVE-2024-53981: finish_reason=stop, retries=0, wall_s=30.391
+[11/22] CVE-2024-55655: finish_reason=stop, retries=0, wall_s=38.328
+[12/22] CVE-2024-56201: finish_reason=stop, retries=0, wall_s=36.891
+[13/22] CVE-2024-6866: finish_reason=stop, retries=0, wall_s=4.265
+[14/22] CVE-2025-24359: finish_reason=stop, retries=0, wall_s=22.813
+[15/22] CVE-2025-46656: finish_reason=stop, retries=0, wall_s=5.265
+[16/22] CVE-2025-48994: finish_reason=stop, retries=0, wall_s=19.188
+[17/22] CVE-2025-58438: finish_reason=stop, retries=0, wall_s=28.734
+[18/22] CVE-2025-59420: finish_reason=stop, retries=0, wall_s=37.391
+[19/22] CVE-2025-61920: finish_reason=stop, retries=0, wall_s=17.265
+[20/22] CVE-2025-62800: finish_reason=stop, retries=0, wall_s=4.641
+[21/22] GHSA-3gf5-cxq9-w223: finish_reason=stop, retries=0, wall_s=5.344
+[22/22] GHSA-4r9r-ch6f-vxmx: finish_reason=stop, retries=0, wall_s=3.297
+OZET (w12-k3-untyped-gpt-r2): yazilan=22/22, eksik=0, finish_reason=length=0/22, bos_yanit=0/22, prompt_tokens=125805, completion_tokens=19512, reasoning_tokens=14788, cost=2.038398, system_fingerprints=1 [null]

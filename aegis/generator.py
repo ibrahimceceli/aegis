@@ -293,10 +293,27 @@ def is_finite_real(val: Any) -> bool:
 
 _K3_METADATA_KEYS: tuple[str, ...] = ("experiment", "round", "feedback_arm")
 _K3_STRATEGY_PREFIX = "k3-"
+_K3_API_PROVIDER = "openrouter-openai"
+_K3_API_ROUTE = "openrouter"
+_K3_API_MAX_TOKENS = 64000
+_K3_API_REASONING_EFFORT = "medium"
+_K3_API_NULL_FIELDS: tuple[str, ...] = ("temperature", "top_p", "seed")
 # Hafta 8 `context_strategy` degerleri (`aegis/prompting.py` icindeki "whole_files",
 # "enclosing_functions", "truncated", "partial", "truncated_partial", "over_budget",
 # "empty" ile `aegis/evidence_prompt.py` icindeki "empty", "over_budget" ve
 # `{taint,loc}:{v2,v2a,v2b,v1,topk,naive,whole_file}:...`) hicbiri "k3-" ile baslamaz.
+
+
+def _is_k3_api_row(row: Mapping[str, Any]) -> bool:
+    """OpenRouter Astra API kolu kaydini (yalniz provider ve route tam str eslesince) tanir."""
+    provider = row.get("provider")
+    route = row.get("route")
+    return (
+        type(provider) is str
+        and provider == _K3_API_PROVIDER
+        and type(route) is str
+        and route == _K3_API_ROUTE
+    )
 
 
 def _has_k3_strategy(val: Any) -> bool:
@@ -422,6 +439,24 @@ def _validate_k3_int_match(
         )
 
 
+def _validate_k3_null_field(
+    row: Mapping[str, Any],
+    key: tuple[str, int],
+    field_name: str,
+) -> None:
+    if field_name not in row:
+        raise GeneratorError(
+            f"Offline replay {field_name} eksik ({key}): "
+            f"istek=None, kayit=<eksik>"
+        )
+    rec_val = row[field_name]
+    if rec_val is not None:
+        raise GeneratorError(
+            f"Offline replay {field_name} gecersiz ({key}): "
+            f"istek=None, kayit={rec_val!r}"
+        )
+
+
 def _validate_k3_replay_row(
     row: Mapping[str, Any],
     req: GenerationRequest,
@@ -517,10 +552,20 @@ def _validate_k3_replay_row(
 
     _validate_k3_str_match(row, key, "prompt_version", req.prompt_version)
     _validate_k3_str_match(row, key, "context_strategy", req.context_strategy)
-    _validate_k3_real_match(row, key, "temperature", req.temperature)
-    _validate_k3_int_match(row, key, "seed", req.seed)
-    _validate_k3_real_match(row, key, "top_p", 1.0)
-    _validate_k3_int_match(row, key, "max_tokens", req.max_new_tokens)
+    if _is_k3_api_row(row):
+        # 2026-12-05 dar istisna: Astra API kolunda ornekleme alanlari istekte
+        # gonderilmedigi icin kayitta tam None, cikti tavanlari 64000 ve akil
+        # yurutme duzeyi "medium" olmali.
+        for null_field in _K3_API_NULL_FIELDS:
+            _validate_k3_null_field(row, key, null_field)
+        _validate_k3_int_match(row, key, "max_tokens", _K3_API_MAX_TOKENS)
+        _validate_k3_int_match(row, key, "max_completion_tokens", _K3_API_MAX_TOKENS)
+        _validate_k3_str_match(row, key, "reasoning_effort", _K3_API_REASONING_EFFORT)
+    else:
+        _validate_k3_real_match(row, key, "temperature", req.temperature)
+        _validate_k3_int_match(row, key, "seed", req.seed)
+        _validate_k3_real_match(row, key, "top_p", 1.0)
+        _validate_k3_int_match(row, key, "max_tokens", req.max_new_tokens)
 
 
 class OfflineReplayGenerator:

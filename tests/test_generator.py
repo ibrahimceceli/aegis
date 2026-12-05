@@ -1999,3 +1999,165 @@ def test_offline_replay_k3_error_message_classification(tmp_path: Path) -> None:
         msg = _assert_k3_bad_record(tmp_path, base, rec, field)
         assert "uyusmazligi" in msg, f"{field} deger farkinda 'uyusmazligi' icermeli: {msg!r}"
 
+
+def _make_k3_api_output_record(
+    prompt_row: dict[str, object],
+    *,
+    response: str = "astra-patch",
+) -> dict[str, object]:
+    rec = _make_k3_output_record(prompt_row, response=response)
+    rec.update({
+        "model": "openai/gpt-6.2-astra",
+        "provider": "openrouter-openai",
+        "route": "openrouter",
+        "temperature": None,
+        "top_p": None,
+        "seed": None,
+        "max_tokens": 64000,
+        "max_completion_tokens": 64000,
+        "reasoning_effort": "medium",
+    })
+    return rec
+
+
+def test_offline_replay_k3_astra_api_happy_path(tmp_path: Path) -> None:
+    """2026-12-05 dar istisnasi: gecerli Astra API K3 kaydi kabul edilir ve istekteki temperature/seed korunur."""
+    prompt_row = _make_k3_prompt_row(
+        "CVE-2026-0001",
+        arm="typed",
+        round_num=2,
+        temperature=0.0,
+        seed=0,
+        max_new_tokens=1536,
+    )
+    prompts_path = tmp_path / "astra_k3.prompts.jsonl"
+    prompts_path.write_text(json.dumps(prompt_row) + "\n", encoding="utf-8")
+    reqs = load_prompt_jsonl(prompts_path)
+
+    out_rec = _make_k3_api_output_record(prompt_row, response="resp-astra-k3")
+    out_path = tmp_path / "astra_k3_outputs.jsonl"
+    out_path.write_text(json.dumps(out_rec, ensure_ascii=False) + "\n", encoding="utf-8")
+
+    cands = OfflineReplayGenerator(out_path, strict_match=True).generate(reqs)
+    assert len(cands) == 1
+    cand = cands[0]
+    assert cand.provider == "openrouter-openai"
+    assert cand.model == "openai/gpt-6.2-astra"
+    assert cand.temperature == 0.0
+    assert cand.seed == 0
+    assert cand.response == "resp-astra-k3"
+    assert cand.extra["route"] == "openrouter"
+    assert cand.extra["top_p"] is None
+    assert cand.extra["max_tokens"] == 64000
+    assert cand.extra["max_completion_tokens"] == 64000
+    assert cand.extra["reasoning_effort"] == "medium"
+
+
+@pytest.mark.parametrize(
+    ("action", "field", "value"),
+    [
+        ("set", "temperature", 0.7),
+        ("set", "temperature", 0.0),
+        ("set", "temperature", False),
+        ("pop", "temperature", None),
+        ("set", "seed", 0),
+        ("set", "seed", False),
+        ("pop", "seed", None),
+        ("set", "top_p", 1.0),
+        ("pop", "top_p", None),
+        ("set", "max_tokens", 1536),
+        ("set", "max_tokens", True),
+        ("set", "max_tokens", 64000.0),
+        ("pop", "max_tokens", None),
+        ("set", "max_completion_tokens", 1536),
+        ("set", "max_completion_tokens", True),
+        ("pop", "max_completion_tokens", None),
+        ("set", "reasoning_effort", "high"),
+        ("set", "reasoning_effort", None),
+        ("pop", "reasoning_effort", None),
+    ],
+)
+def test_offline_replay_k3_astra_api_rejects_bad_sampling_tokens_and_reasoning(
+    tmp_path: Path,
+    action: str,
+    field: str,
+    value: object,
+) -> None:
+    prompt_row = _make_k3_prompt_row(
+        "CVE-2026-0001",
+        temperature=0.0,
+        seed=0,
+        max_new_tokens=1536,
+    )
+    rec = _make_k3_api_output_record(prompt_row)
+    if action == "pop":
+        rec.pop(field)
+    else:
+        rec[field] = value
+    _assert_k3_bad_record(tmp_path, prompt_row, rec, field)
+
+
+def test_offline_replay_k3_api_exception_requires_both_provider_and_route_exact_str(
+    tmp_path: Path,
+) -> None:
+    prompt_row = _make_k3_prompt_row("CVE-2026-0001", temperature=0.0, seed=0, max_new_tokens=1536)
+
+    # 1) provider="openrouter-openai" ama route yok -> mevcut kural (ornekleme None -> hata)
+    rec_no_route = _make_k3_api_output_record(prompt_row)
+    rec_no_route.pop("route")
+    _assert_k3_bad_record(tmp_path, prompt_row, rec_no_route, "temperature")
+
+    # 2) provider="openrouter-openai" ama route None / baska deger / int -> mevcut kural
+    for bad_route in (None, "direct", 123):
+        rec_bad_route = _make_k3_api_output_record(prompt_row)
+        rec_bad_route["route"] = bad_route
+        _assert_k3_bad_record(tmp_path, prompt_row, rec_bad_route, "temperature")
+
+    # 3) provider="kaggle-vllm", route="openrouter" -> mevcut kural (None -> hata)
+    rec_kaggle_with_route = _make_k3_api_output_record(prompt_row)
+    rec_kaggle_with_route["provider"] = "kaggle-vllm"
+    _assert_k3_bad_record(tmp_path, prompt_row, rec_kaggle_with_route, "temperature")
+
+    # 4) Str alt sinifinda bile yalniz tam str API kolu sayilir
+    from aegis.generator import _is_k3_api_row
+
+    class _StrSub(str):
+        pass
+
+    assert _is_k3_api_row({"provider": "openrouter-openai", "route": "openrouter"}) is True
+    assert _is_k3_api_row({"provider": _StrSub("openrouter-openai"), "route": "openrouter"}) is False
+    assert _is_k3_api_row({"provider": "openrouter-openai", "route": _StrSub("openrouter")}) is False
+
+
+def test_offline_replay_k3_kaggle_regression_and_api_core_matches_still_strict(
+    tmp_path: Path,
+) -> None:
+    prompt_row = _make_k3_prompt_row("CVE-2026-0001", arm="typed", round_num=2)
+    prompts_path = tmp_path / "k3_reg.prompts.jsonl"
+    prompts_path.write_text(json.dumps(prompt_row) + "\n", encoding="utf-8")
+    reqs = load_prompt_jsonl(prompts_path)
+
+    # Kaggle K3 kaydi mevcut kuralla gecmeyi surdurur
+    kaggle_rec = _make_k3_output_record(prompt_row, response="kaggle-ok")
+    kaggle_out = tmp_path / "kaggle_reg.jsonl"
+    kaggle_out.write_text(json.dumps(kaggle_rec) + "\n", encoding="utf-8")
+    kaggle_cands = OfflineReplayGenerator(kaggle_out, strict_match=True).generate(reqs)
+    assert len(kaggle_cands) == 1
+    assert kaggle_cands[0].provider == "kaggle-vllm"
+    assert kaggle_cands[0].response == "kaggle-ok"
+
+    # API kolunda prompt_sha256 ve metadata/eslesme denetimleri gevsetilmez
+    for field, bad_val in (
+        ("prompt_sha256", "0" * 64),
+        ("feedback_arm", "untyped"),
+        ("experiment", "w12-k3-untyped-gpt-r2"),
+        ("round", 3),
+        ("prompt_version", "other-pv"),
+        ("context_strategy", "k3-typed:other"),
+        ("context", [["pkg/other.py", 1, 10]]),
+    ):
+        api_rec = _make_k3_api_output_record(prompt_row)
+        api_rec[field] = bad_val
+        _assert_k3_bad_record(tmp_path, prompt_row, api_rec, field)
+
+

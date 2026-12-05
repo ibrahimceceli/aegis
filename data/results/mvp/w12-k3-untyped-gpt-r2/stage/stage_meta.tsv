@@ -1,0 +1,5 @@
+key	value
+experiment	w12-k3-untyped-gpt-r2
+oracle_version_target	v2.1
+jobs_tsv_sha256	de51f468d899cbf0eeaf5947b219120adb70e4c19cbba49073ffdc2c5b264ead
+n_jobs	22

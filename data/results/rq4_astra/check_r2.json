@@ -1,0 +1,52 @@
+{
+  "arms": {
+    "typed": {
+      "api_model": "openai/gpt-6.2-astra",
+      "empty_response": 0,
+      "empty_response_vuln_ids": [],
+      "experiment": "w12-k3-typed-gpt-r2",
+      "finish_length": 0,
+      "finish_length_vuln_ids": [],
+      "finish_reason_counts": {
+        "length": 0,
+        "stop": 22
+      },
+      "model": "openai/gpt-6.2-astra",
+      "n": 22,
+      "outputs_sha256": "b127df93fbecbe28f39c1a4d8f761907ebbf9771edac7fb75dfb1573f5b6d6b8",
+      "prev_report_sha256": "d23115a4bef0324464d15a23a4336a2ad0e7216cdf7615d922e2e2f31b676ba4",
+      "prompts_sha256": "1308f0f6bd3aa7b94ec1243d2be222522c9bd296f2dc8146b86e0ee68ec39580",
+      "route": "openrouter",
+      "served_provider": "OpenAI",
+      "status": "ok"
+    },
+    "untyped": {
+      "api_model": "openai/gpt-6.2-astra",
+      "empty_response": 0,
+      "empty_response_vuln_ids": [],
+      "experiment": "w12-k3-untyped-gpt-r2",
+      "finish_length": 0,
+      "finish_length_vuln_ids": [],
+      "finish_reason_counts": {
+        "length": 0,
+        "stop": 22
+      },
+      "model": "openai/gpt-6.2-astra",
+      "n": 22,
+      "outputs_sha256": "d35a369ca5151b91ae2156aaf4857c2067244bd6bc891a95bdd7af615c1b33e7",
+      "prev_report_sha256": "d23115a4bef0324464d15a23a4336a2ad0e7216cdf7615d922e2e2f31b676ba4",
+      "prompts_sha256": "dbd13ddb0ea87635d2fcd826108a8c9c0c2d00641258194745df2eeee0f7e265",
+      "route": "openrouter",
+      "served_provider": "OpenAI",
+      "status": "ok"
+    }
+  },
+  "env": {
+    "api_model": "openai/gpt-6.2-astra",
+    "model": "openai/gpt-6.2-astra",
+    "route": "openrouter",
+    "served_provider": "OpenAI"
+  },
+  "env_cross_checked": true,
+  "round": 2
+}
