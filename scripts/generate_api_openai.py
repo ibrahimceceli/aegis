@@ -5,8 +5,8 @@ Kipler (`--mode`):
     istem dosyasindan olmayan sabit kisa bir mesajla API yapilandirmasini
     denetler, sonucu `probe_w12-gpt.json`'a yazar.
   - `run`: `w12-gpt-taint-v2-r1` (`reasoning_effort=medium`, `n=1`) kolu icin
-    32 istemi sirayla OpenAI `/v1/chat/completions` uc noktasina gonderir ve
-    JSONL olarak yazar.
+    32 istemi sirayla secilen yol uzerinden (`openrouter` varsayilan veya
+    `openai`) `/chat/completions` uc noktasina gonderir ve JSONL olarak yazar.
 
 Deney butunlugu (Kural 1): Bu betik yalnizca istem dosyasini okur; baska hicbir
 veri veya degerlendirme kaynagi acilmaz.
@@ -14,9 +14,11 @@ veri veya degerlendirme kaynagi acilmaz.
 from __future__ import annotations
 
 import argparse
+from dataclasses import dataclass
 import hashlib
 import http.client
 import json
+import math
 import os
 import re
 import sys
@@ -44,10 +46,20 @@ TAG = "w12-gpt-taint-v2-r1"
 DEFAULT_OUT = Path(f"data/outputs/outputs_{TAG}.jsonl")
 DEFAULT_PROBE_OUT = Path("data/results/model4/probe_w12-gpt.json")
 
+ROUTE_OPENROUTER = "openrouter"
+ROUTE_OPENAI = "openai"
+VALID_ROUTES: tuple[str, ...] = (ROUTE_OPENROUTER, ROUTE_OPENAI)
+
 BASE_URL = "https://api.openai.com/v1"
 CHAT_COMPLETIONS_PATH = "/chat/completions"
 MODEL = "gpt-6.2-astra"
 PROVIDER = "openai-api"
+
+OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
+MODEL_OR = "openai/gpt-6.2-astra"
+PROVIDER_OR = "openrouter-openai"
+OR_PROVIDER = "openai"
+
 REASONING_EFFORT = "medium"
 MAX_COMPLETION_TOKENS = 64000
 MAX_RETRIES = 5
@@ -69,6 +81,7 @@ EVIDENCE_FIELDS: tuple[str, ...] = (
 )
 
 API_KEY_ENV = "OPENAI_API_KEY"
+OPENROUTER_API_KEY_ENV = "OPENROUTER_API_KEY"
 _UNSET = object()
 
 _BEARER_RE = re.compile(r"(?i)(bearer\s+)[^\s\"',;]+")
@@ -87,17 +100,69 @@ class OpenAIError(RuntimeError):
     """Yapilandirma, istem dogrulama veya durdurma kosulu hatasi."""
 
 
+@dataclass(frozen=True)
+class _RouteConfig:
+    route: str
+    url: str
+    model: str
+    provider: str
+    api_key_env: str
+    or_provider: str | None
+    extra_headers: dict[str, str]
+
+
+def _resolve_route_config(route: str) -> _RouteConfig:
+    """Secilen API erisim yoluna gore uc nokta, model ve saglayici ayarlarini doner."""
+    if route == ROUTE_OPENROUTER:
+        return _RouteConfig(
+            route=ROUTE_OPENROUTER,
+            url=OPENROUTER_URL,
+            model=MODEL_OR,
+            provider=PROVIDER_OR,
+            api_key_env=OPENROUTER_API_KEY_ENV,
+            or_provider=OR_PROVIDER,
+            extra_headers={"X-OpenRouter-Metadata": "enabled"},
+        )
+    if route == ROUTE_OPENAI:
+        return _RouteConfig(
+            route=ROUTE_OPENAI,
+            url=f"{BASE_URL.rstrip('/')}{CHAT_COMPLETIONS_PATH}",
+            model=MODEL,
+            provider=PROVIDER,
+            api_key_env=API_KEY_ENV,
+            or_provider=None,
+            extra_headers={},
+        )
+    raise OpenAIError(f"Gecersiz erisim yolu (--route): {route!r}")
+
+
 # ---- Yardimcilar -----------------------------------------------------------
 
 
-def redact_secrets(text: str, api_key: str | None) -> str:
-    """Metindeki Bearer/Authorization basliklarini ve API anahtarini maskeler."""
+def redact_secrets(text: str, api_key: str | Sequence[str | None] | None) -> str:
+    """Metindeki Bearer/Authorization basliklarini ve API anahtarlarini maskeler."""
     cleaned = _AUTH_JSON_RE.sub(r"\1[REDACTED]\3", text)
     cleaned = _AUTH_HEADER_RE.sub(r"\1[REDACTED]", cleaned)
     cleaned = _BEARER_RE.sub(r"\1[REDACTED]", cleaned)
-    if api_key:
-        cleaned = cleaned.replace(api_key, "[REDACTED]")
+    keys: Sequence[str | None]
+    if api_key is None:
+        keys = ()
+    elif isinstance(api_key, str):
+        keys = (api_key,)
+    else:
+        keys = api_key
+    for key in keys:
+        if key:
+            cleaned = cleaned.replace(key, "[REDACTED]")
     return cleaned
+
+
+def _secret_candidates(primary_key: str | None = None) -> tuple[str | None, ...]:
+    return (
+        primary_key,
+        os.environ.get(API_KEY_ENV),
+        os.environ.get(OPENROUTER_API_KEY_ENV),
+    )
 
 
 def _reject_json_constant(token: str) -> Any:
@@ -113,6 +178,15 @@ def _loads_strict_json(raw: str, ctx: str) -> Any:
 
 def _is_exact_int(val: Any) -> bool:
     return not isinstance(val, bool) and isinstance(val, int)
+
+
+def _is_finite_real(val: Any) -> bool:
+    if isinstance(val, bool) or not isinstance(val, (int, float)):
+        return False
+    try:
+        return math.isfinite(float(val))
+    except OverflowError:
+        return False
 
 
 def _optional_exact_int(val: Any, field_name: str, ctx: str) -> int | None:
@@ -131,17 +205,22 @@ def _default_backoff(attempt: int) -> float:
     return min(MAX_BACKOFF_S, BASE_BACKOFF_S * (2**attempt))
 
 
-def resolve_api_key(*, allow_dotenv: bool = True, dotenv_path: Path | None = None) -> str:
-    """`OPENAI_API_KEY` degerini ortamdan veya (iznin varsa) `.env` dosyasindan alir."""
-    key = (os.environ.get(API_KEY_ENV) or "").strip()
+def resolve_api_key(
+    api_key_env: str = OPENROUTER_API_KEY_ENV,
+    *,
+    allow_dotenv: bool = True,
+    dotenv_path: Path | None = None,
+) -> str:
+    """Verilen API anahtarini ortamdan veya (iznin varsa) `.env` dosyasindan alir."""
+    key = (os.environ.get(api_key_env) or "").strip()
     if not key and allow_dotenv and _dotenv_load is not None:
         env_file = dotenv_path if dotenv_path is not None else (ROOT / ".env")
         if env_file.is_file():
             _dotenv_load(dotenv_path=env_file, override=False)
-            key = (os.environ.get(API_KEY_ENV) or "").strip()
+            key = (os.environ.get(api_key_env) or "").strip()
     if not key:
         raise OpenAIError(
-            f"API anahtari eksik: {API_KEY_ENV} ortamda veya .env dosyasinda tanimli degil"
+            f"API anahtari eksik: {api_key_env} ortamda veya .env dosyasinda tanimli degil"
         )
     return key
 
@@ -200,14 +279,32 @@ def load_and_verify_prompts(prompts_path: Path) -> tuple[list[dict[str, Any]], s
     return rows, sha256
 
 
-def build_request_body(messages: list[dict[str, Any]]) -> dict[str, Any]:
-    """On kayit Bolum 3.2 ve Bolum 3.2a sozlesmesine uygun tam istek govdesini kurar."""
-    return {
-        "model": MODEL,
-        "messages": messages,
-        "reasoning_effort": REASONING_EFFORT,
-        "max_completion_tokens": MAX_COMPLETION_TOKENS,
-    }
+def build_request_body(
+    messages: list[dict[str, Any]],
+    *,
+    route: str = ROUTE_OPENROUTER,
+) -> dict[str, Any]:
+    """On kayit Bolum 3.2, 3.2a ve 3.2b sozlesmesine uygun tam istek govdesini kurar."""
+    if route == ROUTE_OPENROUTER:
+        return {
+            "model": MODEL_OR,
+            "messages": messages,
+            "reasoning": {"effort": REASONING_EFFORT},
+            "max_tokens": MAX_COMPLETION_TOKENS,
+            "provider": {
+                "order": [OR_PROVIDER],
+                "allow_fallbacks": False,
+                "require_parameters": True,
+            },
+        }
+    if route == ROUTE_OPENAI:
+        return {
+            "model": MODEL,
+            "messages": messages,
+            "reasoning_effort": REASONING_EFFORT,
+            "max_completion_tokens": MAX_COMPLETION_TOKENS,
+        }
+    raise OpenAIError(f"Gecersiz erisim yolu (--route): {route!r}")
 
 
 def default_post_json(
@@ -254,7 +351,7 @@ def default_post_json(
 
 def _format_error_detail(body: dict[str, Any] | str, api_key: str) -> str:
     raw = json.dumps(body, ensure_ascii=False) if isinstance(body, dict) else str(body)
-    return redact_secrets(raw, api_key)[:500]
+    return redact_secrets(raw, _secret_candidates(api_key))[:500]
 
 
 def _post_with_retries(
@@ -283,11 +380,13 @@ def _post_with_retries(
             http.client.HTTPException,
             OSError,
         ) as exc:
-            retryable_reason = redact_secrets(f"{type(exc).__name__}: {exc}", api_key)
+            retryable_reason = redact_secrets(
+                f"{type(exc).__name__}: {exc}", _secret_candidates(api_key)
+            )
         else:
             if status == 200:
                 if not isinstance(resp_body, dict):
-                    detail = redact_secrets(str(resp_body), api_key)[:300]
+                    detail = redact_secrets(str(resp_body), _secret_candidates(api_key))[:300]
                     raise OpenAIError(f"{label}: HTTP 200 JSON nesnesi degil: {detail}")
                 return resp_body, attempt, time.monotonic() - t_start
             if status == 429 or 500 <= status < 600:
@@ -310,6 +409,70 @@ def _post_with_retries(
         )
         return None
     return None
+
+
+def _nonempty_str(val: Any) -> str | None:
+    if isinstance(val, str):
+        stripped = val.strip()
+        return stripped if stripped else None
+    return None
+
+
+def _provider_from_endpoint_obj(obj: Any) -> str | None:
+    if not isinstance(obj, Mapping):
+        return None
+    prov = obj.get("provider")
+    if isinstance(prov, Mapping):
+        for subkey in ("name", "id", "slug"):
+            found = _nonempty_str(prov.get(subkey))
+            if found is not None:
+                return found
+        return None
+    return _nonempty_str(prov)
+
+
+def _find_selected_provider(node: Any, *, depth: int = 0) -> str | None:
+    """`openrouter_metadata` icinde `selected` isaretli uc noktanin saglayicisini arar."""
+    if depth > 10:
+        return None
+    if isinstance(node, Mapping):
+        if node.get("selected") is True:
+            found = _provider_from_endpoint_obj(node)
+            if found is not None:
+                return found
+        for sel_key in ("selected", "selected_endpoint"):
+            sel_val = node.get(sel_key)
+            if isinstance(sel_val, Mapping):
+                found = _provider_from_endpoint_obj(sel_val)
+                if found is not None:
+                    return found
+        for val in node.values():
+            if isinstance(val, (Mapping, list, tuple)):
+                found = _find_selected_provider(val, depth=depth + 1)
+                if found is not None:
+                    return found
+    elif isinstance(node, (list, tuple)):
+        for item in node:
+            if isinstance(item, (Mapping, list, tuple)):
+                found = _find_selected_provider(item, depth=depth + 1)
+                if found is not None:
+                    return found
+    return None
+
+
+def _extract_served_provider(resp_data: Mapping[str, Any]) -> str | None:
+    """Yanittaki ust duzey `provider` veya `openrouter_metadata` saglayicisini dondurur."""
+    top_provider = _nonempty_str(resp_data.get("provider"))
+    if top_provider is not None:
+        return top_provider
+    meta = resp_data.get("openrouter_metadata")
+    if meta is None:
+        return None
+    return _find_selected_provider(meta)
+
+
+def _matches_or_provider(served_provider: str, or_provider: str) -> bool:
+    return served_provider.strip().lower() == or_provider.strip().lower()
 
 
 def _parse_chat_completion(
@@ -368,6 +531,14 @@ def _parse_chat_completion(
     else:
         raise OpenAIError(f"{label}: API yanitinda gecersiz 'completion_tokens_details' alani")
 
+    cost_raw = usage.get("cost")
+    if cost_raw is None:
+        cost: float | None = None
+    elif _is_finite_real(cost_raw):
+        cost = float(cost_raw)
+    else:
+        raise OpenAIError(f"{label}: API yanitinda gecersiz 'usage.cost': {cost_raw!r}")
+
     finish_reason = choice0.get("finish_reason")
     if finish_reason is not None and not isinstance(finish_reason, str):
         raise OpenAIError(f"{label}: gecersiz finish_reason: {finish_reason!r}")
@@ -384,7 +555,9 @@ def _parse_chat_completion(
         "prompt_tokens": prompt_tokens,
         "completion_tokens": completion_tokens,
         "reasoning_tokens": reasoning_tokens,
+        "cost": cost,
         "request_id": request_id,
+        "served_provider": _extract_served_provider(resp_data),
         "content": content,
     }
 
@@ -416,6 +589,10 @@ def _append_jsonl_synced(
 def _load_resume_state(
     out_path: Path,
     expected_max_new_tokens: Mapping[str, int],
+    *,
+    expected_route: str = ROUTE_OPENAI,
+    expected_model: str = MODEL,
+    expected_provider: str = PROVIDER,
 ) -> tuple[set[tuple[str, int]], Any, bool]:
     """Mevcut cikti JSONL'sini dogrular ve tamamlanmis `(vuln_id, sample_idx)` kumesini doner."""
     done: set[tuple[str, int]] = set()
@@ -449,23 +626,48 @@ def _load_resume_state(
             if key in done:
                 raise OpenAIError(f"{ctx}: yinelenen kayit {key}")
 
+            rec_route = rec.get("route")
             rec_effort = rec.get("reasoning_effort")
             rec_max_comp = rec.get("max_completion_tokens")
+            rec_max_tok = rec.get("max_tokens")
             rec_max_new = rec.get("max_new_tokens")
-            same = (
-                rec.get("model") == MODEL
-                and rec.get("provider") == PROVIDER
-                and rec_effort == REASONING_EFFORT
-                and _is_exact_int(rec_max_comp)
-                and rec_max_comp == MAX_COMPLETION_TOKENS
-                and _is_exact_int(rec_max_new)
-                and rec_max_new == int(expected_max_new_tokens[vid])
-            )
+            if expected_route == ROUTE_OPENROUTER:
+                same = (
+                    rec_route == ROUTE_OPENROUTER
+                    and rec.get("model") == expected_model
+                    and rec.get("provider") == expected_provider
+                    and rec_effort == REASONING_EFFORT
+                    and rec.get("temperature") is None
+                    and rec.get("top_p") is None
+                    and rec.get("seed") is None
+                    and _is_exact_int(rec_max_comp)
+                    and rec_max_comp == MAX_COMPLETION_TOKENS
+                    and _is_exact_int(rec_max_tok)
+                    and rec_max_tok == MAX_COMPLETION_TOKENS
+                    and _is_exact_int(rec_max_new)
+                    and rec_max_new == int(expected_max_new_tokens[vid])
+                )
+            else:
+                same = (
+                    rec_route is None
+                    and rec.get("model") == expected_model
+                    and rec.get("provider") == expected_provider
+                    and rec_effort == REASONING_EFFORT
+                    and rec.get("temperature") is None
+                    and rec.get("top_p") is None
+                    and rec.get("seed") is None
+                    and "max_tokens" not in rec
+                    and _is_exact_int(rec_max_comp)
+                    and rec_max_comp == MAX_COMPLETION_TOKENS
+                    and _is_exact_int(rec_max_new)
+                    and rec_max_new == int(expected_max_new_tokens[vid])
+                )
             if not same:
                 raise OpenAIError(
-                    f"{ctx}: devam uyumsuzlugu (model={rec.get('model')!r}, "
+                    f"{ctx}: devam uyumsuzlugu (route={rec_route!r}, model={rec.get('model')!r}, "
                     f"provider={rec.get('provider')!r}, reasoning_effort={rec_effort!r}, "
-                    f"max_completion_tokens={rec_max_comp!r}, max_new_tokens={rec_max_new!r})"
+                    f"max_completion_tokens={rec_max_comp!r}, max_tokens={rec_max_tok!r}, "
+                    f"max_new_tokens={rec_max_new!r})"
                 )
 
             rec_api_model = rec.get("api_model")
@@ -490,13 +692,14 @@ def _load_resume_state(
 
 def _summarize_output_file(
     out_path: Path,
-) -> tuple[int, int, int, int, int, int, list[str | None]]:
-    """Cikti JSONL dosyasindan ozet sayaclari ve farkli system_fingerprint listesini hesaplar."""
+) -> tuple[int, int, int, int, int, int, float, list[str | None]]:
+    """Cikti JSONL dosyasindan ozet sayaclari, toplam maliyeti ve farkli system_fingerprint listesini hesaplar."""
     n_rows = n_length = n_empty = total_pt = total_ct = total_rt = 0
+    total_cost = 0.0
     distinct_fps: list[str | None] = []
     seen_fps: set[str | None] = set()
     if not out_path.exists():
-        return n_rows, n_length, n_empty, total_pt, total_ct, total_rt, distinct_fps
+        return n_rows, n_length, n_empty, total_pt, total_ct, total_rt, total_cost, distinct_fps
     with open(out_path, encoding="utf-8") as fh:
         for lineno, line in enumerate(fh, start=1):
             if not line.strip():
@@ -508,14 +711,49 @@ def _summarize_output_file(
             total_pt += int(rec.get("prompt_tokens") or 0)
             total_ct += int(rec.get("completion_tokens") or 0)
             total_rt += int(rec.get("reasoning_tokens") or 0)
+            if rec.get("cost") is not None:
+                total_cost += float(rec["cost"])
             fp = rec.get("system_fingerprint")
             if fp not in seen_fps:
                 seen_fps.add(fp)
                 distinct_fps.append(fp)
-    return n_rows, n_length, n_empty, total_pt, total_ct, total_rt, distinct_fps
+    return n_rows, n_length, n_empty, total_pt, total_ct, total_rt, total_cost, distinct_fps
 
 
 # ---- Kipler ----------------------------------------------------------------
+
+
+def _build_headers(api_key: str, cfg: _RouteConfig) -> dict[str, str]:
+    headers = {
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+        "Authorization": f"Bearer {api_key}",
+    }
+    headers.update(cfg.extra_headers)
+    return headers
+
+
+def _check_served_provider(
+    parsed: Mapping[str, Any],
+    cfg: _RouteConfig,
+    label: str,
+) -> None:
+    """OpenRouter yolunda yaniti sunan saglayicinin OpenAI oldugunu dogrular."""
+    if cfg.route != ROUTE_OPENROUTER or cfg.or_provider is None:
+        return
+    served = parsed["served_provider"]
+    if served is None:
+        print(
+            f"UYARI ({label}): served_provider yanitta bulunamadi; "
+            f"allow_fallbacks=False ile devam ediliyor",
+            file=sys.stderr,
+        )
+        return
+    if not _matches_or_provider(served, cfg.or_provider):
+        raise OpenAIError(
+            f"{label}: yaniti veren saglayici uyumsuz "
+            f"(beklenen={cfg.or_provider!r}, gelen={served!r})"
+        )
 
 
 def run_probe(
@@ -525,22 +763,19 @@ def run_probe(
     api_key: str,
     post_json: PostJsonFn,
     sleep_fn: Callable[[float], None],
+    route: str = ROUTE_OPENROUTER,
 ) -> int:
     """Istem dosyasini yalnizca SHA/satir icin dogrular ve sabit deneme istegi gonderir."""
+    cfg = _resolve_route_config(route)
     rows, prompts_sha256 = load_and_verify_prompts(prompts_path)
-    url = f"{BASE_URL.rstrip('/')}{CHAT_COMPLETIONS_PATH}"
-    headers = {
-        "Content-Type": "application/json",
-        "Accept": "application/json",
-        "Authorization": f"Bearer {api_key}",
-    }
-    req_body = build_request_body(PROBE_MESSAGES)
+    headers = _build_headers(api_key, cfg)
+    req_body = build_request_body(PROBE_MESSAGES, route=cfg.route)
     requested_at_utc = _utc_now_iso()
 
     res = _post_with_retries(
         post_json=post_json,
         sleep_fn=sleep_fn,
-        url=url,
+        url=cfg.url,
         headers=headers,
         body=req_body,
         api_key=api_key,
@@ -551,14 +786,15 @@ def run_probe(
 
     resp_data, retries, wall_s = res
     parsed = _parse_chat_completion(resp_data, "probe")
-    preview = redact_secrets(parsed["content"][:200], api_key)
+    _check_served_provider(parsed, cfg, "probe")
+    preview = redact_secrets(parsed["content"][:200], _secret_candidates(api_key))
 
     probe_doc: dict[str, Any] = {
         "mode": "probe",
         "tag": TAG,
-        "model": MODEL,
-        "provider": PROVIDER,
-        "base_url": BASE_URL,
+        "model": cfg.model,
+        "provider": cfg.provider,
+        "base_url": BASE_URL if cfg.route == ROUTE_OPENAI else cfg.url,
         "reasoning_effort": REASONING_EFFORT,
         "max_completion_tokens": MAX_COMPLETION_TOKENS,
         "prompts_file": str(PROMPTS_FILE.as_posix()),
@@ -575,6 +811,12 @@ def run_probe(
         "retries": retries,
         "wall_s": round(wall_s, 4),
     }
+    if cfg.route == ROUTE_OPENROUTER:
+        probe_doc["route"] = cfg.route
+        probe_doc["or_provider"] = cfg.or_provider
+        probe_doc["served_provider"] = parsed["served_provider"]
+        probe_doc["cost"] = parsed["cost"]
+        probe_doc["max_tokens"] = MAX_COMPLETION_TOKENS
 
     probe_out.parent.mkdir(parents=True, exist_ok=True)
     probe_out.write_text(
@@ -583,13 +825,25 @@ def run_probe(
         newline="\n",
     )
 
-    print(
-        f"PROBE: api_model={parsed['api_model']}, "
-        f"system_fingerprint={parsed['system_fingerprint']!r}, "
-        f"finish_reason={parsed['finish_reason']!r}, "
-        f"reasoning_tokens={parsed['reasoning_tokens']!r}, "
-        f"usage={json.dumps(parsed['usage'], ensure_ascii=False)}"
-    )
+    if cfg.route == ROUTE_OPENROUTER:
+        print(
+            f"PROBE: route={cfg.route}, "
+            f"served_provider={parsed['served_provider']!r}, "
+            f"api_model={parsed['api_model']}, "
+            f"system_fingerprint={parsed['system_fingerprint']!r}, "
+            f"finish_reason={parsed['finish_reason']!r}, "
+            f"reasoning_tokens={parsed['reasoning_tokens']!r}, "
+            f"cost={parsed['cost']!r}, "
+            f"usage={json.dumps(parsed['usage'], ensure_ascii=False)}"
+        )
+    else:
+        print(
+            f"PROBE: api_model={parsed['api_model']}, "
+            f"system_fingerprint={parsed['system_fingerprint']!r}, "
+            f"finish_reason={parsed['finish_reason']!r}, "
+            f"reasoning_tokens={parsed['reasoning_tokens']!r}, "
+            f"usage={json.dumps(parsed['usage'], ensure_ascii=False)}"
+        )
     print(f"PROBE yanit_onizleme (<=200): {preview!r}")
     print(f"PROBE yazildi -> {probe_out}")
     return 0
@@ -602,37 +856,38 @@ def run_production(
     api_key: str,
     post_json: PostJsonFn,
     sleep_fn: Callable[[float], None],
+    route: str = ROUTE_OPENROUTER,
 ) -> int:
     """32 istemi sirayla API'ye gonderir, her yaniti aninda diske yazar."""
+    cfg = _resolve_route_config(route)
     rows, _ = load_and_verify_prompts(prompts_path)
     expected_max_new_tokens = {r["vuln_id"]: int(r["max_new_tokens"]) for r in rows}
 
     done, expected_api_model, needs_nl = _load_resume_state(
-        out_path, expected_max_new_tokens
+        out_path,
+        expected_max_new_tokens,
+        expected_route=cfg.route,
+        expected_model=cfg.model,
+        expected_provider=cfg.provider,
     )
 
-    url = f"{BASE_URL.rstrip('/')}{CHAT_COMPLETIONS_PATH}"
-    headers = {
-        "Content-Type": "application/json",
-        "Accept": "application/json",
-        "Authorization": f"Bearer {api_key}",
-    }
+    headers = _build_headers(api_key, cfg)
 
     todo = [r for r in rows if (r["vuln_id"], 0) not in done]
     print(
-        f"BASLA ({TAG}): toplam={len(rows)}, daha_once_tamamlanan={len(done)}, "
-        f"gonderilecek={len(todo)}"
+        f"BASLA ({TAG}, route={cfg.route}): toplam={len(rows)}, "
+        f"daha_once_tamamlanan={len(done)}, gonderilecek={len(todo)}"
     )
 
     for idx, r in enumerate(todo, start=1):
         vid = r["vuln_id"]
-        req_body = build_request_body(r["messages"])
+        req_body = build_request_body(r["messages"], route=cfg.route)
         requested_at_utc = _utc_now_iso()
 
         res = _post_with_retries(
             post_json=post_json,
             sleep_fn=sleep_fn,
-            url=url,
+            url=cfg.url,
             headers=headers,
             body=req_body,
             api_key=api_key,
@@ -643,6 +898,7 @@ def run_production(
 
         resp_data, retries, wall_s = res
         parsed = _parse_chat_completion(resp_data, vid)
+        _check_served_provider(parsed, cfg, vid)
 
         if expected_api_model is _UNSET:
             expected_api_model = parsed["api_model"]
@@ -654,10 +910,10 @@ def run_production(
         rec: dict[str, Any] = {
             "vuln_id": vid,
             "sample_idx": 0,
-            "model": MODEL,
+            "model": cfg.model,
             "api_model": parsed["api_model"],
             "system_fingerprint": parsed["system_fingerprint"],
-            "provider": PROVIDER,
+            "provider": cfg.provider,
             "prompt_version": r["prompt_version"],
             "context_strategy": r["context_strategy"],
             "context": r["context"],
@@ -677,6 +933,11 @@ def run_production(
             "wall_s": round(wall_s, 4),
             "response": parsed["content"],
         }
+        if cfg.route == ROUTE_OPENROUTER:
+            rec["route"] = cfg.route
+            rec["served_provider"] = parsed["served_provider"]
+            rec["cost"] = parsed["cost"]
+            rec["max_tokens"] = MAX_COMPLETION_TOKENS
         for key in EVIDENCE_FIELDS:
             if key in r:
                 rec[key] = r[key]
@@ -688,17 +949,19 @@ def run_production(
             f"retries={retries}, wall_s={rec['wall_s']}"
         )
 
-    n_rows, n_length, n_empty, total_pt, total_ct, total_rt, distinct_fps = (
+    n_rows, n_length, n_empty, total_pt, total_ct, total_rt, total_cost, distinct_fps = (
         _summarize_output_file(out_path)
     )
     final_missing = [r["vuln_id"] for r in rows if (r["vuln_id"], 0) not in done]
+    cost_part = f", cost={total_cost:.6f}" if cfg.route == ROUTE_OPENROUTER else ""
     print(
         f"OZET ({TAG}): yazilan={n_rows}/{EXPECTED_PROMPTS_COUNT}, "
         f"eksik={len(final_missing)}, "
         f"finish_reason=length={n_length}/{n_rows}, "
         f"bos_yanit={n_empty}/{n_rows}, "
         f"prompt_tokens={total_pt}, completion_tokens={total_ct}, "
-        f"reasoning_tokens={total_rt}, "
+        f"reasoning_tokens={total_rt}"
+        f"{cost_part}, "
         f"system_fingerprints={len(distinct_fps)} {json.dumps(distinct_fps, ensure_ascii=False)}"
     )
     if final_missing:
@@ -719,6 +982,12 @@ def build_arg_parser() -> argparse.ArgumentParser:
         choices=("probe", "run"),
         default="probe",
         help="Calisma kipi: probe (deneme istegi) veya run (32 istem tam kosu)",
+    )
+    ap.add_argument(
+        "--route",
+        choices=VALID_ROUTES,
+        default=ROUTE_OPENROUTER,
+        help="API erisim yolu: openrouter (varsayilan) veya openai (dogrudan)",
     )
     ap.add_argument(
         "--prompts",
@@ -764,7 +1033,9 @@ def main(
 
     resolved_key: str | None = None
     try:
+        cfg = _resolve_route_config(args.route)
         resolved_key = resolve_api_key(
+            cfg.api_key_env,
             allow_dotenv=not args.no_dotenv,
             dotenv_path=dotenv_path,
         )
@@ -775,6 +1046,7 @@ def main(
                 api_key=resolved_key,
                 post_json=transport,
                 sleep_fn=sleeper,
+                route=cfg.route,
             )
         return run_production(
             prompts_path=prompts_path,
@@ -782,10 +1054,10 @@ def main(
             api_key=resolved_key,
             post_json=transport,
             sleep_fn=sleeper,
+            route=cfg.route,
         )
     except (OpenAIError, OSError, ValueError, RuntimeError) as exc:
-        secret = resolved_key or os.environ.get(API_KEY_ENV)
-        safe_msg = redact_secrets(str(exc), secret)
+        safe_msg = redact_secrets(str(exc), _secret_candidates(resolved_key))
         print(f"HATA: {safe_msg}", file=sys.stderr)
         return 1
 

@@ -49,6 +49,17 @@
 - **Şeffaflık:** Not yazılırken DeepSeek keşif ve Faz 2 sonuçları biliniyordu. Faz 2'de bütçe artışı kesilmeyi kaldırdı (`length` `16/32` → `0/32`), makul sayısını artırmadı (`5/32` → `4/32`). Değişikliğin yönü bu sonuçtan değil, kesilmenin ölçümü belirsizleştirmesinden türetildi; makul sayısı üzerine bu kolda hipotez yoktur (Bölüm 1).
 - **Maliyet:** Girdi ~`0.19M` × `8` USD/M ≈ `1.5` USD. Çıktı tavanı `32 × 64000` × `40` USD/M ≈ `82` USD. Gerçekçi tahmin ~`8–20` USD. İbrahim OpenAI panelinde harcama limiti koyar; limit dolarsa betik kaldığı yerden devam eder (Bölüm 3.3 tekrar kuralları değişmez).
 
+### 3.2b Ölçüm öncesi düzeltme: Erişim yolu OpenRouter (2026-12-05, İbrahim kararı)
+
+- **Neden:** Bakiye OpenAI hesabına değil OpenRouter hesabına yüklendi. DeepSeek kolundaki gibi (`data/results/model3/CRITERIA.md` 3.2a) erişim OpenRouter üzerinden yapılır.
+- **Zamanlama ve körlük:** Bu not, bu kolun hiçbir isteği gönderilmeden yazıldı (OpenAI anahtarıyla denenen deneme isteği anahtar bulunamadığı için API'ye gitmedi). Astra'nın hiçbir çıktısı görülmedi.
+- **Model:** OpenRouter kimliği `openai/gpt-6.2-astra`; OpenRouter'ın tarihli kimliği `openai/gpt-6.2-astra-20261117` (2026-12-05'te `/api/v1/models` ile okundu). Fiyat `8` / `40` USD/M, Bölüm 3.2a ile aynı.
+- **Sağlayıcı sabitleme:** Yalnız OpenAI'ın standart uç noktası (OpenRouter sağlayıcı etiketi `openai`): `provider = {"order": ["openai"], "allow_fallbacks": false, "require_parameters": true}`. Google Vertex, Azure, Amazon Bedrock ve OpenAI'ın `fast`/`ultrafast` uç noktaları (`2–3` kat fiyat) kullanılmaz. Yanıtta sunan sağlayıcı OpenAI değilse koşu durur.
+- **Parametreler:** Düşünme `reasoning = {"effort": "medium"}`. Çıktı sınırı OpenRouter'ın OpenAI uç noktasında `max_tokens = 64000` diye gönderilir (bu uç nokta `max_completion_tokens` değil `max_tokens` listeler; OpenRouter düşünme dahil toplam sınır olarak iletir). `temperature`, `top_p`, `seed`, `n` gönderilmez. Mesajlar aynı.
+- **Kayıt ve sürüm sabitliği:** Bölüm 3.2 alanlarına ek olarak sunan sağlayıcı ve OpenRouter'ın bildirdiği maliyet kaydedilir. Yanıttaki `model` alanı (`api_model`) koşu boyunca değişirse koşu durur. `system_fingerprint` OpenRouter'dan geçmezse `null` kaydedilir; bu durma nedeni değildir.
+- **Değişmeyenler:** Kol adı `w12-gpt-taint-v2-r1`, istemler, `reasoning_effort = medium`, bütçe `64000`, tekrar ve hata kuralları (Bölüm 3.3), hipotez `Y1`, ölçüm eşiği, durma kuralı.
+- **Ek sınırlılık:** Arada aracı platform vardır. OpenRouter'ın veri politikası `data/results/model3/CRITERIA.md` 3.2a'daki gibidir (İbrahim'in hesabında eğitime izin veren ücretli uç noktalara izin açık). OpenAI'ın kendi veri politikası (Bölüm 6 madde 5) bu yolda doğrudan geçerli olmayabilir.
+
 ### 3.3 Tekrar, hata, ayrıştırma ve değerlendirme
 
 - `data/results/model3/CRITERIA.md` Bölüm 3.3–3.4 ile aynıdır:

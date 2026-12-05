@@ -27,6 +27,7 @@ sys.modules["generate_api_openai"] = oai
 _SPEC.loader.exec_module(oai)
 
 TEST_API_KEY = "sk-test-xyz"
+TEST_OR_API_KEY = "sk-or-v1-test-xyz"  # secrets-scan: allow (sahte test anahtari)
 
 
 # ---- Yardimcilar -------------------------------------------------------------
@@ -50,8 +51,24 @@ def _ok_completion(
     reasoning_tokens: int | None = 15,
     include_details: bool = True,
     include_usage: bool = True,
+    cost: float | None = None,
+    top_provider: str | None = None,
+    openrouter_metadata: Any = None,
+    reasoning: Any = None,
+    include_reasoning_field: bool = False,
+    reasoning_content: Any = None,
+    include_reasoning_key: bool = False,
+    reasoning_details: Any = None,
+    include_reasoning_details: bool = False,
     request_id: str = "chatcmpl-oai-001",
 ) -> dict[str, Any]:
+    msg: dict[str, Any] = {"role": "assistant", "content": content}
+    if include_reasoning_field:
+        msg["reasoning"] = reasoning
+    if include_reasoning_key:
+        msg["reasoning_content"] = reasoning_content
+    if include_reasoning_details:
+        msg["reasoning_details"] = reasoning_details
     doc: dict[str, Any] = {
         "id": request_id,
         "object": "chat.completion",
@@ -59,7 +76,7 @@ def _ok_completion(
         "choices": [
             {
                 "index": 0,
-                "message": {"role": "assistant", "content": content},
+                "message": msg,
                 "finish_reason": finish_reason,
             }
         ],
@@ -75,7 +92,13 @@ def _ok_completion(
             if reasoning_tokens is not None:
                 details["reasoning_tokens"] = reasoning_tokens
             usage["completion_tokens_details"] = details
+        if cost is not None:
+            usage["cost"] = cost
         doc["usage"] = usage
+    if top_provider is not None:
+        doc["provider"] = top_provider
+    if openrouter_metadata is not None:
+        doc["openrouter_metadata"] = openrouter_metadata
     if system_fingerprint is not None:
         doc["system_fingerprint"] = system_fingerprint
     return doc
@@ -242,6 +265,8 @@ def test_request_body_headers_run_32_and_offline_replay(
 
     rc = oai.main(
         [
+            "--route",
+            "openai",
             "--mode",
             "run",
             "--prompts",
@@ -375,7 +400,17 @@ def test_resume_partial_outputs_no_duplicates(
 
     assert (
         oai.main(
-            ["--mode", "run", "--prompts", str(PROMPTS_SRC), "--out", str(out_path), "--no-dotenv"],
+            [
+                "--route",
+                "openai",
+                "--mode",
+                "run",
+                "--prompts",
+                str(PROMPTS_SRC),
+                "--out",
+                str(out_path),
+                "--no-dotenv",
+            ],
             post_json=_RecordingTransport(),
             sleep_fn=lambda _: None,
         )
@@ -389,7 +424,17 @@ def test_resume_partial_outputs_no_duplicates(
 
     transport_resume = _RecordingTransport()
     rc2 = oai.main(
-        ["--mode", "run", "--prompts", str(PROMPTS_SRC), "--out", str(out_path), "--no-dotenv"],
+        [
+            "--route",
+            "openai",
+            "--mode",
+            "run",
+            "--prompts",
+            str(PROMPTS_SRC),
+            "--out",
+            str(out_path),
+            "--no-dotenv",
+        ],
         post_json=transport_resume,
         sleep_fn=lambda _: None,
     )
@@ -404,7 +449,17 @@ def test_resume_partial_outputs_no_duplicates(
     transport_noop = _RecordingTransport()
     assert (
         oai.main(
-            ["--mode", "run", "--prompts", str(PROMPTS_SRC), "--out", str(out_path), "--no-dotenv"],
+            [
+                "--route",
+                "openai",
+                "--mode",
+                "run",
+                "--prompts",
+                str(PROMPTS_SRC),
+                "--out",
+                str(out_path),
+                "--no-dotenv",
+            ],
             post_json=transport_noop,
             sleep_fn=lambda _: None,
         )
@@ -433,7 +488,7 @@ def test_resume_param_mismatch_fails(
     out_path = tmp_path / "outputs_bad_resume.jsonl"
     assert (
         oai.main(
-            ["--mode", "run", "--prompts", str(PROMPTS_SRC), "--out", str(out_path), "--no-dotenv"],
+            ["--route", "openai", "--mode", "run", "--prompts", str(PROMPTS_SRC), "--out", str(out_path), "--no-dotenv"],
             post_json=_RecordingTransport(),
             sleep_fn=lambda _: None,
         )
@@ -449,7 +504,7 @@ def test_resume_param_mismatch_fails(
     transport = _RecordingTransport()
     capsys.readouterr()
     rc = oai.main(
-        ["--mode", "run", "--prompts", str(PROMPTS_SRC), "--out", str(out_path), "--no-dotenv"],
+        ["--route", "openai", "--mode", "run", "--prompts", str(PROMPTS_SRC), "--out", str(out_path), "--no-dotenv"],
         post_json=transport,
         sleep_fn=lambda _: None,
     )
@@ -468,7 +523,7 @@ def test_resume_rejects_16000_max_completion_tokens(
     out_path = tmp_path / "outputs_old_16k.jsonl"
     assert (
         oai.main(
-            ["--mode", "run", "--prompts", str(PROMPTS_SRC), "--out", str(out_path), "--no-dotenv"],
+            ["--route", "openai", "--mode", "run", "--prompts", str(PROMPTS_SRC), "--out", str(out_path), "--no-dotenv"],
             post_json=_RecordingTransport(),
             sleep_fn=lambda _: None,
         )
@@ -484,7 +539,7 @@ def test_resume_rejects_16000_max_completion_tokens(
     transport = _RecordingTransport()
     capsys.readouterr()
     rc = oai.main(
-        ["--mode", "run", "--prompts", str(PROMPTS_SRC), "--out", str(out_path), "--no-dotenv"],
+        ["--route", "openai", "--mode", "run", "--prompts", str(PROMPTS_SRC), "--out", str(out_path), "--no-dotenv"],
         post_json=transport,
         sleep_fn=lambda _: None,
     )
@@ -548,7 +603,7 @@ def test_retries_429_500_timeout_and_exhausted_503(
     delays, sleeper = _noop_sleep_recorder()
     capsys.readouterr()
     rc = oai.main(
-        ["--mode", "run", "--prompts", str(PROMPTS_SRC), "--out", str(out_path), "--no-dotenv"],
+        ["--route", "openai", "--mode", "run", "--prompts", str(PROMPTS_SRC), "--out", str(out_path), "--no-dotenv"],
         post_json=_post_json,
         sleep_fn=sleeper,
     )
@@ -577,7 +632,7 @@ def test_retries_429_500_timeout_and_exhausted_503(
     # Eksik tamamlama: ikinci kosuda yalniz vid2 gonderilir.
     transport_fix = _RecordingTransport()
     rc2 = oai.main(
-        ["--mode", "run", "--prompts", str(PROMPTS_SRC), "--out", str(out_path), "--no-dotenv"],
+        ["--route", "openai", "--mode", "run", "--prompts", str(PROMPTS_SRC), "--out", str(out_path), "--no-dotenv"],
         post_json=transport_fix,
         sleep_fn=lambda _: None,
     )
@@ -611,7 +666,7 @@ def test_non_429_4xx_aborts_immediately(
     delays, sleeper = _noop_sleep_recorder()
     capsys.readouterr()
     rc = oai.main(
-        ["--mode", "run", "--prompts", str(PROMPTS_SRC), "--out", str(out_path), "--no-dotenv"],
+        ["--route", "openai", "--mode", "run", "--prompts", str(PROMPTS_SRC), "--out", str(out_path), "--no-dotenv"],
         post_json=transport,
         sleep_fn=sleeper,
     )
@@ -652,7 +707,7 @@ def test_api_model_change_stops_mid_run_and_on_resume(
     transport_mid = _RecordingTransport(_mid_handler)
     capsys.readouterr()
     rc_mid = oai.main(
-        ["--mode", "run", "--prompts", str(PROMPTS_SRC), "--out", str(out_mid), "--no-dotenv"],
+        ["--route", "openai", "--mode", "run", "--prompts", str(PROMPTS_SRC), "--out", str(out_mid), "--no-dotenv"],
         post_json=transport_mid,
         sleep_fn=lambda _: None,
     )
@@ -666,7 +721,7 @@ def test_api_model_change_stops_mid_run_and_on_resume(
     out_res = tmp_path / "outputs_model_drift_resume.jsonl"
     assert (
         oai.main(
-            ["--mode", "run", "--prompts", str(PROMPTS_SRC), "--out", str(out_res), "--no-dotenv"],
+            ["--route", "openai", "--mode", "run", "--prompts", str(PROMPTS_SRC), "--out", str(out_res), "--no-dotenv"],
             post_json=_RecordingTransport(),
             sleep_fn=lambda _: None,
         )
@@ -680,7 +735,7 @@ def test_api_model_change_stops_mid_run_and_on_resume(
     )
     capsys.readouterr()
     rc_res = oai.main(
-        ["--mode", "run", "--prompts", str(PROMPTS_SRC), "--out", str(out_res), "--no-dotenv"],
+        ["--route", "openai", "--mode", "run", "--prompts", str(PROMPTS_SRC), "--out", str(out_res), "--no-dotenv"],
         post_json=transport_res,
         sleep_fn=lambda _: None,
     )
@@ -713,7 +768,7 @@ def test_system_fingerprint_change_continues_and_summarizes(
     )
     capsys.readouterr()
     rc = oai.main(
-        ["--mode", "run", "--prompts", str(PROMPTS_SRC), "--out", str(out_path), "--no-dotenv"],
+        ["--route", "openai", "--mode", "run", "--prompts", str(PROMPTS_SRC), "--out", str(out_path), "--no-dotenv"],
         post_json=transport,
         sleep_fn=lambda _: None,
     )
@@ -738,7 +793,7 @@ def test_system_fingerprint_change_continues_and_summarizes(
     )
     capsys.readouterr()
     rc2 = oai.main(
-        ["--mode", "run", "--prompts", str(PROMPTS_SRC), "--out", str(out_path), "--no-dotenv"],
+        ["--route", "openai", "--mode", "run", "--prompts", str(PROMPTS_SRC), "--out", str(out_path), "--no-dotenv"],
         post_json=transport_res,
         sleep_fn=lambda _: None,
     )
@@ -780,7 +835,7 @@ def test_reasoning_tokens_recorded_when_present_and_null_when_absent(
 
     capsys.readouterr()
     rc = oai.main(
-        ["--mode", "run", "--prompts", str(PROMPTS_SRC), "--out", str(out_path), "--no-dotenv"],
+        ["--route", "openai", "--mode", "run", "--prompts", str(PROMPTS_SRC), "--out", str(out_path), "--no-dotenv"],
         post_json=_RecordingTransport(_handler),
         sleep_fn=lambda _: None,
     )
@@ -836,7 +891,7 @@ def test_finish_reason_length_written_and_not_retried(
     delays, sleeper = _noop_sleep_recorder()
     capsys.readouterr()
     rc = oai.main(
-        ["--mode", "run", "--prompts", str(PROMPTS_SRC), "--out", str(out_path), "--no-dotenv"],
+        ["--route", "openai", "--mode", "run", "--prompts", str(PROMPTS_SRC), "--out", str(out_path), "--no-dotenv"],
         post_json=transport,
         sleep_fn=sleeper,
     )
@@ -870,6 +925,8 @@ def test_missing_api_key_without_dotenv_fails(
     capsys.readouterr()
     rc = oai.main(
         [
+            "--route",
+            "openai",
             "--mode",
             "probe",
             "--prompts",
@@ -888,6 +945,8 @@ def test_missing_api_key_without_dotenv_fails(
 
     rc2 = oai.main(
         [
+            "--route",
+            "openai",
             "--mode",
             "probe",
             "--prompts",
@@ -923,6 +982,8 @@ def test_dotenv_loading_when_env_missing(
     transport = _RecordingTransport()
     rc = oai.main(
         [
+            "--route",
+            "openai",
             "--mode",
             "probe",
             "--prompts",
@@ -952,7 +1013,7 @@ def test_secret_never_leaks_in_outputs_or_errors(
     # 1) 400 hata govdesinde anahtar gecerse redakte edilmeli.
     capsys.readouterr()
     rc_400 = oai.main(
-        ["--mode", "run", "--prompts", str(PROMPTS_SRC), "--out", str(out_path), "--no-dotenv"],
+        ["--route", "openai", "--mode", "run", "--prompts", str(PROMPTS_SRC), "--out", str(out_path), "--no-dotenv"],
         post_json=lambda *_: (
             400,
             {"error": f"Bad header Authorization: Bearer {TEST_API_KEY} and key {TEST_API_KEY}"},
@@ -980,7 +1041,7 @@ def test_secret_never_leaks_in_outputs_or_errors(
 
     capsys.readouterr()
     rc_503 = oai.main(
-        ["--mode", "run", "--prompts", str(PROMPTS_SRC), "--out", str(out_path), "--no-dotenv"],
+        ["--route", "openai", "--mode", "run", "--prompts", str(PROMPTS_SRC), "--out", str(out_path), "--no-dotenv"],
         post_json=_RecordingTransport(_503_handler),
         sleep_fn=lambda _: None,
     )
@@ -995,6 +1056,8 @@ def test_secret_never_leaks_in_outputs_or_errors(
     capsys.readouterr()
     rc_probe = oai.main(
         [
+            "--route",
+            "openai",
             "--mode",
             "probe",
             "--prompts",
@@ -1044,6 +1107,8 @@ def test_probe_mode_fixed_message_and_prompt_sha_check(
     capsys.readouterr()
     rc = oai.main(
         [
+            "--route",
+            "openai",
             "--mode",
             "probe",
             "--prompts",
@@ -1106,6 +1171,8 @@ def test_probe_mode_fixed_message_and_prompt_sha_check(
         capsys.readouterr()
         rc_sha = oai.main(
             [
+                "--route",
+                "openai",
                 "--mode",
                 mode,
                 "--prompts",
@@ -1155,3 +1222,630 @@ def test_runbook_model4_zero_percent_and_commands() -> None:
         "CRITERIA.md",
     ):
         assert required in text, f"Kilavuzda eksik bolum/komut: {required}"
+
+
+# ---- 13. OpenRouter erisim yolu (on kayit 3.2b) -----------------------------
+
+
+def test_openrouter_request_body_exact_fields_url_and_headers(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("OPENROUTER_API_KEY", TEST_OR_API_KEY)
+    monkeypatch.setattr(oai, "ROOT", tmp_path)
+
+    default_body = oai.build_request_body(oai.PROBE_MESSAGES)
+    explicit_body = oai.build_request_body(oai.PROBE_MESSAGES, route="openrouter")
+    expected_body = {
+        "model": "openai/gpt-6.2-astra",
+        "messages": oai.PROBE_MESSAGES,
+        "reasoning": {"effort": "medium"},
+        "max_tokens": 64000,
+        "provider": {
+            "order": ["openai"],
+            "allow_fallbacks": False,
+            "require_parameters": True,
+        },
+    }
+    assert default_body == explicit_body == expected_body
+    for absent in (
+        "temperature",
+        "top_p",
+        "seed",
+        "n",
+        "max_completion_tokens",
+        "reasoning_effort",
+        "store",
+        "stream",
+        "thinking",
+    ):
+        assert absent not in default_body
+
+    transport = _RecordingTransport(
+        lambda *_: (
+            200,
+            _ok_completion(
+                content="OK",
+                api_model="openai/gpt-6.2-astra-20261117",
+                system_fingerprint=None,
+                finish_reason="stop",
+                prompt_tokens=18,
+                completion_tokens=15,
+                reasoning_tokens=11,
+                cost=0.00125,
+                top_provider="OpenAI",
+            ),
+        )
+    )
+    capsys.readouterr()
+    rc = oai.main(
+        ["--mode", "probe", "--prompts", str(PROMPTS_SRC), "--no-dotenv"],
+        post_json=transport,
+        sleep_fn=lambda _: None,
+    )
+    cap = capsys.readouterr()
+    assert rc == 0
+    assert len(transport.calls) == 1
+
+    call = transport.calls[0]
+    assert call["url"] == "https://openrouter.ai/api/v1/chat/completions"
+    assert call["timeout"] == 1800.0
+    assert call["headers"]["Authorization"] == f"Bearer {TEST_OR_API_KEY}"
+    assert call["headers"]["X-OpenRouter-Metadata"] == "enabled"
+    assert call["headers"]["Content-Type"] == "application/json"
+    assert call["headers"]["Accept"] == "application/json"
+    assert call["body"] == expected_body
+
+    probe_path = tmp_path / "data" / "results" / "model4" / "probe_w12-gpt.json"
+    assert probe_path.is_file()
+    doc = json.loads(probe_path.read_text(encoding="utf-8"))
+    assert doc["mode"] == "probe"
+    assert doc["route"] == "openrouter"
+    assert doc["model"] == "openai/gpt-6.2-astra"
+    assert doc["provider"] == "openrouter-openai"
+    assert doc["served_provider"] == "OpenAI"
+    assert doc["cost"] == pytest.approx(0.00125)
+    assert doc["max_tokens"] == 64000
+    assert doc["max_completion_tokens"] == 64000
+    assert doc["reasoning_effort"] == "medium"
+    assert doc["api_model"] == "openai/gpt-6.2-astra-20261117"
+    assert doc["system_fingerprint"] is None
+    assert "served_provider='OpenAI'" in cap.out
+    assert "cost=0.00125" in cap.out
+
+
+def test_openrouter_run_32_and_offline_replay(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("OPENROUTER_API_KEY", TEST_OR_API_KEY)
+    out_path = tmp_path / "outputs_w12-gpt-or.jsonl"
+    prompt_rows = _read_jsonl(PROMPTS_SRC)
+    assert len(prompt_rows) == 32
+
+    def _handler(
+        idx: int,
+        url: str,
+        headers: dict[str, str],
+        body: dict[str, Any],
+        timeout: float,
+    ) -> tuple[int, dict[str, Any]]:
+        del url, headers, body, timeout
+        extra_meta = (
+            {"endpoints": [{"provider": "OpenAI", "selected": True}]}
+            if idx % 2 == 1
+            else None
+        )
+        return 200, _ok_completion(
+            content=f"patch-{idx}",
+            api_model="openai/gpt-6.2-astra-20261117",
+            system_fingerprint="fp_or_001",
+            finish_reason="stop",
+            prompt_tokens=100,
+            completion_tokens=30,
+            reasoning_tokens=15 + idx,
+            cost=0.005,
+            top_provider=None if extra_meta is not None else "OpenAI",
+            openrouter_metadata=extra_meta,
+            reasoning=f"hidden-r-{idx}",
+            include_reasoning_field=True,
+            reasoning_content=f"hidden-rc-{idx}",
+            include_reasoning_key=True,
+            reasoning_details=[{"type": "reasoning.text", "text": f"hidden-rd-{idx}"}],
+            include_reasoning_details=True,
+            request_id=f"or-req-{idx}",
+        )
+
+    transport = _RecordingTransport(_handler)
+    delays, sleeper = _noop_sleep_recorder()
+    capsys.readouterr()
+    rc = oai.main(
+        [
+            "--mode",
+            "run",
+            "--prompts",
+            str(PROMPTS_SRC),
+            "--out",
+            str(out_path),
+            "--no-dotenv",
+        ],
+        post_json=transport,
+        sleep_fn=sleeper,
+    )
+    captured = capsys.readouterr()
+    assert rc == 0
+    assert delays == []
+    assert len(transport.calls) == 32
+
+    raw_text = out_path.read_text(encoding="utf-8")
+    for hidden_tok in ("hidden-r-", "hidden-rc-", "hidden-rd-"):
+        assert hidden_tok not in raw_text
+
+    records = _read_jsonl(out_path)
+    assert len(records) == 32
+    for idx, rec in enumerate(records):
+        assert rec["vuln_id"] == prompt_rows[idx]["vuln_id"]
+        assert rec["route"] == "openrouter"
+        assert rec["model"] == "openai/gpt-6.2-astra"
+        assert rec["api_model"] == "openai/gpt-6.2-astra-20261117"
+        assert rec["provider"] == "openrouter-openai"
+        assert rec["served_provider"] == "OpenAI"
+        assert rec["cost"] == pytest.approx(0.005)
+        assert rec["max_tokens"] == 64000
+        assert rec["max_completion_tokens"] == 64000
+        assert rec["reasoning_effort"] == "medium"
+        assert rec["temperature"] is None
+        assert rec["top_p"] is None
+        assert rec["seed"] is None
+        assert rec["reasoning_tokens"] == 15 + idx
+        assert rec["response"] == f"patch-{idx}"
+        for forbidden_key in ("reasoning", "reasoning_content", "reasoning_details"):
+            assert forbidden_key not in rec
+
+    assert "yazilan=32/32" in captured.out
+    assert "cost=0.160000" in captured.out
+
+    reqs = load_prompt_jsonl(PROMPTS_SRC, n=1, temperature=0.0, seed=0)
+    cands = OfflineReplayGenerator(out_path, strict_match=True).generate(reqs)
+    assert len(cands) == 32
+    assert [c.vuln_id for c in cands] == [r["vuln_id"] for r in prompt_rows]
+    assert all(
+        c.model == "openai/gpt-6.2-astra" and c.provider == "openrouter-openai"
+        for c in cands
+    )
+    assert all(c.temperature == 0.0 and c.seed == 0 for c in cands)
+    assert all(c.extra["route"] == "openrouter" for c in cands)
+    assert all(c.extra["served_provider"] == "OpenAI" for c in cands)
+    assert all(c.extra["max_tokens"] == 64000 for c in cands)
+    assert all(c.extra["max_completion_tokens"] == 64000 for c in cands)
+
+
+@pytest.mark.parametrize("bad_provider", ["Azure", "Google", "Azure OpenAI"])
+def test_openrouter_served_provider_mismatch_stops_run_and_probe(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    bad_provider: str,
+) -> None:
+    monkeypatch.setenv("OPENROUTER_API_KEY", TEST_OR_API_KEY)
+
+    # 1) Kosu: ilk satir OpenAI (yazilir), ikinci satir uyumsuz saglayici -> durur, yazilmaz.
+    out_path = tmp_path / f"outputs_bad_prov_{bad_provider.replace(' ', '_')}.jsonl"
+
+    def _run_handler(
+        idx: int,
+        url: str,
+        headers: dict[str, str],
+        body: dict[str, Any],
+        timeout: float,
+    ) -> tuple[int, dict[str, Any]]:
+        del url, headers, body, timeout
+        if idx == 0:
+            return 200, _ok_completion(
+                api_model="openai/gpt-6.2-astra-20261117",
+                top_provider="OpenAI",
+            )
+        return 200, _ok_completion(
+            api_model="openai/gpt-6.2-astra-20261117",
+            openrouter_metadata={"selected_endpoint": {"provider": bad_provider}},
+        )
+
+    transport_run = _RecordingTransport(_run_handler)
+    capsys.readouterr()
+    rc_run = oai.main(
+        ["--mode", "run", "--prompts", str(PROMPTS_SRC), "--out", str(out_path), "--no-dotenv"],
+        post_json=transport_run,
+        sleep_fn=lambda _: None,
+    )
+    err_run = capsys.readouterr().err
+    assert rc_run == 1
+    assert "uyumsuz" in err_run
+    assert bad_provider in err_run
+    assert len(transport_run.calls) == 2
+    assert len(_read_jsonl(out_path)) == 1
+
+    # Dogrudan run_production cagrisi da OpenAIError firlatmali ve yazmamali.
+    out_direct = tmp_path / f"outputs_direct_{bad_provider.replace(' ', '_')}.jsonl"
+    with pytest.raises(oai.OpenAIError, match=bad_provider):
+        oai.run_production(
+            prompts_path=PROMPTS_SRC,
+            out_path=out_direct,
+            api_key=TEST_OR_API_KEY,
+            post_json=lambda *_: (
+                200,
+                _ok_completion(
+                    api_model="openai/gpt-6.2-astra-20261117",
+                    top_provider=bad_provider,
+                ),
+            ),
+            sleep_fn=lambda _: None,
+        )
+    assert not out_direct.exists()
+
+    # 2) Probe: uyumsuz saglayicida OpenAIError / cikis kodu 1, probe dosyasi yazilmaz.
+    probe_path = tmp_path / f"probe_bad_{bad_provider.replace(' ', '_')}.json"
+    capsys.readouterr()
+    rc_probe = oai.main(
+        [
+            "--mode",
+            "probe",
+            "--prompts",
+            str(PROMPTS_SRC),
+            "--probe-out",
+            str(probe_path),
+            "--no-dotenv",
+        ],
+        post_json=_RecordingTransport(
+            lambda *_: (
+                200,
+                _ok_completion(
+                    api_model="openai/gpt-6.2-astra-20261117",
+                    top_provider=bad_provider,
+                ),
+            )
+        ),
+        sleep_fn=lambda _: None,
+    )
+    err_probe = capsys.readouterr().err
+    assert rc_probe == 1
+    assert "uyumsuz" in err_probe
+    assert bad_provider in err_probe
+    assert not probe_path.exists()
+
+    with pytest.raises(oai.OpenAIError, match=bad_provider):
+        oai.run_probe(
+            prompts_path=PROMPTS_SRC,
+            probe_out=probe_path,
+            api_key=TEST_OR_API_KEY,
+            post_json=lambda *_: (
+                200,
+                _ok_completion(
+                    api_model="openai/gpt-6.2-astra-20261117",
+                    top_provider=bad_provider,
+                ),
+            ),
+            sleep_fn=lambda _: None,
+        )
+
+
+def test_openrouter_missing_system_fingerprint_is_null_without_error(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("OPENROUTER_API_KEY", TEST_OR_API_KEY)
+    out_path = tmp_path / "outputs_no_fp.jsonl"
+
+    def _handler(
+        idx: int,
+        url: str,
+        headers: dict[str, str],
+        body: dict[str, Any],
+        timeout: float,
+    ) -> tuple[int, dict[str, Any]]:
+        del url, headers, body, timeout
+        fp = "fp_or_some" if idx == 1 else None
+        return 200, _ok_completion(
+            api_model="openai/gpt-6.2-astra-20261117",
+            system_fingerprint=fp,
+            top_provider="OpenAI",
+            request_id=f"nofp-{idx}",
+        )
+
+    rc = oai.main(
+        ["--mode", "run", "--prompts", str(PROMPTS_SRC), "--out", str(out_path), "--no-dotenv"],
+        post_json=_RecordingTransport(_handler),
+        sleep_fn=lambda _: None,
+    )
+    assert rc == 0
+
+    records = _read_jsonl(out_path)
+    assert len(records) == 32
+    assert records[0]["system_fingerprint"] is None
+    assert records[1]["system_fingerprint"] == "fp_or_some"
+    assert records[2]["system_fingerprint"] is None
+
+
+def test_resume_route_mixing_fails_without_sending_requests(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("OPENAI_API_KEY", TEST_API_KEY)
+    monkeypatch.setenv("OPENROUTER_API_KEY", TEST_OR_API_KEY)
+
+    # 1) openai route kayitlari ustune openrouter ile devam reddedilmeli.
+    out_oai_first = tmp_path / "outputs_mix_oai_or.jsonl"
+    assert (
+        oai.main(
+            [
+                "--route",
+                "openai",
+                "--mode",
+                "run",
+                "--prompts",
+                str(PROMPTS_SRC),
+                "--out",
+                str(out_oai_first),
+                "--no-dotenv",
+            ],
+            post_json=_RecordingTransport(),
+            sleep_fn=lambda _: None,
+        )
+        == 0
+    )
+    lines = out_oai_first.read_text(encoding="utf-8").splitlines()
+    out_oai_first.write_text("\n".join(lines[:16]) + "\n", encoding="utf-8", newline="\n")
+
+    transport_or = _RecordingTransport()
+    capsys.readouterr()
+    rc_mix1 = oai.main(
+        [
+            "--route",
+            "openrouter",
+            "--mode",
+            "run",
+            "--prompts",
+            str(PROMPTS_SRC),
+            "--out",
+            str(out_oai_first),
+            "--no-dotenv",
+        ],
+        post_json=transport_or,
+        sleep_fn=lambda _: None,
+    )
+    err1 = capsys.readouterr().err
+    assert rc_mix1 == 1
+    assert "uyumsuzlugu" in err1
+    assert transport_or.calls == []
+
+    # 2) openrouter route kayitlari ustune openai ile devam reddedilmeli.
+    out_or_first = tmp_path / "outputs_mix_or_oai.jsonl"
+    assert (
+        oai.main(
+            [
+                "--route",
+                "openrouter",
+                "--mode",
+                "run",
+                "--prompts",
+                str(PROMPTS_SRC),
+                "--out",
+                str(out_or_first),
+                "--no-dotenv",
+            ],
+            post_json=_RecordingTransport(
+                lambda idx, *_: (
+                    200,
+                    _ok_completion(
+                        api_model="openai/gpt-6.2-astra-20261117",
+                        top_provider="OpenAI",
+                        request_id=f"or-{idx}",
+                    ),
+                )
+            ),
+            sleep_fn=lambda _: None,
+        )
+        == 0
+    )
+    lines2 = out_or_first.read_text(encoding="utf-8").splitlines()
+    out_or_first.write_text("\n".join(lines2[:16]) + "\n", encoding="utf-8", newline="\n")
+
+    transport_oai = _RecordingTransport()
+    capsys.readouterr()
+    rc_mix2 = oai.main(
+        [
+            "--route",
+            "openai",
+            "--mode",
+            "run",
+            "--prompts",
+            str(PROMPTS_SRC),
+            "--out",
+            str(out_or_first),
+            "--no-dotenv",
+        ],
+        post_json=transport_oai,
+        sleep_fn=lambda _: None,
+    )
+    err2 = capsys.readouterr().err
+    assert rc_mix2 == 1
+    assert "uyumsuzlugu" in err2
+    assert transport_oai.calls == []
+
+
+def test_openrouter_cost_recorded_and_summed_in_summary(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("OPENROUTER_API_KEY", TEST_OR_API_KEY)
+    out_path = tmp_path / "outputs_cost.jsonl"
+
+    def _handler(
+        idx: int,
+        url: str,
+        headers: dict[str, str],
+        body: dict[str, Any],
+        timeout: float,
+    ) -> tuple[int, dict[str, Any]]:
+        del url, headers, body, timeout
+        cost_val: float | None = 0.0025
+        if idx == 0:
+            cost_val = 0.125
+        elif idx == 1:
+            cost_val = None
+        return 200, _ok_completion(
+            api_model="openai/gpt-6.2-astra-20261117",
+            top_provider="OpenAI",
+            cost=cost_val,
+            request_id=f"cost-{idx}",
+        )
+
+    capsys.readouterr()
+    rc = oai.main(
+        ["--mode", "run", "--prompts", str(PROMPTS_SRC), "--out", str(out_path), "--no-dotenv"],
+        post_json=_RecordingTransport(_handler),
+        sleep_fn=lambda _: None,
+    )
+    out = capsys.readouterr().out
+    assert rc == 0
+
+    records = _read_jsonl(out_path)
+    assert records[0]["cost"] == pytest.approx(0.125)
+    assert records[1]["cost"] is None
+    assert records[2]["cost"] == pytest.approx(0.0025)
+    # 0.125 + 0 + 30 * 0.0025 = 0.200000
+    assert "cost=0.200000" in out
+
+
+def test_default_route_openrouter_and_missing_openrouter_key_fails(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert oai.build_arg_parser().parse_args([]).route == "openrouter"
+
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    monkeypatch.setenv("OPENAI_API_KEY", TEST_API_KEY)
+    transport = _RecordingTransport()
+
+    for extra_args in (
+        ["--mode", "probe", "--probe-out", str(tmp_path / "probe_missing.json")],
+        ["--mode", "run", "--out", str(tmp_path / "out_missing.jsonl")],
+    ):
+        capsys.readouterr()
+        rc = oai.main(
+            [*extra_args, "--prompts", str(PROMPTS_SRC), "--no-dotenv"],
+            post_json=transport,
+            sleep_fn=lambda _: None,
+        )
+        err = capsys.readouterr().err
+        assert rc == 1
+        assert "OPENROUTER_API_KEY" in err
+    assert transport.calls == []
+
+
+def test_openrouter_secret_never_leaks_in_outputs_or_errors(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("OPENROUTER_API_KEY", TEST_OR_API_KEY)
+    monkeypatch.setenv("OPENAI_API_KEY", TEST_API_KEY)
+    out_path = tmp_path / "outputs_or_redact.jsonl"
+    probe_path = tmp_path / "probe_or_redact.json"
+
+    capsys.readouterr()
+    rc_400 = oai.main(
+        ["--mode", "run", "--prompts", str(PROMPTS_SRC), "--out", str(out_path), "--no-dotenv"],
+        post_json=lambda *_: (
+            400,
+            {
+                "error": (
+                    f"Bad Authorization: Bearer {TEST_OR_API_KEY} "
+                    f"key={TEST_OR_API_KEY} alt={TEST_API_KEY}"
+                )
+            },
+        ),
+        sleep_fn=lambda _: None,
+    )
+    cap_400 = capsys.readouterr()
+    assert rc_400 == 1
+    assert TEST_OR_API_KEY not in cap_400.out
+    assert TEST_OR_API_KEY not in cap_400.err
+    assert TEST_API_KEY not in cap_400.err
+    assert "[REDACTED]" in cap_400.err
+
+    def _503_handler(
+        idx: int,
+        url: str,
+        headers: dict[str, str],
+        body: dict[str, Any],
+        timeout: float,
+    ) -> tuple[int, dict[str, Any] | str]:
+        del url, headers, body, timeout
+        if idx < 6:
+            return 503, f"upstream error for {TEST_OR_API_KEY}"
+        return 200, _ok_completion(
+            api_model="openai/gpt-6.2-astra-20261117",
+            top_provider="OpenAI",
+            request_id=f"ok-{idx}",
+        )
+
+    capsys.readouterr()
+    rc_503 = oai.main(
+        ["--mode", "run", "--prompts", str(PROMPTS_SRC), "--out", str(out_path), "--no-dotenv"],
+        post_json=_RecordingTransport(_503_handler),
+        sleep_fn=lambda _: None,
+    )
+    cap_503 = capsys.readouterr()
+    assert rc_503 == 2
+    assert TEST_OR_API_KEY not in cap_503.out
+    assert TEST_OR_API_KEY not in cap_503.err
+    assert "[REDACTED]" in cap_503.err
+    assert TEST_OR_API_KEY not in out_path.read_text(encoding="utf-8")
+
+    capsys.readouterr()
+    rc_probe = oai.main(
+        [
+            "--mode",
+            "probe",
+            "--prompts",
+            str(PROMPTS_SRC),
+            "--probe-out",
+            str(probe_path),
+            "--no-dotenv",
+        ],
+        post_json=_RecordingTransport(
+            lambda *_: (
+                200,
+                _ok_completion(
+                    content=f"OK {TEST_OR_API_KEY}",
+                    api_model="openai/gpt-6.2-astra-20261117",
+                    top_provider="OpenAI",
+                ),
+            )
+        ),
+        sleep_fn=lambda _: None,
+    )
+    cap_probe = capsys.readouterr()
+    assert rc_probe == 0
+    assert TEST_OR_API_KEY not in cap_probe.out
+    assert TEST_OR_API_KEY not in cap_probe.err
+    assert TEST_OR_API_KEY not in probe_path.read_text(encoding="utf-8")
+
+
+def test_runbook_model4_openrouter_section() -> None:
+    text = RUNBOOK_PATH.read_text(encoding="utf-8")
+    assert "%" not in text
+    for required in (
+        "OpenRouter erişim yolu (ön kayıt 3.2b)",
+        "OPENROUTER_API_KEY",
+        "served_provider='OpenAI'",
+        "api_model",
+        "openai/gpt-6.2-astra",
+        "--route openai",
+    ):
+        assert required in text, f"Kilavuzda eksik OpenRouter bolumu/bilgisi: {required}"

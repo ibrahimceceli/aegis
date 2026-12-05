@@ -1,35 +1,46 @@
 # AEGIS — K1 Kapasite Kolu (GPT-6.2 Astra, API) Koşu Kılavuzu
 
-Bu kılavuz, Hafta 12 K1 kapasite kolu olan GPT-6.2 Astra (`w12-gpt-taint-v2-r1`, `reasoning_effort = medium`, `max_completion_tokens = 64000`, istek zaman aşımı `1800` sn, `n = 1`) üretimini ve değerlendirme hattını yürütmek için hazırlanmıştır. Ön kayıt sözleşmesi [`data/results/model4/CRITERIA.md`](../data/results/model4/CRITERIA.md) (Bölüm 3.2 ve ölçüm öncesi düzeltme Bölüm 3.2a), API üretim betiği [`scripts/generate_api_openai.py`](../scripts/generate_api_openai.py) içindedir.
+Bu kılavuz, Hafta 12 K1 kapasite kolu olan GPT-6.2 Astra (`w12-gpt-taint-v2-r1`, `reasoning_effort = medium`, `max_completion_tokens = 64000`, istek zaman aşımı `1800` sn, `n = 1`) üretimini ve değerlendirme hattını yürütmek için hazırlanmıştır. Ön kayıt sözleşmesi [`data/results/model4/CRITERIA.md`](../data/results/model4/CRITERIA.md) (Bölüm 3.2 ve ölçüm öncesi düzeltmeler Bölüm 3.2a, 3.2b), API üretim betiği [`scripts/generate_api_openai.py`](../scripts/generate_api_openai.py) içindedir. Varsayılan erişim yolu `--route openrouter` olarak ayarlıdır (ön kayıt 3.2b).
 
 > [!IMPORTANT]
 > **Kural 1, 2 ve 6:** Üretim betiği yalnızca `data/prompts/aegis_evidence_v1_taint_v2_b6000.jsonl` (`32` satır, SHA-256 `0679dfa09e5682b3079f763cd4fc4e7b4b6ba00cfacdf4f217588cba98bcd2d8`) dosyasını okur; `data/variants/`, `data/payloads/`, `patches/`, `data/aegis.db` ve `is_test == "1"` test dosyalarını okumaz. `CRITERIA.md` içindeki ön kayıtlı ölçütler, `M >= 3` ölçüm eşiği ve `Y1` hipotezi (Bölüm 5) değiştirilmez; tüm oranlar ham `pay/payda` verilir.
 
 ---
 
-## 1. Ön Koşul
+## 1. OpenRouter erişim yolu (ön kayıt 3.2b)
 
-1. Proje kökündeki `.env` dosyasına (git dışı) İbrahim tarafından eklenir:
+1. **Anahtar (`.env`):** Proje kökündeki `.env` dosyasına (git dışı) İbrahim tarafından eklenir:
    ```env
-   OPENAI_API_KEY=<anahtar>
+   OPENROUTER_API_KEY=<anahtar>
    ```
-   API anahtarı hiçbir zaman sohbete yapıştırılmaz ve repoya yazılmaz.
-2. OpenAI API hesabında `32` üretim isteği ve `1` deneme isteği için yeterli bakiye ve hız limiti olduğu doğrulanır. Gerçekçi tahmin ~`8–20` USD; tavan (`32 × 64000` çıktı) ~`82` USD; girdi ~`1.5` USD. Koşudan önce OpenAI panelinde harcama limiti (ör. `30` USD) konur; limit dolarsa aynı komutla devam edilir.
+   API anahtarı hiçbir zaman sohbete yapıştırılmaz ve repoya yazılmaz. (Doğrudan OpenAI API yedeği `--route openai` için `OPENAI_API_KEY=<anahtar>` kullanılır.)
+2. **Sağlayıcı sabitleme ve istek sözleşmesi:** Varsayılan `--route openrouter` yolunda `https://openrouter.ai/api/v1/chat/completions` ucuna `X-OpenRouter-Metadata: enabled` başlığı ile tam olarak şu alanlar gönderilir: `model = "openai/gpt-6.2-astra"`, `reasoning = {"effort": "medium"}`, `max_tokens = 64000`, `provider = {"order": ["openai"], "allow_fallbacks": false, "require_parameters": true}`. `temperature`, `top_p`, `seed`, `n`, `max_completion_tokens`, `reasoning_effort`, `store` ve `stream` gönderilmez. Google Vertex, Azure, Amazon Bedrock ve OpenAI `fast`/`ultrafast` uç noktaları devre dışıdır. Yanıtta sunan sağlayıcı `OpenAI` değilse koşu ve probe `OpenAIError` ile durur.
+3. **Varsayılan komutlar (`--mode probe` ve `--mode run`):**
+   ```powershell
+   .venv/Scripts/python.exe scripts/generate_api_openai.py --mode probe
+   .venv/Scripts/python.exe scripts/generate_api_openai.py --mode run
+   ```
+   (Doğrudan OpenAI ucuna geçmek gerekirse her iki komuta `--route openai` eklenir; aynı çıktı dosyasında farklı `--route` kayıtları karıştırılamaz.)
+4. **Başarı tarifi:**
+   - **Probe (`data/results/model4/probe_w12-gpt.json`):** Çıkış kodu `0`, `served_provider='OpenAI'`, `api_model` dolu, `finish_reason` (`stop` beklenir), `usage` (`prompt_tokens`, `completion_tokens`, varsa `reasoning_tokens`) ve `cost` kaydedilmiş olmalıdır. `system_fingerprint` OpenRouter'dan dönmezse `null` yazılır; bu durma nedeni değildir.
+   - **Tam koşu (`data/outputs/outputs_w12-gpt-taint-v2-r1.jsonl`):** Çıkış kodu `0`, özet satırında `yazilan=32/32, eksik=0` ve toplam `cost=<...>`. Kayıtta `route: "openrouter"`, `provider: "openrouter-openai"`, `served_provider: "OpenAI"`, `cost`, `max_tokens: 64000` ve `max_completion_tokens: 64000` yer alır; düşünme metni (`reasoning`, `reasoning_details`) kaydedilmez.
+5. **Parça parça koşu ve bakiye notu:** OpenRouter hesabında bakiye azalması/harcama limiti veya ağ kesintisi olursa o ana kadar HTTP 200 dönen her kayıt anında diske (`flush` + `fsync`) yazılmış olarak korunur. Bakiye eklendikten sonra dosya silinmeden **aynı komutla** devam edilir; betik tamamlanmış `(vuln_id, 0)` kayıtlarını atlar ve yalnız eksikleri ister. Gerçekçi maliyet tahmini ~`8–20` USD, tavan (`32 × 64000` çıktı) ~`82` USD, girdi ~`1.5` USD'dir.
 
 ---
 
 ## 2. Deneme İsteği (`probe`, Ölçüm Değildir)
 
-Tam koşudan önce istem dosyasından olmayan sabit kısa bir mesajla API yapılandırması denetlenir (`model = "gpt-6.2-astra"`, `reasoning_effort = "medium"`, `max_completion_tokens = 64000`; `temperature`, `top_p`, `seed`, `n`, `max_tokens`, `store`, `stream`, `thinking` gönderilmez):
+Tam koşudan önce istem dosyasından olmayan sabit kısa bir mesajla API yapılandırması denetlenir (varsayılan `--route openrouter`; doğrudan OpenAI için `--route openai` eklenir):
 
 ```powershell
 .venv/Scripts/python.exe scripts/generate_api_openai.py --mode probe
 ```
 
 Sonuç `data/results/model4/probe_w12-gpt.json` dosyasına yazılır. Başarılı çıkış kodu `0`'dır; bakılacaklar:
-- `api_model` ve `system_fingerprint` alanları görünmeli,
-- `finish_reason` (`stop` beklenir) ve `usage` (`prompt_tokens`, `completion_tokens`) dolu olmalı,
-- varsa `reasoning_tokens` (`usage.completion_tokens_details.reasoning_tokens`) kaydedilmiş olmalı (bu modelde düşünme açık ve gizlidir; `reasoning_content` denetimi yoktur).
+- `openrouter` yolunda `served_provider='OpenAI'` olmalı (`OpenAI` dışında bir sağlayıcıysa `OpenAIError` ile durur),
+- `api_model` dolu olmalı (`system_fingerprint` varsa kaydedilir, yoksa `null` olur),
+- `finish_reason` (`stop` beklenir), `cost` ve `usage` (`prompt_tokens`, `completion_tokens`) dolu olmalı,
+- varsa `reasoning_tokens` (`usage.completion_tokens_details.reasoning_tokens`) kaydedilmiş olmalı (bu modelde düşünme metni gizlidir/kaydedilmez; `reasoning_content` denetimi yoktur).
 
 ---
 
@@ -41,17 +52,17 @@ Sonuç `data/results/model4/probe_w12-gpt.json` dosyasına yazılır. Başarıl�
 
 Her başarılı HTTP 200 yanıtı anında `data/outputs/outputs_w12-gpt-taint-v2-r1.jsonl` dosyasına yazılır (`flush` + `fsync`).
 
-**Beklenen özet satırı (başarılı tam koşu, çıkış kodu `0`):**
+**Beklenen özet satırı (başarılı tam koşu, çıkış kodu `0`, varsayılan `openrouter` yolu):**
 ```text
-OZET (w12-gpt-taint-v2-r1): yazilan=32/32, eksik=0, finish_reason=length=<n>/32, bos_yanit=<m>/32, prompt_tokens=<...>, completion_tokens=<...>, reasoning_tokens=<...>, system_fingerprints=<k> [<...>]
+OZET (w12-gpt-taint-v2-r1): yazilan=32/32, eksik=0, finish_reason=length=<n>/32, bos_yanit=<m>/32, prompt_tokens=<...>, completion_tokens=<...>, reasoning_tokens=<...>, cost=<...>, system_fingerprints=<k> [<...>]
 ```
 
 **Eksik varsa (çıkış kodu `2`):** Ağ/429/5xx hatasında aynı istem en fazla `5` kez yeniden denenir; yine başarısızsa dosyaya yazılmaz ve sonda `EKSIK (<k>): <vuln_id listesi>` basılır. Bu durumda dosya silinmeden **aynı komut** yeniden koşulur; betik tamamlanmış `(vuln_id, 0)` kayıtlarını atlar ve yalnız eksik örnekleri ister. HTTP 200 dönen hiçbir örnek bir daha gönderilmez.
 
-**Diğer davranış kuralları (`CRITERIA.md` Bölüm 3.2, 3.2a ve 3.3):**
-- İstek zaman aşımı `1800` sn'dir (ön kayıt Bölüm 3.2a); `max_completion_tokens = 64000` değeri ile uyumsuz önceki kayıtlar devam sırasında reddedilir.
-- 429 dışı 4xx hatasında koşu hemen durur (çıkış kodu `1`).
-- `api_model` değişirse koşu hemen durur; `system_fingerprint` değişimi durdurmaz, her satıra kaydedilir ve koşu sonunda farklı değerlerin sayısı ile listesi özet satırında basılır.
+**Diğer davranış kuralları (`CRITERIA.md` Bölüm 3.2, 3.2a, 3.2b ve 3.3):**
+- İstek zaman aşımı `1800` sn'dir (ön kayıt Bölüm 3.2a); `max_completion_tokens = 64000` değeri veya seçilen `--route` ile uyumsuz önceki kayıtlar devam sırasında reddedilir.
+- 429 dışı 4xx hatasında (ör. yetersiz bakiye) koşu hemen durur (çıkış kodu `1`); önceden yazılmış satırlar korunur.
+- `api_model` değişirse veya `openrouter` yolunda `served_provider` `OpenAI` değilse koşu hemen durur; `system_fingerprint` değişimi veya `null` olması durdurmaz, her satıra kaydedilir ve koşu sonunda özet satırında basılır.
 - `finish_reason=length` olan veya boş `content` dönen yanıtlar normal kayıt olarak yazılır ve yeniden istenmez.
 
 ---
