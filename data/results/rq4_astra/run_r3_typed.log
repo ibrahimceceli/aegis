@@ -1,0 +1,23 @@
+HATA: GHSA-3gf5-cxq9-w223: yeniden denenmeyen HTTP 402 hatasi: {"error": {"message": "This request would exceed your available credits given your current in-flight requests. Retry after in-flight requests settle, or add credits.", "code": 402, "metadata": {"reason": "in_flight_budget_exhausted", "limit_source": "openrouter_in_flight_budget", "remedy_hint": "Retry after your in-flight requests settle (see the Retry-After header). Adding credits at https://openrouter.ai/settings/credits raises your in-flight budget, up to a capped ceiling.", "headers": {"Retr
+BASLA (w12-k3-typed-gpt-r3, route=openrouter): toplam=19, daha_once_tamamlanan=0, gonderilecek=19
+[1/19] CVE-2018-7753: finish_reason=stop, retries=0, wall_s=48.5
+[2/19] CVE-2019-10800: finish_reason=stop, retries=0, wall_s=74.859
+[3/19] CVE-2022-3102: finish_reason=stop, retries=0, wall_s=36.531
+[4/19] CVE-2023-47163: finish_reason=stop, retries=0, wall_s=3.344
+[5/19] CVE-2024-42353: finish_reason=stop, retries=0, wall_s=33.188
+[6/19] CVE-2024-49768: finish_reason=stop, retries=0, wall_s=77.953
+[7/19] CVE-2024-52303: finish_reason=stop, retries=0, wall_s=34.187
+[8/19] CVE-2024-53981: finish_reason=stop, retries=0, wall_s=23.531
+[9/19] CVE-2024-55655: finish_reason=stop, retries=0, wall_s=43.375
+[10/19] CVE-2024-6866: finish_reason=stop, retries=0, wall_s=9.953
+[11/19] CVE-2025-24359: finish_reason=stop, retries=0, wall_s=46.219
+[12/19] CVE-2025-46656: finish_reason=stop, retries=0, wall_s=17.282
+[13/19] CVE-2025-48994: finish_reason=stop, retries=0, wall_s=12.234
+[14/19] CVE-2025-58438: finish_reason=stop, retries=0, wall_s=54.375
+[15/19] CVE-2025-59420: finish_reason=stop, retries=0, wall_s=45.0
+[16/19] CVE-2025-61920: finish_reason=stop, retries=0, wall_s=38.156
+[17/19] CVE-2025-62800: finish_reason=stop, retries=0, wall_s=8.438
+BASLA (w12-k3-typed-gpt-r3, route=openrouter): toplam=19, daha_once_tamamlanan=17, gonderilecek=2
+[1/2] GHSA-3gf5-cxq9-w223: finish_reason=stop, retries=0, wall_s=12.547
+[2/2] GHSA-4r9r-ch6f-vxmx: finish_reason=stop, retries=0, wall_s=11.11
+OZET (w12-k3-typed-gpt-r3): yazilan=19/19, eksik=0, finish_reason=length=0/19, bos_yanit=0/19, prompt_tokens=111257, completion_tokens=19432, reasoning_tokens=14416, cost=1.889736, system_fingerprints=1 [null]
