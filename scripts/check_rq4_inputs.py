@@ -22,13 +22,20 @@ from aegis import db as DB  # noqa: E402
 from aegis import pipeline as PL  # noqa: E402
 from aegis.pipeline import PipelineError  # noqa: E402
 
+DEFAULT_PROFILE = "h9"
+VALID_PROFILES: tuple[str, ...] = ("h9", "astra")
+
 CRITERIA_PATH = Path("data/results/rq4/CRITERIA.md")
 # Commit 6d5be6f'teki dondurulmuş CRITERIA.md SHA-256 özeti.
 CRITERIA_SHA256 = "b34a541dd175df3490683c52a6224dedefdfa2bea7c23bb8b0f3a142c8c4f2a8"
 
+ASTRA_CRITERIA_PATH = Path("data/results/rq4_astra/CRITERIA.md")
+ASTRA_CRITERIA_SHA256 = "5bc42cf813c9e14073063b3ac5ff9f22156829c33fcb1210f74f0bc53779bbd0"
+
 EXPECTED_VARIANT_SET = "13b4e5d2d56938796d4cc927e65b11146b8b1f510cec0ac428f504711419fde6"
 EXPECTED_ORACLE_VERSION = "v2.1"
 TUR1_REPORT_META_PATH = Path("data/results/mvp/w8-taint-v2-t0-p2/report/meta.tsv")
+ASTRA_TUR1_REPORT_META_PATH = Path("data/results/mvp/w12-gpt-taint-v2-r1/report/meta.tsv")
 CVE_58438_EXCLUSION_REL = PL.CVE_58438_EXCLUSION_REL
 CVE_58438_EXCLUSION_SHA256 = PL.CVE_58438_EXCLUSION_SHA256
 GIT_TIMEOUT_S = 10
@@ -54,6 +61,31 @@ EXPECTED_INPUTS: dict[str, str] = {
     ),
     "data/results/mvp/w8-taint-v2-t0-p2/out/meta.tsv": (
         "e14fb97148d15090203207a4537938de5676be024828af0ae062350ad5393b64"
+    ),
+}
+
+SHARED_INPUT_KEYS: tuple[str, ...] = (
+    "data/prompts/aegis_evidence_v1_taint_v2_b6000.jsonl",
+    "data/src/manifest.tsv",
+    "data/graphs/summary.tsv",
+    "data/variants/accepted/manifest.json",
+    "data/tokenizer/tokenizer.json",
+)
+ASTRA_SECTION2_KEYS: tuple[str, ...] = (
+    "data/results/mvp/w12-gpt-taint-v2-r1/report/patches.tsv",
+    "data/results/mvp/w12-gpt-taint-v2-r1/out/meta.tsv",
+    "data/outputs/outputs_w12-gpt-taint-v2-r1.jsonl",
+)
+ASTRA_EXPECTED_INPUTS: dict[str, str] = {
+    **{k: EXPECTED_INPUTS[k] for k in SHARED_INPUT_KEYS},
+    "data/results/mvp/w12-gpt-taint-v2-r1/report/patches.tsv": (
+        "d23115a4bef0324464d15a23a4336a2ad0e7216cdf7615d922e2e2f31b676ba4"
+    ),
+    "data/results/mvp/w12-gpt-taint-v2-r1/out/meta.tsv": (
+        "3d46fb181a3672deb8c2cdb941465ccb8508c6b7f39d47e4786fa0ea4f09def1"
+    ),
+    "data/outputs/outputs_w12-gpt-taint-v2-r1.jsonl": (
+        "8455e4a9fd309d63bfdaf6095464c54f5bcd29151e73104bc6614c07c4c6f8d6"
     ),
 }
 
@@ -146,10 +178,44 @@ def parse_criteria_section2(text: str) -> tuple[dict[str, str], str | None]:
     return parsed, variant_set
 
 
-def _check_criteria_drift(criteria_path: Path) -> tuple[CheckItem, str | None]:
+def _profile_config(
+    profile: str,
+) -> tuple[Path, str, dict[str, str], dict[str, str], Path, bool]:
+    if profile == "h9":
+        return (
+            CRITERIA_PATH,
+            CRITERIA_SHA256,
+            EXPECTED_INPUTS,
+            EXPECTED_INPUTS,
+            TUR1_REPORT_META_PATH,
+            True,
+        )
+    if profile == "astra":
+        sec2 = {k: ASTRA_EXPECTED_INPUTS[k] for k in ASTRA_SECTION2_KEYS if k in ASTRA_EXPECTED_INPUTS}
+        return (
+            ASTRA_CRITERIA_PATH,
+            ASTRA_CRITERIA_SHA256,
+            ASTRA_EXPECTED_INPUTS,
+            sec2,
+            ASTRA_TUR1_REPORT_META_PATH,
+            False,
+        )
+    raise PipelineError(f"desteklenmeyen profil: {profile!r}")
+
+
+def _check_criteria_drift(
+    criteria_path: Path,
+    *,
+    profile: str = DEFAULT_PROFILE,
+) -> tuple[CheckItem, str | None]:
     """CRITERIA Bölüm 2 ile betik sabitlerinin birebir eşitliğini denetler (kayma koruması)."""
-    label = f"{CRITERIA_PATH.as_posix()}#bolum2"
-    expected_desc = f"{len(EXPECTED_INPUTS)}_girdi+variant_set={EXPECTED_VARIANT_SET}"
+    c_rel, _, _, expected_sec2, _, require_variant_set = _profile_config(profile)
+    label = f"{c_rel.as_posix()}#bolum2"
+    expected_desc = (
+        f"{len(expected_sec2)}_girdi+variant_set={EXPECTED_VARIANT_SET}"
+        if require_variant_set
+        else f"{len(expected_sec2)}_girdi"
+    )
     try:
         if criteria_path.is_symlink() and not criteria_path.exists():
             return CheckItem(label=label, ok=False, expected=expected_desc, found="KIRIK_BAG"), None
@@ -171,10 +237,10 @@ def _check_criteria_drift(criteria_path: Path) -> tuple[CheckItem, str | None]:
         )
 
     diffs: list[str] = []
-    missing = sorted(set(EXPECTED_INPUTS) - set(parsed_inputs))
-    extra = sorted(set(parsed_inputs) - set(EXPECTED_INPUTS))
+    missing = sorted(set(expected_sec2) - set(parsed_inputs))
+    extra = sorted(set(parsed_inputs) - set(expected_sec2))
     changed = sorted(
-        k for k in set(EXPECTED_INPUTS) & set(parsed_inputs) if parsed_inputs[k] != EXPECTED_INPUTS[k]
+        k for k in set(expected_sec2) & set(parsed_inputs) if parsed_inputs[k] != expected_sec2[k]
     )
     if missing:
         diffs.append(f"eksik={','.join(missing)}")
@@ -182,10 +248,11 @@ def _check_criteria_drift(criteria_path: Path) -> tuple[CheckItem, str | None]:
         diffs.append(f"fazla={','.join(extra)}")
     if changed:
         diffs.append(f"farkli={','.join(changed)}")
-    if parsed_vset is None:
-        diffs.append("variant_set=EKSIK")
-    elif parsed_vset != EXPECTED_VARIANT_SET:
-        diffs.append(f"variant_set={parsed_vset}")
+    if require_variant_set:
+        if parsed_vset is None:
+            diffs.append("variant_set=EKSIK")
+        elif parsed_vset != EXPECTED_VARIANT_SET:
+            diffs.append(f"variant_set={parsed_vset}")
 
     if diffs:
         return (
@@ -195,12 +262,17 @@ def _check_criteria_drift(criteria_path: Path) -> tuple[CheckItem, str | None]:
     return CheckItem(label=label, ok=True), parsed_vset
 
 
-def _check_tur1_report_meta(root: Path, expected_variant_set: str) -> list[CheckItem]:
+def _check_tur1_report_meta(
+    root: Path,
+    expected_variant_set: str,
+    *,
+    meta_rel_path: Path = TUR1_REPORT_META_PATH,
+) -> list[CheckItem]:
     """Tur 1 report/meta.tsv içindeki variant_set ve oracle_version değerlerini denetler."""
-    meta_rel = TUR1_REPORT_META_PATH.as_posix()
+    meta_rel = meta_rel_path.as_posix()
     label_vset = f"{meta_rel}#variant_set"
     label_ov = f"{meta_rel}#oracle_version"
-    meta_path = root / TUR1_REPORT_META_PATH
+    meta_path = root / meta_rel_path
     try:
         meta = PL._read_kv_meta(meta_path, required=(), label=meta_rel)
     except PipelineError as exc:
@@ -283,23 +355,25 @@ def _check_git_clean(root: Path) -> CheckItem:
 def run_checks(
     root: Path,
     *,
+    profile: str = DEFAULT_PROFILE,
     vul4py_root: Path | None = None,
     check_git: bool = False,
 ) -> tuple[list[CheckItem], int, int]:
     """Tüm doğrulamaları ilk hatada durmadan toplar ve (öğeler, geçen, toplam) döner."""
+    c_rel, c_sha, expected_inputs, _, meta_rel_path, _ = _profile_config(profile)
     root = Path(root)
     items: list[CheckItem] = []
 
-    criteria_file = root / CRITERIA_PATH
-    items.append(_check_sha_item(CRITERIA_PATH.as_posix(), criteria_file, CRITERIA_SHA256))
-    drift_item, parsed_vset = _check_criteria_drift(criteria_file)
+    criteria_file = root / c_rel
+    items.append(_check_sha_item(c_rel.as_posix(), criteria_file, c_sha))
+    drift_item, parsed_vset = _check_criteria_drift(criteria_file, profile=profile)
     items.append(drift_item)
 
-    for rel_path, expected_sha in EXPECTED_INPUTS.items():
+    for rel_path, expected_sha in expected_inputs.items():
         items.append(_check_sha_item(rel_path, root / rel_path, expected_sha))
 
     want_vset = parsed_vset if parsed_vset is not None else EXPECTED_VARIANT_SET
-    items.extend(_check_tur1_report_meta(root, want_vset))
+    items.extend(_check_tur1_report_meta(root, want_vset, meta_rel_path=meta_rel_path))
 
     if vul4py_root is not None:
         items.append(
@@ -357,6 +431,12 @@ def format_report(items: Sequence[CheckItem], n_passed: int, n_total: int) -> li
 def _build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument(
+        "--profile",
+        default=DEFAULT_PROFILE,
+        choices=VALID_PROFILES,
+        help=f"Doğrulama profili (varsayılan: {DEFAULT_PROFILE})",
+    )
+    ap.add_argument(
         "--root",
         type=Path,
         default=ROOT,
@@ -381,6 +461,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         items, n_passed, n_total = run_checks(
             args.root,
+            profile=args.profile,
             vul4py_root=args.vul4py_root,
             check_git=args.check_git,
         )

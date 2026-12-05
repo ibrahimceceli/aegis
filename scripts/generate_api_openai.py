@@ -1,12 +1,15 @@
-"""AEGIS Hafta 12 K1 kapasite kolu (GPT-6.2 Astra, API) uretim betigi.
+"""AEGIS Hafta 12 K1 kapasite kolu ve RQ4 K3 (GPT-6.2 Astra, API) uretim betigi.
 
 Kipler (`--mode`):
-  - `probe` (varsayilan): Istem dosyasinin SHA-256 ve satir sayisini dogrular;
+  - `probe` (varsayilan): Tur 1 istem dosyasinin SHA-256 ve satir sayisini dogrular;
     istem dosyasindan olmayan sabit kisa bir mesajla API yapilandirmasini
     denetler, sonucu `probe_w12-gpt.json`'a yazar.
-  - `run`: `w12-gpt-taint-v2-r1` (`reasoning_effort=medium`, `n=1`) kolu icin
-    32 istemi sirayla secilen yol uzerinden (`openrouter` varsayilan veya
+  - `run`: Varsayilan olarak `w12-gpt-taint-v2-r1` (`reasoning_effort=medium`, `n=1`)
+    kolu icin 32 istemi sirayla secilen yol uzerinden (`openrouter` varsayilan veya
     `openai`) `/chat/completions` uc noktasina gonderir ve JSONL olarak yazar.
+  - `--k3-round {2,3} --k3-arm {typed,untyped}` (yalnizca `--mode run` ve
+    `--route openrouter`): `w12-k3-{arm}-gpt-r{t}` deneyinin tur istem dosyasini
+    dogrulayarak OpenRouter uzerinden uretim yapar.
 
 Deney butunlugu (Kural 1): Bu betik yalnizca istem dosyasini okur; baska hicbir
 veri veya degerlendirme kaynagi acilmaz.
@@ -27,16 +30,21 @@ import urllib.error
 import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Callable, Mapping, Sequence
+from typing import Any, Callable, Iterator, Mapping, Sequence
 
 try:
     from dotenv import load_dotenv as _dotenv_load
 except ImportError:  # pragma: no cover - python-dotenv opsiyonel olabilir
     _dotenv_load = None
 
-# ---- Sabitler --------------------------------------------------------------
-
 ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from aegis.generator import canonical_messages_sha256  # noqa: E402
+from aegis.k3_outputs import RECORD_FIELDS  # noqa: E402
+
+# ---- Sabitler --------------------------------------------------------------
 
 PROMPTS_FILE = Path("data/prompts/aegis_evidence_v1_taint_v2_b6000.jsonl")
 EXPECTED_PROMPTS_SHA256 = "0679dfa09e5682b3079f763cd4fc4e7b4b6ba00cfacdf4f217588cba98bcd2d8"
@@ -79,6 +87,10 @@ EVIDENCE_FIELDS: tuple[str, ...] = (
     "evidence_tau_q",
     "budget_trimmed",
 )
+
+K3_ROUNDS: tuple[int, ...] = (2, 3)
+K3_ARMS: tuple[str, ...] = ("typed", "untyped")
+K3_PROMPTS_DIR = Path("data/prompts/k3_astra")
 
 API_KEY_ENV = "OPENAI_API_KEY"
 OPENROUTER_API_KEY_ENV = "OPENROUTER_API_KEY"
@@ -225,6 +237,39 @@ def resolve_api_key(
     return key
 
 
+def k3_experiment_name(arm: str, repair_round: int) -> str:
+    """RQ4 Astra tur deney adini doner: `w12-k3-{arm}-gpt-r{t}`."""
+    if arm not in K3_ARMS:
+        raise OpenAIError(f"Gecersiz --k3-arm: {arm!r}")
+    if not _is_exact_int(repair_round) or repair_round not in K3_ROUNDS:
+        raise OpenAIError(f"Gecersiz --k3-round: {repair_round!r}")
+    return f"w12-k3-{arm}-gpt-r{repair_round}"
+
+
+def default_k3_paths(arm: str, repair_round: int) -> tuple[str, Path, Path]:
+    """K3 turu icin `(deney_adi, goreli_istem_yolu, goreli_cikti_yolu)` doner."""
+    exp = k3_experiment_name(arm, repair_round)
+    return (
+        exp,
+        K3_PROMPTS_DIR / f"{exp}.prompts.jsonl",
+        Path(f"data/outputs/outputs_{exp}.jsonl"),
+    )
+
+
+def _validate_messages(msgs: Any, ctx: str, *, strict_keys: bool = False) -> None:
+    if not isinstance(msgs, list) or not msgs:
+        raise OpenAIError(f"{ctx}: messages gecersiz")
+    for m in msgs:
+        if not isinstance(m, dict):
+            raise OpenAIError(f"{ctx}: messages gecersiz")
+        if strict_keys and set(m.keys()) != {"role", "content"}:
+            raise OpenAIError(f"{ctx}: messages gecersiz")
+        role = m.get("role")
+        content = m.get("content")
+        if not isinstance(role, str) or not role.strip() or not isinstance(content, str):
+            raise OpenAIError(f"{ctx}: messages gecersiz")
+
+
 def load_and_verify_prompts(prompts_path: Path) -> tuple[list[dict[str, Any]], str]:
     """Istem dosyasinin SHA-256 ozetini, satir sayisini ve alanlarini dogrular."""
     if not prompts_path.is_file():
@@ -256,19 +301,7 @@ def load_and_verify_prompts(prompts_path: Path) -> tuple[list[dict[str, Any]], s
         max_new = obj.get("max_new_tokens")
         if not _is_exact_int(max_new) or max_new <= 0:
             raise OpenAIError(f"{ctx}: max_new_tokens gecersiz: {max_new!r}")
-        msgs = obj.get("messages")
-        if (
-            not isinstance(msgs, list)
-            or not msgs
-            or not all(
-                isinstance(m, dict)
-                and isinstance(m.get("role"), str)
-                and m["role"].strip()
-                and isinstance(m.get("content"), str)
-                for m in msgs
-            )
-        ):
-            raise OpenAIError(f"{ctx}: messages gecersiz")
+        _validate_messages(obj.get("messages"), ctx, strict_keys=False)
         rows.append(obj)
 
     if len(rows) != EXPECTED_PROMPTS_COUNT:
@@ -277,6 +310,64 @@ def load_and_verify_prompts(prompts_path: Path) -> tuple[list[dict[str, Any]], s
             f"(beklenen={EXPECTED_PROMPTS_COUNT}, gelen={len(rows)})"
         )
     return rows, sha256
+
+
+def load_and_verify_k3_prompts(
+    prompts_path: Path,
+    *,
+    arm: str,
+    repair_round: int,
+) -> tuple[list[dict[str, Any]], dict[str, str]]:
+    """RQ4 K3 tur istem JSONL dosyasini deney, tur, kol ve kayit alanlariyla dogrular."""
+    exp_name = k3_experiment_name(arm, repair_round)
+    if not prompts_path.is_file():
+        raise OpenAIError(f"Istem dosyasi bulunamadi: {prompts_path}")
+    try:
+        text = prompts_path.read_bytes().decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise OpenAIError(f"{prompts_path}: UTF-8 okuma hatasi: {exc}") from None
+
+    rows: list[dict[str, Any]] = []
+    sha_by_vid: dict[str, str] = {}
+    for lineno, line in enumerate(text.splitlines(), start=1):
+        if not line.strip():
+            continue
+        ctx = f"{prompts_path}:{lineno}"
+        obj = _loads_strict_json(line, ctx)
+        if not isinstance(obj, dict):
+            raise OpenAIError(f"{ctx}: JSON nesnesi (dict) bekleniyor")
+        vid = obj.get("vuln_id")
+        if not isinstance(vid, str) or not vid.strip():
+            raise OpenAIError(f"{ctx}: vuln_id eksik veya bos")
+        if vid in sha_by_vid:
+            raise OpenAIError(f"{ctx}: yinelenen vuln_id: {vid}")
+        if obj.get("experiment") != exp_name:
+            raise OpenAIError(
+                f"{ctx} ({vid}): experiment={obj.get('experiment')!r} != {exp_name!r}"
+            )
+        rec_round = obj.get("round")
+        if not _is_exact_int(rec_round) or rec_round != repair_round:
+            raise OpenAIError(f"{ctx} ({vid}): round={rec_round!r} != {repair_round}")
+        if obj.get("feedback_arm") != arm:
+            raise OpenAIError(
+                f"{ctx} ({vid}): feedback_arm={obj.get('feedback_arm')!r} != {arm!r}"
+            )
+        _validate_messages(obj.get("messages"), ctx, strict_keys=True)
+        for str_field in ("prompt_version", "context_strategy"):
+            val = obj.get(str_field)
+            if not isinstance(val, str) or not val.strip():
+                raise OpenAIError(f"{ctx} ({vid}): {str_field} eksik veya bos")
+        if "context" not in obj or not isinstance(obj["context"], list):
+            raise OpenAIError(f"{ctx} ({vid}): context liste olmali")
+        missing_rec = [k for k in RECORD_FIELDS if k not in obj]
+        if missing_rec:
+            raise OpenAIError(f"{ctx} ({vid}): eksik K3 alanlari: {missing_rec}")
+        sha_by_vid[vid] = canonical_messages_sha256(obj["messages"])
+        rows.append(obj)
+
+    if not rows:
+        raise OpenAIError(f"{prompts_path}: bos tur: skipped_empty_round dosyasini kullan")
+    return rows, sha_by_vid
 
 
 def build_request_body(
@@ -586,6 +677,53 @@ def _append_jsonl_synced(
     return needs_nl
 
 
+def _iter_resume_records(
+    out_path: Path,
+    valid_vids: Mapping[str, Any],
+) -> Iterator[tuple[str, dict[str, Any], str, tuple[str, int]]]:
+    with open(out_path, encoding="utf-8") as fh:
+        for lineno, line in enumerate(fh, start=1):
+            if not line.strip():
+                continue
+            ctx = f"{out_path}:{lineno}"
+            rec = _loads_strict_json(line, ctx)
+            if not isinstance(rec, dict):
+                raise OpenAIError(f"{ctx}: JSON nesnesi (dict) bekleniyor")
+            vid = rec.get("vuln_id")
+            sample_idx = rec.get("sample_idx")
+            if (
+                not isinstance(vid, str)
+                or vid not in valid_vids
+                or not _is_exact_int(sample_idx)
+                or sample_idx != 0
+            ):
+                raise OpenAIError(
+                    f"{ctx}: devam kaydi gecersiz kimlik (vuln_id={vid!r}, sample_idx={sample_idx!r})"
+                )
+            yield ctx, rec, vid, (vid, sample_idx)
+
+
+def _check_resume_model_fp(
+    rec: Mapping[str, Any],
+    expected_api_model: Any,
+    ctx: str,
+) -> Any:
+    rec_api_model = rec.get("api_model")
+    if not isinstance(rec_api_model, str) or not rec_api_model.strip():
+        raise OpenAIError(f"{ctx}: devam kaydinda gecerli api_model yok")
+    rec_sys_fp = rec.get("system_fingerprint")
+    if rec_sys_fp is not None and not isinstance(rec_sys_fp, str):
+        raise OpenAIError(f"{ctx}: devam kaydinda gecersiz system_fingerprint")
+    if expected_api_model is _UNSET:
+        return rec_api_model
+    if rec_api_model != expected_api_model:
+        raise OpenAIError(
+            f"{ctx}: mevcut kayitlarda api_model tutarsiz "
+            f"({expected_api_model!r} != {rec_api_model!r})"
+        )
+    return expected_api_model
+
+
 def _load_resume_state(
     out_path: Path,
     expected_max_new_tokens: Mapping[str, int],
@@ -601,91 +739,112 @@ def _load_resume_state(
     if not out_path.exists():
         return done, expected_api_model, False
 
-    with open(out_path, encoding="utf-8") as fh:
-        for lineno, line in enumerate(fh, start=1):
-            if not line.strip():
-                continue
-            ctx = f"{out_path}:{lineno}"
-            rec = _loads_strict_json(line, ctx)
-            if not isinstance(rec, dict):
-                raise OpenAIError(f"{ctx}: JSON nesnesi (dict) bekleniyor")
+    for ctx, rec, vid, key in _iter_resume_records(out_path, expected_max_new_tokens):
+        if key in done:
+            raise OpenAIError(f"{ctx}: yinelenen kayit {key}")
 
-            vid = rec.get("vuln_id")
-            sample_idx = rec.get("sample_idx")
-            if (
-                not isinstance(vid, str)
-                or vid not in expected_max_new_tokens
-                or not _is_exact_int(sample_idx)
-                or sample_idx != 0
-            ):
-                raise OpenAIError(
-                    f"{ctx}: devam kaydi gecersiz kimlik (vuln_id={vid!r}, sample_idx={sample_idx!r})"
-                )
+        rec_route = rec.get("route")
+        rec_effort = rec.get("reasoning_effort")
+        rec_max_comp = rec.get("max_completion_tokens")
+        rec_max_tok = rec.get("max_tokens")
+        rec_max_new = rec.get("max_new_tokens")
+        if expected_route == ROUTE_OPENROUTER:
+            same = (
+                rec_route == ROUTE_OPENROUTER
+                and rec.get("model") == expected_model
+                and rec.get("provider") == expected_provider
+                and rec_effort == REASONING_EFFORT
+                and rec.get("temperature") is None
+                and rec.get("top_p") is None
+                and rec.get("seed") is None
+                and _is_exact_int(rec_max_comp)
+                and rec_max_comp == MAX_COMPLETION_TOKENS
+                and _is_exact_int(rec_max_tok)
+                and rec_max_tok == MAX_COMPLETION_TOKENS
+                and _is_exact_int(rec_max_new)
+                and rec_max_new == int(expected_max_new_tokens[vid])
+            )
+        else:
+            same = (
+                rec_route is None
+                and rec.get("model") == expected_model
+                and rec.get("provider") == expected_provider
+                and rec_effort == REASONING_EFFORT
+                and rec.get("temperature") is None
+                and rec.get("top_p") is None
+                and rec.get("seed") is None
+                and "max_tokens" not in rec
+                and _is_exact_int(rec_max_comp)
+                and rec_max_comp == MAX_COMPLETION_TOKENS
+                and _is_exact_int(rec_max_new)
+                and rec_max_new == int(expected_max_new_tokens[vid])
+            )
+        if not same:
+            raise OpenAIError(
+                f"{ctx}: devam uyumsuzlugu (route={rec_route!r}, model={rec.get('model')!r}, "
+                f"provider={rec.get('provider')!r}, reasoning_effort={rec_effort!r}, "
+                f"max_completion_tokens={rec_max_comp!r}, max_tokens={rec_max_tok!r}, "
+                f"max_new_tokens={rec_max_new!r})"
+            )
 
-            key = (vid, sample_idx)
-            if key in done:
-                raise OpenAIError(f"{ctx}: yinelenen kayit {key}")
+        expected_api_model = _check_resume_model_fp(rec, expected_api_model, ctx)
+        done.add(key)
 
-            rec_route = rec.get("route")
-            rec_effort = rec.get("reasoning_effort")
-            rec_max_comp = rec.get("max_completion_tokens")
-            rec_max_tok = rec.get("max_tokens")
-            rec_max_new = rec.get("max_new_tokens")
-            if expected_route == ROUTE_OPENROUTER:
-                same = (
-                    rec_route == ROUTE_OPENROUTER
-                    and rec.get("model") == expected_model
-                    and rec.get("provider") == expected_provider
-                    and rec_effort == REASONING_EFFORT
-                    and rec.get("temperature") is None
-                    and rec.get("top_p") is None
-                    and rec.get("seed") is None
-                    and _is_exact_int(rec_max_comp)
-                    and rec_max_comp == MAX_COMPLETION_TOKENS
-                    and _is_exact_int(rec_max_tok)
-                    and rec_max_tok == MAX_COMPLETION_TOKENS
-                    and _is_exact_int(rec_max_new)
-                    and rec_max_new == int(expected_max_new_tokens[vid])
-                )
-            else:
-                same = (
-                    rec_route is None
-                    and rec.get("model") == expected_model
-                    and rec.get("provider") == expected_provider
-                    and rec_effort == REASONING_EFFORT
-                    and rec.get("temperature") is None
-                    and rec.get("top_p") is None
-                    and rec.get("seed") is None
-                    and "max_tokens" not in rec
-                    and _is_exact_int(rec_max_comp)
-                    and rec_max_comp == MAX_COMPLETION_TOKENS
-                    and _is_exact_int(rec_max_new)
-                    and rec_max_new == int(expected_max_new_tokens[vid])
-                )
-            if not same:
-                raise OpenAIError(
-                    f"{ctx}: devam uyumsuzlugu (route={rec_route!r}, model={rec.get('model')!r}, "
-                    f"provider={rec.get('provider')!r}, reasoning_effort={rec_effort!r}, "
-                    f"max_completion_tokens={rec_max_comp!r}, max_tokens={rec_max_tok!r}, "
-                    f"max_new_tokens={rec_max_new!r})"
-                )
+    return done, expected_api_model, _needs_leading_newline(out_path)
 
-            rec_api_model = rec.get("api_model")
-            if not isinstance(rec_api_model, str) or not rec_api_model.strip():
-                raise OpenAIError(f"{ctx}: devam kaydinda gecerli api_model yok")
-            rec_sys_fp = rec.get("system_fingerprint")
-            if rec_sys_fp is not None and not isinstance(rec_sys_fp, str):
-                raise OpenAIError(f"{ctx}: devam kaydinda gecersiz system_fingerprint")
 
-            if expected_api_model is _UNSET:
-                expected_api_model = rec_api_model
-            elif rec_api_model != expected_api_model:
-                raise OpenAIError(
-                    f"{ctx}: mevcut kayitlarda api_model tutarsiz "
-                    f"({expected_api_model!r} != {rec_api_model!r})"
-                )
+def _load_k3_resume_state(
+    out_path: Path,
+    *,
+    expected_prompt_sha256: Mapping[str, str],
+    expected_experiment: str,
+    expected_round: int,
+    expected_arm: str,
+) -> tuple[set[tuple[str, int]], Any, bool]:
+    """K3 cikti JSONL'sini dogrular ve tamamlanmis `(vuln_id, sample_idx)` kumesini doner."""
+    done: set[tuple[str, int]] = set()
+    expected_api_model: Any = _UNSET
 
-            done.add(key)
+    if not out_path.exists():
+        return done, expected_api_model, False
+
+    for ctx, rec, vid, key in _iter_resume_records(out_path, expected_prompt_sha256):
+        if key in done:
+            raise OpenAIError(f"{ctx}: yinelenen kayit {key}")
+
+        rec_exp = rec.get("experiment")
+        rec_round = rec.get("round")
+        rec_arm = rec.get("feedback_arm")
+        rec_sha = rec.get("prompt_sha256")
+        rec_route = rec.get("route")
+        rec_max_comp = rec.get("max_completion_tokens")
+        rec_max_tok = rec.get("max_tokens")
+        same = (
+            rec_exp == expected_experiment
+            and _is_exact_int(rec_round)
+            and rec_round == expected_round
+            and rec_arm == expected_arm
+            and rec_sha == expected_prompt_sha256[vid]
+            and rec_route == ROUTE_OPENROUTER
+            and rec.get("model") == MODEL_OR
+            and rec.get("provider") == PROVIDER_OR
+            and rec.get("reasoning_effort") == REASONING_EFFORT
+            and rec.get("temperature") is None
+            and rec.get("top_p") is None
+            and rec.get("seed") is None
+            and _is_exact_int(rec_max_comp)
+            and rec_max_comp == MAX_COMPLETION_TOKENS
+            and _is_exact_int(rec_max_tok)
+            and rec_max_tok == MAX_COMPLETION_TOKENS
+        )
+        if not same:
+            raise OpenAIError(
+                f"{ctx}: devam uyumsuzlugu (experiment={rec_exp!r}, round={rec_round!r}, "
+                f"feedback_arm={rec_arm!r}, prompt_sha256={rec_sha!r}, route={rec_route!r})"
+            )
+
+        expected_api_model = _check_resume_model_fp(rec, expected_api_model, ctx)
+        done.add(key)
 
     return done, expected_api_model, _needs_leading_newline(out_path)
 
@@ -849,6 +1008,98 @@ def run_probe(
     return 0
 
 
+def _build_tur1_output_record(
+    *,
+    prompt_row: Mapping[str, Any],
+    cfg: _RouteConfig,
+    parsed: Mapping[str, Any],
+    requested_at_utc: str,
+    retries: int,
+    wall_s: float,
+) -> dict[str, Any]:
+    rec: dict[str, Any] = {
+        "vuln_id": prompt_row["vuln_id"],
+        "sample_idx": 0,
+        "model": cfg.model,
+        "api_model": parsed["api_model"],
+        "system_fingerprint": parsed["system_fingerprint"],
+        "provider": cfg.provider,
+        "prompt_version": prompt_row["prompt_version"],
+        "context_strategy": prompt_row["context_strategy"],
+        "context": prompt_row["context"],
+        "temperature": None,
+        "top_p": None,
+        "max_completion_tokens": MAX_COMPLETION_TOKENS,
+        "max_new_tokens": int(prompt_row["max_new_tokens"]),
+        "reasoning_effort": REASONING_EFFORT,
+        "seed": None,
+        "prompt_tokens": parsed["prompt_tokens"],
+        "completion_tokens": parsed["completion_tokens"],
+        "reasoning_tokens": parsed["reasoning_tokens"],
+        "finish_reason": parsed["finish_reason"],
+        "request_id": parsed["request_id"],
+        "requested_at_utc": requested_at_utc,
+        "retries": retries,
+        "wall_s": round(wall_s, 4),
+        "response": parsed["content"],
+    }
+    if cfg.route == ROUTE_OPENROUTER:
+        rec["route"] = cfg.route
+        rec["served_provider"] = parsed["served_provider"]
+        rec["cost"] = parsed["cost"]
+        rec["max_tokens"] = MAX_COMPLETION_TOKENS
+    for key in EVIDENCE_FIELDS:
+        if key in prompt_row:
+            rec[key] = prompt_row[key]
+    return rec
+
+
+def _build_k3_output_record(
+    *,
+    prompt_row: Mapping[str, Any],
+    prompt_sha256_hex: str,
+    cfg: _RouteConfig,
+    parsed: Mapping[str, Any],
+    requested_at_utc: str,
+    retries: int,
+    wall_s: float,
+) -> dict[str, Any]:
+    """Astra K3 cikti kaydi sozlesmesine birebir uyan 42 alanli kaydi kurar."""
+    rec: dict[str, Any] = {
+        "vuln_id": prompt_row["vuln_id"],
+        "sample_idx": 0,
+        "model": cfg.model,
+        "api_model": parsed["api_model"],
+        "system_fingerprint": parsed["system_fingerprint"],
+        "provider": cfg.provider,
+        "prompt_version": prompt_row["prompt_version"],
+        "context_strategy": prompt_row["context_strategy"],
+        "context": prompt_row["context"],
+        "prompt_sha256": prompt_sha256_hex,
+        "temperature": None,
+        "top_p": None,
+        "seed": None,
+        "max_tokens": MAX_COMPLETION_TOKENS,
+        "max_completion_tokens": MAX_COMPLETION_TOKENS,
+        "reasoning_effort": REASONING_EFFORT,
+        "prompt_tokens": parsed["prompt_tokens"],
+        "completion_tokens": parsed["completion_tokens"],
+        "reasoning_tokens": parsed["reasoning_tokens"],
+        "finish_reason": parsed["finish_reason"],
+        "request_id": parsed["request_id"],
+        "requested_at_utc": requested_at_utc,
+        "retries": retries,
+        "wall_s": round(wall_s, 4),
+        "route": cfg.route,
+        "served_provider": parsed["served_provider"],
+        "cost": parsed["cost"],
+        "response": parsed["content"],
+    }
+    for key in RECORD_FIELDS:
+        rec[key] = prompt_row[key]
+    return rec
+
+
 def run_production(
     *,
     prompts_path: Path,
@@ -857,25 +1108,52 @@ def run_production(
     post_json: PostJsonFn,
     sleep_fn: Callable[[float], None],
     route: str = ROUTE_OPENROUTER,
+    k3_round: int | None = None,
+    k3_arm: str | None = None,
 ) -> int:
-    """32 istemi sirayla API'ye gonderir, her yaniti aninda diske yazar."""
-    cfg = _resolve_route_config(route)
-    rows, _ = load_and_verify_prompts(prompts_path)
-    expected_max_new_tokens = {r["vuln_id"]: int(r["max_new_tokens"]) for r in rows}
+    """Istemleri sirayla API'ye gonderir, her yaniti aninda diske yazar."""
+    if (k3_round is None) != (k3_arm is None):
+        raise OpenAIError("--k3-round ve --k3-arm birlikte verilmelidir")
+    is_k3 = k3_round is not None
+    if is_k3 and route != ROUTE_OPENROUTER:
+        raise OpenAIError("--k3-round/--k3-arm yalnizca --route openrouter ile kullanilabilir")
 
-    done, expected_api_model, needs_nl = _load_resume_state(
-        out_path,
-        expected_max_new_tokens,
-        expected_route=cfg.route,
-        expected_model=cfg.model,
-        expected_provider=cfg.provider,
-    )
+    cfg = _resolve_route_config(route)
+    sha_by_vid: dict[str, str] = {}
+    if is_k3:
+        assert k3_arm is not None and k3_round is not None
+        exp_name = k3_experiment_name(k3_arm, k3_round)
+        rows, sha_by_vid = load_and_verify_k3_prompts(
+            prompts_path,
+            arm=k3_arm,
+            repair_round=k3_round,
+        )
+        done, expected_api_model, needs_nl = _load_k3_resume_state(
+            out_path,
+            expected_prompt_sha256=sha_by_vid,
+            expected_experiment=exp_name,
+            expected_round=k3_round,
+            expected_arm=k3_arm,
+        )
+        expected_total = len(rows)
+    else:
+        exp_name = TAG
+        rows, _ = load_and_verify_prompts(prompts_path)
+        expected_max_new_tokens = {r["vuln_id"]: int(r["max_new_tokens"]) for r in rows}
+        done, expected_api_model, needs_nl = _load_resume_state(
+            out_path,
+            expected_max_new_tokens,
+            expected_route=cfg.route,
+            expected_model=cfg.model,
+            expected_provider=cfg.provider,
+        )
+        expected_total = EXPECTED_PROMPTS_COUNT
 
     headers = _build_headers(api_key, cfg)
 
     todo = [r for r in rows if (r["vuln_id"], 0) not in done]
     print(
-        f"BASLA ({TAG}, route={cfg.route}): toplam={len(rows)}, "
+        f"BASLA ({exp_name}, route={cfg.route}): toplam={len(rows)}, "
         f"daha_once_tamamlanan={len(done)}, gonderilecek={len(todo)}"
     )
 
@@ -907,40 +1185,25 @@ def run_production(
                 f"{vid}: api_model degisti ({expected_api_model!r} -> {parsed['api_model']!r})"
             )
 
-        rec: dict[str, Any] = {
-            "vuln_id": vid,
-            "sample_idx": 0,
-            "model": cfg.model,
-            "api_model": parsed["api_model"],
-            "system_fingerprint": parsed["system_fingerprint"],
-            "provider": cfg.provider,
-            "prompt_version": r["prompt_version"],
-            "context_strategy": r["context_strategy"],
-            "context": r["context"],
-            "temperature": None,
-            "top_p": None,
-            "max_completion_tokens": MAX_COMPLETION_TOKENS,
-            "max_new_tokens": int(r["max_new_tokens"]),
-            "reasoning_effort": REASONING_EFFORT,
-            "seed": None,
-            "prompt_tokens": parsed["prompt_tokens"],
-            "completion_tokens": parsed["completion_tokens"],
-            "reasoning_tokens": parsed["reasoning_tokens"],
-            "finish_reason": parsed["finish_reason"],
-            "request_id": parsed["request_id"],
-            "requested_at_utc": requested_at_utc,
-            "retries": retries,
-            "wall_s": round(wall_s, 4),
-            "response": parsed["content"],
-        }
-        if cfg.route == ROUTE_OPENROUTER:
-            rec["route"] = cfg.route
-            rec["served_provider"] = parsed["served_provider"]
-            rec["cost"] = parsed["cost"]
-            rec["max_tokens"] = MAX_COMPLETION_TOKENS
-        for key in EVIDENCE_FIELDS:
-            if key in r:
-                rec[key] = r[key]
+        if is_k3:
+            rec = _build_k3_output_record(
+                prompt_row=r,
+                prompt_sha256_hex=sha_by_vid[vid],
+                cfg=cfg,
+                parsed=parsed,
+                requested_at_utc=requested_at_utc,
+                retries=retries,
+                wall_s=wall_s,
+            )
+        else:
+            rec = _build_tur1_output_record(
+                prompt_row=r,
+                cfg=cfg,
+                parsed=parsed,
+                requested_at_utc=requested_at_utc,
+                retries=retries,
+                wall_s=wall_s,
+            )
 
         needs_nl = _append_jsonl_synced(out_path, rec, needs_nl)
         done.add((vid, 0))
@@ -955,7 +1218,7 @@ def run_production(
     final_missing = [r["vuln_id"] for r in rows if (r["vuln_id"], 0) not in done]
     cost_part = f", cost={total_cost:.6f}" if cfg.route == ROUTE_OPENROUTER else ""
     print(
-        f"OZET ({TAG}): yazilan={n_rows}/{EXPECTED_PROMPTS_COUNT}, "
+        f"OZET ({exp_name}): yazilan={n_rows}/{expected_total}, "
         f"eksik={len(final_missing)}, "
         f"finish_reason=length={n_length}/{n_rows}, "
         f"bos_yanit={n_empty}/{n_rows}, "
@@ -981,7 +1244,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
         "--mode",
         choices=("probe", "run"),
         default="probe",
-        help="Calisma kipi: probe (deneme istegi) veya run (32 istem tam kosu)",
+        help="Calisma kipi: probe (deneme istegi) veya run (istem tam kosu)",
     )
     ap.add_argument(
         "--route",
@@ -990,16 +1253,29 @@ def build_arg_parser() -> argparse.ArgumentParser:
         help="API erisim yolu: openrouter (varsayilan) veya openai (dogrudan)",
     )
     ap.add_argument(
+        "--k3-round",
+        type=int,
+        choices=K3_ROUNDS,
+        default=None,
+        help="RQ4 K3 tur numarasi (2 veya 3; --k3-arm ile birlikte, yalnizca --mode run ve --route openrouter)",
+    )
+    ap.add_argument(
+        "--k3-arm",
+        choices=K3_ARMS,
+        default=None,
+        help="RQ4 K3 geri bildirim kolu (typed veya untyped; --k3-round ile birlikte)",
+    )
+    ap.add_argument(
         "--prompts",
         type=Path,
         default=None,
-        help=f"Istem JSONL yolu (varsayilan: {PROMPTS_FILE.as_posix()})",
+        help=f"Istem JSONL yolu (Tur 1 varsayilan: {PROMPTS_FILE.as_posix()})",
     )
     ap.add_argument(
         "--out",
         type=Path,
         default=None,
-        help=f"Cikti JSONL yolu (varsayilan: {DEFAULT_OUT.as_posix()})",
+        help=f"Cikti JSONL yolu (Tur 1 varsayilan: {DEFAULT_OUT.as_posix()})",
     )
     ap.add_argument(
         "--probe-out",
@@ -1025,8 +1301,21 @@ def main(
     ap = build_arg_parser()
     args = ap.parse_args(list(argv) if argv is not None else None)
 
-    prompts_path = args.prompts if args.prompts is not None else (ROOT / PROMPTS_FILE)
-    out_path = args.out if args.out is not None else (ROOT / DEFAULT_OUT)
+    if (args.k3_round is None) != (args.k3_arm is None):
+        ap.error("--k3-round ve --k3-arm birlikte verilmelidir")
+    is_k3 = args.k3_round is not None
+    if is_k3:
+        if args.mode != "run":
+            ap.error("--k3-round/--k3-arm yalnizca --mode run ile kullanilabilir")
+        if args.route != ROUTE_OPENROUTER:
+            ap.error("--k3-round/--k3-arm yalnizca --route openrouter ile kullanilabilir")
+        _, default_prompts_rel, default_out_rel = default_k3_paths(args.k3_arm, args.k3_round)
+    else:
+        default_prompts_rel = PROMPTS_FILE
+        default_out_rel = DEFAULT_OUT
+
+    prompts_path = args.prompts if args.prompts is not None else (ROOT / default_prompts_rel)
+    out_path = args.out if args.out is not None else (ROOT / default_out_rel)
     probe_out = args.probe_out if args.probe_out is not None else (ROOT / DEFAULT_PROBE_OUT)
     transport = post_json if post_json is not None else default_post_json
     sleeper = sleep_fn if sleep_fn is not None else time.sleep
@@ -1055,6 +1344,8 @@ def main(
             post_json=transport,
             sleep_fn=sleeper,
             route=cfg.route,
+            k3_round=args.k3_round,
+            k3_arm=args.k3_arm,
         )
     except (OpenAIError, OSError, ValueError, RuntimeError) as exc:
         safe_msg = redact_secrets(str(exc), _secret_candidates(resolved_key))

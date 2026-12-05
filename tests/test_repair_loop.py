@@ -44,10 +44,16 @@ def test_experiment_names():
     assert R.experiment_name("typed", 1) == "w8-taint-v2-t0-p2"
     assert R.experiment_name("typed", 2) == "w9-k3-typed-t0-r2"
     assert R.experiment_name("untyped", 3) == "w9-k3-untyped-t0-r3"
+    assert R.experiment_name("typed", 1, profile="astra") == "w12-gpt-taint-v2-r1"
+    assert R.experiment_name("typed", 2, profile="astra") == "w12-k3-typed-gpt-r2"
+    assert R.experiment_name("untyped", 3, profile="astra") == "w12-k3-untyped-gpt-r3"
+    assert R.prompts_filename("typed", 2, profile="astra") == "w12-k3-typed-gpt-r2.prompts.jsonl"
     with pytest.raises(PipelineError):
         R.experiment_name("typed", 4)
     with pytest.raises(PipelineError):
         R.experiment_name("both", 2)
+    with pytest.raises(PipelineError):
+        R.experiment_name("typed", 2, profile="unknown")
 
 
 # --------------------------------------------------------------- karar denetimi

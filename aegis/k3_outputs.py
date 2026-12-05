@@ -12,6 +12,7 @@ import json
 import math
 import re
 from collections.abc import Mapping
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -96,12 +97,90 @@ _MATCH_PROMPT_FIELDS: tuple[str, ...] = tuple(
 )
 _ENV_FIELDS: tuple[str, ...] = ("model_revision", "vllm_version", "torch_version")
 _SUMMARY_ENV_KEYS: tuple[str, ...] = ("model", *_ENV_FIELDS)
+
+ASTRA_MODEL_NAME = "openai/gpt-6.2-astra"
+ASTRA_PROVIDER = "openrouter-openai"
+ASTRA_ROUTE = "openrouter"
+ASTRA_SERVED_PROVIDER = "OpenAI"
+ASTRA_MAX_TOKENS = 64000
+ASTRA_MAX_COMPLETION_TOKENS = 64000
+ASTRA_REASONING_EFFORT = "medium"
+
+ASTRA_BASE_KEYS: frozenset[str] = frozenset({
+    "vuln_id",
+    "sample_idx",
+    "model",
+    "api_model",
+    "system_fingerprint",
+    "provider",
+    "prompt_version",
+    "context_strategy",
+    "context",
+    "prompt_sha256",
+    "temperature",
+    "top_p",
+    "seed",
+    "max_tokens",
+    "max_completion_tokens",
+    "reasoning_effort",
+    "prompt_tokens",
+    "completion_tokens",
+    "reasoning_tokens",
+    "finish_reason",
+    "request_id",
+    "requested_at_utc",
+    "retries",
+    "wall_s",
+    "route",
+    "served_provider",
+    "cost",
+    "response",
+})
+ASTRA_EXPECTED_OUTPUT_KEYS: frozenset[str] = ASTRA_BASE_KEYS | frozenset(RECORD_FIELDS)
+ASTRA_ENV_FIELDS: tuple[str, ...] = ("api_model", "served_provider", "route")
+ASTRA_SUMMARY_ENV_KEYS: tuple[str, ...] = ("model", *ASTRA_ENV_FIELDS)
+
+
+@dataclass(frozen=True)
+class _OutputProfileSpec:
+    name: str
+    model: str
+    env_fields: tuple[str, ...]
+    summary_env_keys: tuple[str, ...]
+    expected_keys: frozenset[str]
+
+
+_OUTPUT_PROFILES: dict[str, _OutputProfileSpec] = {
+    "h9": _OutputProfileSpec(
+        name="h9",
+        model=MODEL_NAME,
+        env_fields=_ENV_FIELDS,
+        summary_env_keys=_SUMMARY_ENV_KEYS,
+        expected_keys=EXPECTED_OUTPUT_KEYS,
+    ),
+    "astra": _OutputProfileSpec(
+        name="astra",
+        model=ASTRA_MODEL_NAME,
+        env_fields=ASTRA_ENV_FIELDS,
+        summary_env_keys=ASTRA_SUMMARY_ENV_KEYS,
+        expected_keys=ASTRA_EXPECTED_OUTPUT_KEYS,
+    ),
+}
+
+
+def _get_output_profile(profile: str | R.K3Profile = R.DEFAULT_PROFILE) -> _OutputProfileSpec:
+    prof = R.get_profile(profile)
+    if prof.name not in _OUTPUT_PROFILES:
+        raise PipelineError(f"desteklenmeyen cikti profili: {profile!r}")
+    return _OUTPUT_PROFILES[prof.name]
+
+
 _SHA256_HEX_RE = re.compile(r"^[0-9a-f]{64}$")
 
 
-def outputs_filename(arm: str, t: int) -> str:
-    """Kaggle çıktı JSONL dosya adı (`outputs_<deney>.jsonl`)."""
-    return f"outputs_{R.experiment_name(arm, t)}.jsonl"
+def outputs_filename(arm: str, t: int, profile: str | R.K3Profile = R.DEFAULT_PROFILE) -> str:
+    """Cikti JSONL dosya adı (`outputs_<deney>.jsonl`)."""
+    return f"outputs_{R.experiment_name(arm, t, profile=profile)}.jsonl"
 
 
 def prompt_sha256(record: Mapping[str, Any]) -> str:
@@ -168,7 +247,14 @@ def _read_jsonl_rows(path: Path, label: str) -> tuple[list[tuple[int, dict[str, 
     return rows, sha
 
 
-def _load_skipped_notice(path: Path, arm: str, t: int, exp: str) -> tuple[str, str | None]:
+def _load_skipped_notice(
+    path: Path,
+    arm: str,
+    t: int,
+    exp: str,
+    *,
+    profile: str | R.K3Profile = R.DEFAULT_PROFILE,
+) -> tuple[str, str | None]:
     raw_bytes, sha = _read_bytes_and_sha(path, "bos tur bildirimi")
     text = _decode_utf8(raw_bytes, path, "bos tur bildirimi")
     note = _loads_strict_json(text, f"{path}:1")
@@ -180,7 +266,7 @@ def _load_skipped_notice(path: Path, arm: str, t: int, exp: str) -> tuple[str, s
     extra = sorted(set(note) - SKIPPED_NOTICE_KEYS)
     if extra:
         raise PipelineError(f"{path}:1: bos tur bildiriminde fazla alanlar {extra} ({exp})")
-    want_prev_exp = R.experiment_name(arm, t - 1)
+    want_prev_exp = R.experiment_name(arm, t - 1, profile=profile)
     prev_sha = note["prev_report_sha256"]
     valid_prev_sha = prev_sha is None or (isinstance(prev_sha, str) and bool(_SHA256_HEX_RE.match(prev_sha)))
     if (
@@ -292,41 +378,17 @@ def _verify_prev_report(
     return doc_prev_sha
 
 
-def _validate_output_row(
+def _validate_common_output_fields(
     rec: Mapping[str, Any],
     prompt_row: Mapping[str, Any],
     ctx: str,
     vid: str,
     t: int,
     exp: str,
-) -> tuple[str, str, str]:
-    missing_keys = sorted(EXPECTED_OUTPUT_KEYS - set(rec))
-    if missing_keys:
-        if len(missing_keys) == 1:
-            raise PipelineError(f"{ctx} ({vid}): eksik alan {missing_keys[0]!r}")
-        raise PipelineError(f"{ctx} ({vid}): eksik alanlar {missing_keys}")
-    extra_keys = sorted(set(rec) - EXPECTED_OUTPUT_KEYS)
-    if extra_keys:
-        raise PipelineError(f"{ctx} ({vid}): fazla alanlar {extra_keys}")
-
-    if rec["model"] != MODEL_NAME:
-        raise PipelineError(f"{ctx} ({vid}): model={rec['model']!r} != {MODEL_NAME!r}")
-    if rec["provider"] != PROVIDER:
-        raise PipelineError(f"{ctx} ({vid}): provider={rec['provider']!r} != {PROVIDER!r}")
-    temp = rec["temperature"]
-    if not is_finite_real(temp) or not math.isclose(float(temp), TEMPERATURE, rel_tol=1e-9, abs_tol=1e-9):
-        raise PipelineError(f"{ctx} ({vid}): temperature={temp!r} != {TEMPERATURE!r}")
-    top_p = rec["top_p"]
-    if not is_finite_real(top_p) or not math.isclose(float(top_p), TOP_P, rel_tol=1e-9, abs_tol=1e-9):
-        raise PipelineError(f"{ctx} ({vid}): top_p={top_p!r} != {TOP_P!r}")
-    seed = rec["seed"]
-    if not _is_exact_int(seed) or seed != SEED:
-        raise PipelineError(f"{ctx} ({vid}): seed={seed!r} != {SEED!r}")
-    want_mt = prompt_row["max_new_tokens"]
-    max_tokens = rec["max_tokens"]
-    if not _is_exact_int(max_tokens) or max_tokens != want_mt:
-        raise PipelineError(f"{ctx} ({vid}): max_tokens={max_tokens!r} != {want_mt!r}")
-
+    *,
+    max_tokens: int,
+    require_length_eq_max: bool,
+) -> None:
     prompt_tokens = rec["prompt_tokens"]
     if not _is_exact_int(prompt_tokens) or prompt_tokens < 1:
         raise PipelineError(f"{ctx} ({vid}): prompt_tokens={prompt_tokens!r} >= 1 tamsayi olmali")
@@ -341,18 +403,11 @@ def _validate_output_row(
             f"{ctx} ({vid}): finish_reason={finish_reason!r} gecersiz "
             f"(beklenen: {sorted(VALID_FINISH_REASONS)})"
         )
-    if finish_reason == "length" and completion_tokens != max_tokens:
+    if require_length_eq_max and finish_reason == "length" and completion_tokens != max_tokens:
         raise PipelineError(
             f"{ctx} ({vid}): finish_reason='length' ama completion_tokens={completion_tokens} != "
             f"max_tokens={max_tokens}"
         )
-
-    batch_size = rec["batch_size"]
-    if not _is_exact_int(batch_size) or batch_size < 1:
-        raise PipelineError(f"{ctx} ({vid}): batch_size={batch_size!r} >= 1 tamsayi olmali")
-    batch_wall_s = rec["batch_wall_s"]
-    if not is_finite_real(batch_wall_s) or float(batch_wall_s) < 0.0:
-        raise PipelineError(f"{ctx} ({vid}): batch_wall_s={batch_wall_s!r} >= 0 sonlu sayi olmali")
 
     resp = rec["response"]
     if not isinstance(resp, str):
@@ -371,13 +426,138 @@ def _validate_output_row(
         if not _same_json_value(got, want):
             raise PipelineError(f"{ctx} ({vid}): {key}={got!r} != istem {want!r}")
 
+
+def _validate_h9_fields(
+    rec: Mapping[str, Any],
+    prompt_row: Mapping[str, Any],
+    ctx: str,
+    vid: str,
+    t: int,
+    exp: str,
+) -> None:
+    if rec["provider"] != PROVIDER:
+        raise PipelineError(f"{ctx} ({vid}): provider={rec['provider']!r} != {PROVIDER!r}")
+    temp = rec["temperature"]
+    if not is_finite_real(temp) or not math.isclose(float(temp), TEMPERATURE, rel_tol=1e-9, abs_tol=1e-9):
+        raise PipelineError(f"{ctx} ({vid}): temperature={temp!r} != {TEMPERATURE!r}")
+    top_p = rec["top_p"]
+    if not is_finite_real(top_p) or not math.isclose(float(top_p), TOP_P, rel_tol=1e-9, abs_tol=1e-9):
+        raise PipelineError(f"{ctx} ({vid}): top_p={top_p!r} != {TOP_P!r}")
+    seed = rec["seed"]
+    if not _is_exact_int(seed) or seed != SEED:
+        raise PipelineError(f"{ctx} ({vid}): seed={seed!r} != {SEED!r}")
+    want_mt = prompt_row["max_new_tokens"]
+    max_tokens = rec["max_tokens"]
+    if not _is_exact_int(max_tokens) or max_tokens != want_mt:
+        raise PipelineError(f"{ctx} ({vid}): max_tokens={max_tokens!r} != {want_mt!r}")
+
+    _validate_common_output_fields(
+        rec, prompt_row, ctx, vid, t, exp,
+        max_tokens=max_tokens, require_length_eq_max=True,
+    )
+
+    batch_size = rec["batch_size"]
+    if not _is_exact_int(batch_size) or batch_size < 1:
+        raise PipelineError(f"{ctx} ({vid}): batch_size={batch_size!r} >= 1 tamsayi olmali")
+    batch_wall_s = rec["batch_wall_s"]
+    if not is_finite_real(batch_wall_s) or float(batch_wall_s) < 0.0:
+        raise PipelineError(f"{ctx} ({vid}): batch_wall_s={batch_wall_s!r} >= 0 sonlu sayi olmali")
+
+
+def _validate_astra_fields(
+    rec: Mapping[str, Any],
+    prompt_row: Mapping[str, Any],
+    ctx: str,
+    vid: str,
+    t: int,
+    exp: str,
+) -> None:
+    if rec["provider"] != ASTRA_PROVIDER:
+        raise PipelineError(f"{ctx} ({vid}): provider={rec['provider']!r} != {ASTRA_PROVIDER!r}")
+    if rec["route"] != ASTRA_ROUTE:
+        raise PipelineError(f"{ctx} ({vid}): route={rec['route']!r} != {ASTRA_ROUTE!r}")
+    if rec["served_provider"] != ASTRA_SERVED_PROVIDER:
+        raise PipelineError(
+            f"{ctx} ({vid}): served_provider={rec['served_provider']!r} != {ASTRA_SERVED_PROVIDER!r}"
+        )
+    for null_field in ("temperature", "top_p", "seed"):
+        if rec[null_field] is not None:
+            raise PipelineError(f"{ctx} ({vid}): {null_field}={rec[null_field]!r} != None")
+
+    max_tokens = rec["max_tokens"]
+    if not _is_exact_int(max_tokens) or max_tokens != ASTRA_MAX_TOKENS:
+        raise PipelineError(f"{ctx} ({vid}): max_tokens={max_tokens!r} != {ASTRA_MAX_TOKENS!r}")
+    max_comp = rec["max_completion_tokens"]
+    if not _is_exact_int(max_comp) or max_comp != ASTRA_MAX_COMPLETION_TOKENS:
+        raise PipelineError(
+            f"{ctx} ({vid}): max_completion_tokens={max_comp!r} != {ASTRA_MAX_COMPLETION_TOKENS!r}"
+        )
+    if rec["reasoning_effort"] != ASTRA_REASONING_EFFORT:
+        raise PipelineError(
+            f"{ctx} ({vid}): reasoning_effort={rec['reasoning_effort']!r} != {ASTRA_REASONING_EFFORT!r}"
+        )
+
+    _validate_common_output_fields(
+        rec, prompt_row, ctx, vid, t, exp,
+        max_tokens=max_tokens, require_length_eq_max=False,
+    )
+
+    sf = rec["system_fingerprint"]
+    if sf is not None and not isinstance(sf, str):
+        raise PipelineError(f"{ctx} ({vid}): system_fingerprint str veya None olmali, gelen={type(sf).__name__}")
+    rt = rec["reasoning_tokens"]
+    if rt is not None and (not _is_exact_int(rt) or rt < 0):
+        raise PipelineError(f"{ctx} ({vid}): reasoning_tokens={rt!r} >= 0 tamsayi veya None olmali")
+    for req_str in ("request_id", "requested_at_utc"):
+        val = rec[req_str]
+        if not isinstance(val, str) or not val.strip():
+            raise PipelineError(f"{ctx} ({vid}): {req_str} bos veya gecersiz: {val!r}")
+    retries = rec["retries"]
+    if not _is_exact_int(retries) or retries < 0:
+        raise PipelineError(f"{ctx} ({vid}): retries={retries!r} >= 0 tamsayi olmali")
+    wall_s = rec["wall_s"]
+    if not is_finite_real(wall_s) or float(wall_s) < 0.0:
+        raise PipelineError(f"{ctx} ({vid}): wall_s={wall_s!r} >= 0 sonlu sayi olmali")
+    cost = rec["cost"]
+    if cost is not None and (not is_finite_real(cost) or float(cost) < 0.0):
+        raise PipelineError(f"{ctx} ({vid}): cost={cost!r} >= 0 sonlu sayi veya None olmali")
+
+
+def _validate_output_row(
+    rec: Mapping[str, Any],
+    prompt_row: Mapping[str, Any],
+    ctx: str,
+    vid: str,
+    t: int,
+    exp: str,
+    *,
+    profile: str | R.K3Profile = R.DEFAULT_PROFILE,
+) -> tuple[str, str, str]:
+    spec = _get_output_profile(profile)
+    missing_keys = sorted(spec.expected_keys - set(rec))
+    if missing_keys:
+        if len(missing_keys) == 1:
+            raise PipelineError(f"{ctx} ({vid}): eksik alan {missing_keys[0]!r}")
+        raise PipelineError(f"{ctx} ({vid}): eksik alanlar {missing_keys}")
+    extra_keys = sorted(set(rec) - spec.expected_keys)
+    if extra_keys:
+        raise PipelineError(f"{ctx} ({vid}): fazla alanlar {extra_keys}")
+
+    if rec["model"] != spec.model:
+        raise PipelineError(f"{ctx} ({vid}): model={rec['model']!r} != {spec.model!r}")
+
+    if spec.name == "h9":
+        _validate_h9_fields(rec, prompt_row, ctx, vid, t, exp)
+    else:
+        _validate_astra_fields(rec, prompt_row, ctx, vid, t, exp)
+
     env: list[str] = []
-    for field in _ENV_FIELDS:
+    for field in spec.env_fields:
         val = rec[field]
         if not isinstance(val, str) or not val.strip():
             raise PipelineError(f"{ctx} ({vid}): {field} bos veya gecersiz: {val!r}")
         env.append(val)
-    if env[1] != EXPECTED_VLLM:
+    if spec.name == "h9" and env[1] != EXPECTED_VLLM:
         raise PipelineError(f"{ctx} ({vid}): vllm_version={env[1]!r} != {EXPECTED_VLLM!r}")
     return env[0], env[1], env[2]
 
@@ -388,11 +568,14 @@ def _check_arm_outputs(
     prompts_dir: Path,
     outputs_dir: Path,
     prev_report_path: Path | None,
+    *,
+    profile: str | R.K3Profile = R.DEFAULT_PROFILE,
 ) -> tuple[dict[str, Any], tuple[Path, int, str, tuple[str, str, str]] | None]:
-    exp = R.experiment_name(arm, t)
-    prompts_path = prompts_dir / R.prompts_filename(arm, t)
+    spec = _get_output_profile(profile)
+    exp = R.experiment_name(arm, t, profile=spec.name)
+    prompts_path = prompts_dir / R.prompts_filename(arm, t, profile=spec.name)
     skipped_path = prompts_dir / f"{exp}.{SKIPPED_FILE}"
-    outputs_path = outputs_dir / outputs_filename(arm, t)
+    outputs_path = outputs_dir / outputs_filename(arm, t, profile=spec.name)
 
     has_prompts = prompts_path.exists()
     has_skipped = skipped_path.exists()
@@ -402,7 +585,7 @@ def _check_arm_outputs(
         raise PipelineError(f"{prompts_path}:1: istem paketi de bos tur bildirimi de yok ({skipped_path})")
 
     if has_skipped:
-        skipped_sha, doc_prev_sha = _load_skipped_notice(skipped_path, arm, t, exp)
+        skipped_sha, doc_prev_sha = _load_skipped_notice(skipped_path, arm, t, exp, profile=spec.name)
         prev_report_sha = _verify_prev_report(
             arm, doc_prev_sha, prev_report_path, skipped_path, kind="bildirim"
         )
@@ -462,12 +645,12 @@ def _check_arm_outputs(
     stop_count = 0
     for lineno, vid, rec in records:
         ctx = f"{outputs_path}:{lineno}"
-        row_env = _validate_output_row(rec, by_vid[vid], ctx, vid, t, exp)
+        row_env = _validate_output_row(rec, by_vid[vid], ctx, vid, t, exp, profile=spec.name)
         if arm_env is None:
             arm_env = row_env
             first_meta = (lineno, vid)
         else:
-            for field, got, want in zip(_ENV_FIELDS, row_env, arm_env):
+            for field, got, want in zip(spec.env_fields, row_env, arm_env):
                 if got != want:
                     raise PipelineError(f"{ctx} ({vid}): kol ici {field} uyusmuyor ({got!r} != {want!r})")
         if rec["finish_reason"] == "length":
@@ -481,10 +664,9 @@ def _check_arm_outputs(
         raise PipelineError(f"{outputs_path}:1: cikti kaydi bulunamadi ({exp})")
     length_vids.sort()
     empty_vids.sort()
-    model_rev, vllm_ver, torch_ver = arm_env
 
     n = len(by_vid)
-    summary = {
+    summary: dict[str, Any] = {
         "status": "ok",
         "experiment": exp,
         "n": n,
@@ -493,10 +675,8 @@ def _check_arm_outputs(
         "finish_length_vuln_ids": length_vids,
         "empty_response": len(empty_vids),
         "empty_response_vuln_ids": empty_vids,
-        "model": MODEL_NAME,
-        "model_revision": model_rev,
-        "vllm_version": vllm_ver,
-        "torch_version": torch_ver,
+        "model": spec.model,
+        **dict(zip(spec.env_fields, arm_env)),
         "prev_report_sha256": prev_report_sha,
         "prompts_sha256": prompts_sha,
         "outputs_sha256": outputs_sha,
@@ -510,7 +690,10 @@ def _check_prev_summary(
     round_env: Mapping[str, str] | None,
     arm_summaries: Mapping[str, Mapping[str, Any]],
     t: int,
+    *,
+    profile: str | R.K3Profile = R.DEFAULT_PROFILE,
 ) -> tuple[str, bool]:
+    spec = _get_output_profile(profile)
     prev_t = t - 1
     raw_bytes, prev_sha = _read_bytes_and_sha(path, "onceki ozet")
     text = _decode_utf8(raw_bytes, path, "onceki ozet")
@@ -524,9 +707,9 @@ def _check_prev_summary(
         raise PipelineError(f"{path}:1: onceki ozette 'env' alani eksik")
     prev_env = doc["env"]
     if prev_env is not None:
-        if not isinstance(prev_env, dict) or set(prev_env) != set(_SUMMARY_ENV_KEYS):
+        if not isinstance(prev_env, dict) or set(prev_env) != set(spec.summary_env_keys):
             raise PipelineError(f"{path}:1: onceki ozet 'env' alani gecersiz: {prev_env!r}")
-        for key in _SUMMARY_ENV_KEYS:
+        for key in spec.summary_env_keys:
             val = prev_env.get(key)
             if not isinstance(val, str) or not val.strip():
                 raise PipelineError(f"{path}:1: onceki ozet env.{key} bos veya gecersiz: {val!r}")
@@ -538,7 +721,7 @@ def _check_prev_summary(
         arm_info = prev_arms[arm]
         if not isinstance(arm_info, Mapping):
             raise PipelineError(f"{path}:1: onceki ozet arms.{arm} JSON nesnesi (dict) bekleniyor")
-        want_prev_exp = R.experiment_name(arm, prev_t)
+        want_prev_exp = R.experiment_name(arm, prev_t, profile=spec.name)
         if arm_info.get("experiment") != want_prev_exp:
             raise PipelineError(
                 f"{path}:1: onceki ozet arms.{arm}.experiment={arm_info.get('experiment')!r} != {want_prev_exp!r}"
@@ -562,7 +745,7 @@ def _check_prev_summary(
         want_out_sha = arm_info.get("outputs_sha256")
         if not isinstance(want_out_sha, str) or not _SHA256_HEX_RE.match(want_out_sha):
             raise PipelineError(f"{path}:1: onceki ozet arms.{arm}.outputs_sha256 gecersiz: {want_out_sha!r}")
-        r_prev_out_path = odir / outputs_filename(arm, prev_t)
+        r_prev_out_path = odir / outputs_filename(arm, prev_t, profile=spec.name)
         _, got_out_sha = _read_bytes_and_sha(r_prev_out_path, f"onceki tur ({want_prev_exp}) cikti")
         if got_out_sha != want_out_sha:
             raise PipelineError(
@@ -581,7 +764,7 @@ def _check_prev_summary(
             f"{path}:1: Tur {prev_t} ozetinde env null ama Tur {t} uretildi "
             f"(Tur {prev_t} ve Tur {t} ayni kurulumda uretilmeli)"
         )
-    for key in _SUMMARY_ENV_KEYS:
+    for key in spec.summary_env_keys:
         if prev_env[key] != round_env[key]:
             raise PipelineError(
                 f"{path}:1: Tur {prev_t} ve Tur {t} ayni kurulumda uretilmeli "
@@ -617,8 +800,10 @@ def check_outputs(
     *,
     prev_reports: Mapping[str, str | Path | None],
     prev_summary: str | Path | None = None,
+    profile: str | R.K3Profile = R.DEFAULT_PROFILE,
 ) -> dict[str, Any]:
-    """Tur t (`2` ya da `3`) için iki kolun Kaggle çıktı dosyalarını istem paketleriyle denetler."""
+    """Tur t (`2` ya da `3`) için iki kolun çıktı dosyalarını istem paketleriyle denetler."""
+    spec = _get_output_profile(profile)
     if not _is_exact_int(t) or t not in REPAIR_ROUNDS:
         raise PipelineError(f"gecersiz tur: {t!r} (2 ya da 3 olmali)")
     if prev_summary is not None and t != 3:
@@ -640,7 +825,9 @@ def check_outputs(
     arm_summaries: dict[str, dict[str, Any]] = {}
     active_envs: list[tuple[str, tuple[Path, int, str, tuple[str, str, str]]]] = []
     for arm in ARMS:
-        summary, env_info = _check_arm_outputs(arm, t, pdir, odir, norm_reports[arm])
+        summary, env_info = _check_arm_outputs(
+            arm, t, pdir, odir, norm_reports[arm], profile=spec.name
+        )
         arm_summaries[arm] = summary
         if env_info is not None:
             active_envs.append((arm, env_info))
@@ -648,7 +835,7 @@ def check_outputs(
     if len(active_envs) == 2:
         arm0, (_, _, _, env0) = active_envs[0]
         arm1, (out1, line1, vid1, env1) = active_envs[1]
-        for field, v0, v1 in zip(_ENV_FIELDS, env0, env1):
+        for field, v0, v1 in zip(spec.env_fields, env0, env1):
             if v0 != v1:
                 raise PipelineError(
                     f"{out1}:{line1} ({vid1}): kollar arasi {field} uyusmuyor ({arm0}={v0!r}, {arm1}={v1!r})"
@@ -657,12 +844,7 @@ def check_outputs(
     round_env: dict[str, str] | None = None
     if active_envs:
         _, (_, _, _, env0) = active_envs[0]
-        round_env = {
-            "model": MODEL_NAME,
-            "model_revision": env0[0],
-            "vllm_version": env0[1],
-            "torch_version": env0[2],
-        }
+        round_env = {"model": spec.model, **dict(zip(spec.env_fields, env0))}
 
     result: dict[str, Any] = {
         "round": t,
@@ -671,7 +853,9 @@ def check_outputs(
         "arms": arm_summaries,
     }
     if prev_summary is not None:
-        prev_sha, env_checked = _check_prev_summary(Path(prev_summary), odir, round_env, arm_summaries, t)
+        prev_sha, env_checked = _check_prev_summary(
+            Path(prev_summary), odir, round_env, arm_summaries, t, profile=spec.name
+        )
         result["prev_summary_sha256"] = prev_sha
         result["prev_summary_env_checked"] = env_checked
         if not env_checked:

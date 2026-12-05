@@ -1795,6 +1795,15 @@ def test_k3_outputs_mentions_no_forbidden_source():
         assert s not in names, s
 
 
+def test_outputs_filename_profiles():
+    assert KO.outputs_filename("typed", 2) == "outputs_w9-k3-typed-t0-r2.jsonl"
+    assert KO.outputs_filename("untyped", 3, profile="h9") == "outputs_w9-k3-untyped-t0-r3.jsonl"
+    assert KO.outputs_filename("typed", 2, profile="astra") == "outputs_w12-k3-typed-gpt-r2.jsonl"
+    assert KO.outputs_filename("untyped", 3, profile="astra") == "outputs_w12-k3-untyped-gpt-r3.jsonl"
+    with pytest.raises(PipelineError):
+        KO.outputs_filename("typed", 2, profile="unknown")
+
+
 def test_k3_outputs_imports_no_oracle_or_db():
     path = ROOT / "aegis" / "k3_outputs.py"
     tree = ast.parse(path.read_text(encoding="utf-8"))

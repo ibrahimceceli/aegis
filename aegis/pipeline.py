@@ -686,18 +686,50 @@ def _verify_existing_generations(
 
 
 K3_EXPERIMENT_PREFIX = "w9-k3-"
+K3_EXPERIMENT_PREFIXES: tuple[str, ...] = ("w9-k3-", "w12-k3-")
+_K3_PROFILE_BY_PREFIX: dict[str, str] = {
+    "w9-k3-": "h9",
+    "w12-k3-": "astra",
+}
+_K3_TEMPLATE_BY_PROFILE: dict[str, str] = {
+    "h9": "w9-k3-{arm}-t0-r{round_num}",
+    "astra": "w12-k3-{arm}-gpt-r{round_num}",
+}
+_K3_ENV_KEYS_BY_PROFILE: dict[str, frozenset[str]] = {
+    "h9": frozenset({"model", "model_revision", "vllm_version", "torch_version"}),
+    "astra": frozenset({"model", "api_model", "served_provider", "route"}),
+}
 _K3_ARMS: tuple[str, ...] = ("typed", "untyped")
 _K3_REPAIR_ROUNDS: tuple[int, ...] = (2, 3)
 _K3_METADATA_KEYS: tuple[str, ...] = ("experiment", "round", "feedback_arm")
 
 
-def _k3_experiment_name(arm: str, round_num: int) -> str:
+def _k3_profile_from_experiment(experiment: str) -> str:
+    for prefix, profile in _K3_PROFILE_BY_PREFIX.items():
+        if experiment.startswith(prefix):
+            return profile
+    return "h9"
+
+
+def _k3_experiment_name(
+    arm: str,
+    round_num: int,
+    profile: str | None = None,
+    *,
+    experiment: str | None = None,
+) -> str:
     """`aegis/repair_loop.py::experiment_name` ile ozdes K3 deney adi (dongusel import'u onler)."""
     if arm not in _K3_ARMS:
         raise PipelineError(f"Gecersiz K3 feedback_arm: {arm!r}")
     if isinstance(round_num, bool) or not isinstance(round_num, int) or round_num not in _K3_REPAIR_ROUNDS:
         raise PipelineError(f"Gecersiz K3 round: {round_num!r}")
-    return f"{K3_EXPERIMENT_PREFIX}{arm}-t0-r{round_num}"
+    if profile is None:
+        prof = _k3_profile_from_experiment(experiment) if experiment is not None else "h9"
+    else:
+        if profile not in _K3_TEMPLATE_BY_PROFILE:
+            raise PipelineError(f"Gecersiz K3 profile: {profile!r}")
+        prof = profile
+    return _K3_TEMPLATE_BY_PROFILE[prof].format(arm=arm, round_num=round_num)
 
 
 def _require_k3_check_summary_msg(experiment: str) -> str:
@@ -727,7 +759,7 @@ def _validate_k3_prompt_metadata(
     has_k3_meta = any(
         key in req.metadata for req in requests for key in _K3_METADATA_KEYS
     )
-    is_k3_exp = experiment.startswith(K3_EXPERIMENT_PREFIX)
+    is_k3_exp = experiment.startswith(K3_EXPERIMENT_PREFIXES)
     if not has_k3_meta and not is_k3_exp:
         return None
 
@@ -782,7 +814,7 @@ def _validate_k3_prompt_metadata(
 
     if expected_arm is None or expected_round is None:
         raise PipelineError("K3 istem listesi bos olamaz")
-    want_exp = _k3_experiment_name(expected_arm, expected_round)
+    want_exp = _k3_experiment_name(expected_arm, expected_round, experiment=experiment)
     if experiment != want_exp:
         raise PipelineError(
             f"K3 deney adi uyusmazligi: experiment={experiment!r}, "
@@ -802,7 +834,7 @@ def _validate_check_summary(
     """`check-outputs` ozetini dogrular; replay kullaniliyorsa `(replay_path, pre_sha)` doner."""
     is_replay = isinstance(generator, gen_mod.OfflineReplayGenerator)
     if check_summary is None:
-        if is_replay and experiment.startswith(K3_EXPERIMENT_PREFIX):
+        if is_replay and experiment.startswith(K3_EXPERIMENT_PREFIXES):
             raise PipelineError(_require_k3_check_summary_msg(experiment))
         return None
 
@@ -838,6 +870,21 @@ def _validate_check_summary(
         raise PipelineError(
             f"check_summary icinde 'arms' nesnesi eksik veya gecersiz: {summary_path}"
         )
+
+    if "env" in doc and doc["env"] is not None and experiment.startswith(K3_EXPERIMENT_PREFIXES):
+        prof = _k3_profile_from_experiment(experiment)
+        want_env_keys = _K3_ENV_KEYS_BY_PROFILE[prof]
+        env_obj = doc["env"]
+        if not isinstance(env_obj, Mapping) or set(env_obj) != want_env_keys:
+            raise PipelineError(
+                f"check_summary env alanlari {prof} profiliyle uyusmuyor ({summary_path})"
+            )
+        for env_key in sorted(want_env_keys):
+            env_val = env_obj.get(env_key)
+            if not isinstance(env_val, str) or not env_val.strip():
+                raise PipelineError(
+                    f"check_summary env.{env_key} bos veya gecersiz ({summary_path}): {env_val!r}"
+                )
 
     if k3_meta is not None:
         arm, round_num = k3_meta

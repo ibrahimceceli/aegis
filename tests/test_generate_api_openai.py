@@ -13,12 +13,18 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT_PATH = ROOT / "scripts" / "generate_api_openai.py"
 RUNBOOK_PATH = ROOT / "docs" / "AEGIS_model4_kosu.md"
+ASTRA_RUNBOOK_PATH = ROOT / "docs" / "AEGIS_rq4_astra_kosu.md"
 PROMPTS_SRC = ROOT / "data" / "prompts" / "aegis_evidence_v1_taint_v2_b6000.jsonl"
 
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from aegis.generator import OfflineReplayGenerator, load_prompt_jsonl  # noqa: E402
+from aegis.generator import (  # noqa: E402
+    OfflineReplayGenerator,
+    canonical_messages_sha256,
+    load_prompt_jsonl,
+)
+from aegis.k3_outputs import RECORD_FIELDS  # noqa: E402
 
 _SPEC = importlib.util.spec_from_file_location("generate_api_openai", SCRIPT_PATH)
 assert _SPEC is not None and _SPEC.loader is not None
@@ -152,13 +158,21 @@ def test_ast_and_source_leakage_guard() -> None:
     source = raw.decode("utf-8")
     tree = ast.parse(source, filename=str(SCRIPT_PATH))
 
+    allowed_aegis_imports = {
+        ("aegis.generator", "canonical_messages_sha256"),
+        ("aegis.k3_outputs", "RECORD_FIELDS"),
+    }
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             for alias in node.names:
                 assert not alias.name.startswith("aegis"), f"Yasak aegis import: {alias.name}"
         elif isinstance(node, ast.ImportFrom):
             mod_name = node.module or ""
-            assert not mod_name.startswith("aegis"), f"Yasak aegis import: {mod_name}"
+            if mod_name.startswith("aegis"):
+                for alias in node.names:
+                    assert (mod_name, alias.name) in allowed_aegis_imports, (
+                        f"Yasak aegis import: {mod_name}.{alias.name}"
+                    )
 
     str_literals = [
         node.value
@@ -194,9 +208,6 @@ def test_ast_and_source_leakage_guard() -> None:
     for name in names:
         low = name.lower()
         assert "payload" not in low and "variant" not in low and low != "pgs" and "is_test" not in low
-
-    for k3_key in ("experiment", "round", "prompt_sha256", "feedback_arm"):
-        assert k3_key not in str_literals, f"K3 anahtari betikte bulunmamali: {k3_key!r}"
 
     expected_literals = {
         "0679dfa09e5682b3079f763cd4fc4e7b4b6ba00cfacdf4f217588cba98bcd2d8",
@@ -1849,3 +1860,626 @@ def test_runbook_model4_openrouter_section() -> None:
         "--route openai",
     ):
         assert required in text, f"Kilavuzda eksik OpenRouter bolumu/bilgisi: {required}"
+
+
+# ---- 14. RQ4 Astra tur kipi (--k3-round / --k3-arm) -------------------------
+
+
+def _make_k3_prompt_rows(
+    *,
+    arm: str = "typed",
+    repair_round: int = 2,
+    count: int = 3,
+) -> list[dict[str, Any]]:
+    exp = f"w12-k3-{arm}-gpt-r{repair_round}"
+    prev_exp = "w12-gpt-taint-v2-r1" if repair_round == 2 else f"w12-k3-{arm}-gpt-r{repair_round - 1}"
+    rows: list[dict[str, Any]] = []
+    for idx in range(count):
+        vid = f"CVE-2024-000{idx + 1}"
+        rows.append(
+            {
+                "vuln_id": vid,
+                "prompt_version": "aegis-feedback-v1",
+                "context_strategy": f"k3-{arm}:taint:v2:tau90:b6000",
+                "context": [[f"pkg/mod_{idx}.py", 1, 20 + idx]],
+                "temperature": 0.0,
+                "n": 1,
+                "seed": 0,
+                "max_new_tokens": 1536,
+                "messages": [
+                    {"role": "system", "content": "You are a security repair assistant."},
+                    {"role": "user", "content": f"Fix {vid} in pkg/mod_{idx}.py (round {repair_round})"},
+                ],
+                "feedback_arm": arm,
+                "round": repair_round,
+                "experiment": exp,
+                "prev_experiment": prev_exp,
+                "prev_gen_id": 100 + idx,
+                "prev_verdict_class": "official_exploit_failed",
+                "est_prompt_tokens": 1200 + idx * 50,
+                "budget_trimmed": idx == 1,
+                "n_tur1_nodes_dropped": idx,
+                "n_added_nodes": 1 if arm == "typed" else 0,
+                "prev_report_sha256": "a" * 64,
+                "refresh_fallback": False,
+                "prev_truncated": False,
+                "feedback_truncated": idx == 2,
+            }
+        )
+    return rows
+
+
+def _write_k3_prompts(path: Path, rows: list[dict[str, Any]]) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    content = "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows)
+    path.write_text(content, encoding="utf-8", newline="\n")
+    return path
+
+
+def test_k3_request_body_matches_openrouter_and_excludes_sampling_fields(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("OPENROUTER_API_KEY", TEST_OR_API_KEY)
+    rows = _make_k3_prompt_rows(arm="typed", repair_round=2, count=2)
+    prompts_path = _write_k3_prompts(tmp_path / "k3.prompts.jsonl", rows)
+    out_path = tmp_path / "k3.out.jsonl"
+
+    transport = _RecordingTransport(
+        lambda idx, *_: (
+            200,
+            _ok_completion(
+                api_model="openai/gpt-6.2-astra-20261117",
+                top_provider="OpenAI",
+                request_id=f"k3-req-{idx}",
+            ),
+        )
+    )
+    rc = oai.main(
+        [
+            "--mode",
+            "run",
+            "--k3-round",
+            "2",
+            "--k3-arm",
+            "typed",
+            "--prompts",
+            str(prompts_path),
+            "--out",
+            str(out_path),
+            "--no-dotenv",
+        ],
+        post_json=transport,
+        sleep_fn=lambda _: None,
+    )
+    assert rc == 0
+    assert len(transport.calls) == 2
+
+    for idx, call in enumerate(transport.calls):
+        expected_body = oai.build_request_body(rows[idx]["messages"], route="openrouter")
+        assert call["body"] == expected_body
+        assert set(call["body"].keys()) == {"model", "messages", "reasoning", "max_tokens", "provider"}
+        for absent in (
+            "temperature",
+            "top_p",
+            "seed",
+            "n",
+            "max_new_tokens",
+            "max_completion_tokens",
+            "reasoning_effort",
+        ):
+            assert absent not in call["body"]
+
+
+def test_k3_run_3_rows_exact_contract_and_summary(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("OPENROUTER_API_KEY", TEST_OR_API_KEY)
+    rows = _make_k3_prompt_rows(arm="typed", repair_round=2, count=3)
+    prompts_path = _write_k3_prompts(tmp_path / "w12-k3-typed-gpt-r2.prompts.jsonl", rows)
+    out_path = tmp_path / "outputs_w12-k3-typed-gpt-r2.jsonl"
+
+    def _handler(
+        idx: int,
+        url: str,
+        headers: dict[str, str],
+        body: dict[str, Any],
+        timeout: float,
+    ) -> tuple[int, dict[str, Any]]:
+        del url, headers, body, timeout
+        if idx == 0:
+            return 200, _ok_completion(
+                content="### trunc",
+                api_model="openai/gpt-6.2-astra-20261117",
+                system_fingerprint=None,
+                finish_reason="length",
+                prompt_tokens=100,
+                completion_tokens=64000,
+                reasoning_tokens=None,
+                include_details=False,
+                cost=None,
+                top_provider="OpenAI",
+                reasoning="hidden-r",
+                include_reasoning_field=True,
+                reasoning_content="hidden-rc",
+                include_reasoning_key=True,
+                reasoning_details=[{"text": "hidden-rd"}],
+                include_reasoning_details=True,
+                request_id="k3-0",
+            )
+        return 200, _ok_completion(
+            content=f"patch-{idx}",
+            api_model="openai/gpt-6.2-astra-20261117",
+            system_fingerprint="fp_k3_1",
+            finish_reason="stop",
+            prompt_tokens=200,
+            completion_tokens=50,
+            reasoning_tokens=30,
+            cost=0.0125,
+            top_provider="OpenAI",
+            request_id=f"k3-{idx}",
+        )
+
+    capsys.readouterr()
+    rc = oai.main(
+        [
+            "--mode",
+            "run",
+            "--k3-round",
+            "2",
+            "--k3-arm",
+            "typed",
+            "--prompts",
+            str(prompts_path),
+            "--out",
+            str(out_path),
+            "--no-dotenv",
+        ],
+        post_json=_RecordingTransport(_handler),
+        sleep_fn=lambda _: None,
+    )
+    out = capsys.readouterr().out
+    assert rc == 0
+
+    raw_text = out_path.read_text(encoding="utf-8")
+    for hidden in ("hidden-r", "hidden-rc", "hidden-rd"):
+        assert hidden not in raw_text
+
+    records = _read_jsonl(out_path)
+    assert len(records) == 3
+
+    expected_base_keys = {
+        "vuln_id",
+        "sample_idx",
+        "model",
+        "api_model",
+        "system_fingerprint",
+        "provider",
+        "prompt_version",
+        "context_strategy",
+        "context",
+        "prompt_sha256",
+        "temperature",
+        "top_p",
+        "seed",
+        "max_tokens",
+        "max_completion_tokens",
+        "reasoning_effort",
+        "prompt_tokens",
+        "completion_tokens",
+        "reasoning_tokens",
+        "finish_reason",
+        "request_id",
+        "requested_at_utc",
+        "retries",
+        "wall_s",
+        "route",
+        "served_provider",
+        "cost",
+        "response",
+    }
+    expected_contract_keys = expected_base_keys | set(RECORD_FIELDS)
+    assert len(expected_contract_keys) == 42
+
+    for prompt_row, rec in zip(rows, records):
+        assert set(rec.keys()) == expected_contract_keys
+        assert rec["vuln_id"] == prompt_row["vuln_id"]
+        assert rec["sample_idx"] == 0
+        assert rec["model"] == "openai/gpt-6.2-astra"
+        assert rec["provider"] == "openrouter-openai"
+        assert rec["route"] == "openrouter"
+        assert rec["temperature"] is None
+        assert rec["top_p"] is None
+        assert rec["seed"] is None
+        assert rec["max_tokens"] == 64000
+        assert rec["max_completion_tokens"] == 64000
+        assert rec["reasoning_effort"] == "medium"
+        assert rec["prompt_version"] == prompt_row["prompt_version"]
+        assert rec["context_strategy"] == prompt_row["context_strategy"]
+        assert rec["context"] == prompt_row["context"]
+        assert rec["prompt_sha256"] == canonical_messages_sha256(prompt_row["messages"])
+        for field in RECORD_FIELDS:
+            assert rec[field] == prompt_row[field]
+        for forbidden_extra in ("max_new_tokens", "evidence_arm", "reasoning", "reasoning_content", "reasoning_details"):
+            assert forbidden_extra not in rec
+
+    assert records[0]["system_fingerprint"] is None
+    assert records[0]["reasoning_tokens"] is None
+    assert records[0]["cost"] is None
+    assert records[1]["system_fingerprint"] == "fp_k3_1"
+    assert records[1]["reasoning_tokens"] == 30
+    assert records[1]["cost"] == pytest.approx(0.0125)
+
+    assert "OZET (w12-k3-typed-gpt-r2):" in out
+    assert "yazilan=3/3" in out
+    assert "eksik=0" in out
+    assert "finish_reason=length=1/3" in out
+    assert "prompt_tokens=500" in out
+    assert "completion_tokens=64100" in out
+    assert "reasoning_tokens=60" in out
+    assert "cost=0.025000" in out
+
+
+@pytest.mark.parametrize(
+    "mutation",
+    [
+        {"experiment": "w12-k3-untyped-gpt-r2"},
+        {"round": 3},
+        {"round": True},
+        {"feedback_arm": "untyped"},
+        {"vuln_id": "CVE-2024-0001"},
+        {"messages": [{"role": "user", "content": "hi", "extra": "bad"}]},
+        {"_drop": "prev_report_sha256"},
+    ],
+)
+def test_k3_prompt_validation_rejects_mismatches_without_requests(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    mutation: dict[str, Any],
+) -> None:
+    monkeypatch.setenv("OPENROUTER_API_KEY", TEST_OR_API_KEY)
+    rows = _make_k3_prompt_rows(arm="typed", repair_round=2, count=3)
+    if "_drop" in mutation:
+        rows[1].pop(mutation["_drop"])
+    else:
+        rows[1].update(mutation)
+    prompts_path = _write_k3_prompts(tmp_path / "bad_k3.prompts.jsonl", rows)
+    out_path = tmp_path / "out_bad_k3.jsonl"
+
+    transport = _RecordingTransport()
+    capsys.readouterr()
+    rc = oai.main(
+        [
+            "--mode",
+            "run",
+            "--k3-round",
+            "2",
+            "--k3-arm",
+            "typed",
+            "--prompts",
+            str(prompts_path),
+            "--out",
+            str(out_path),
+            "--no-dotenv",
+        ],
+        post_json=transport,
+        sleep_fn=lambda _: None,
+    )
+    err = capsys.readouterr().err
+    assert rc == 1
+    assert "HATA:" in err
+    assert transport.calls == []
+    assert not out_path.exists()
+
+
+def test_k3_empty_prompts_file_fails_without_requests(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("OPENROUTER_API_KEY", TEST_OR_API_KEY)
+    empty_prompts = tmp_path / "empty.prompts.jsonl"
+    empty_prompts.write_text("", encoding="utf-8", newline="\n")
+    out_path = tmp_path / "out_empty.jsonl"
+
+    transport = _RecordingTransport()
+    capsys.readouterr()
+    rc = oai.main(
+        [
+            "--mode",
+            "run",
+            "--k3-round",
+            "2",
+            "--k3-arm",
+            "typed",
+            "--prompts",
+            str(empty_prompts),
+            "--out",
+            str(out_path),
+            "--no-dotenv",
+        ],
+        post_json=transport,
+        sleep_fn=lambda _: None,
+    )
+    err = capsys.readouterr().err
+    assert rc == 1
+    assert "bos tur: skipped_empty_round dosyasini kullan" in err
+    assert transport.calls == []
+    assert not out_path.exists()
+
+
+def test_k3_resume_partial_and_rejects_mismatch_or_corrupt_tail(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("OPENROUTER_API_KEY", TEST_OR_API_KEY)
+    rows = _make_k3_prompt_rows(arm="typed", repair_round=2, count=3)
+    prompts_path = _write_k3_prompts(tmp_path / "resume_k3.prompts.jsonl", rows)
+    out_path = tmp_path / "outputs_resume_k3.jsonl"
+
+    assert (
+        oai.main(
+            [
+                "--mode",
+                "run",
+                "--k3-round",
+                "2",
+                "--k3-arm",
+                "typed",
+                "--prompts",
+                str(prompts_path),
+                "--out",
+                str(out_path),
+                "--no-dotenv",
+            ],
+            post_json=_RecordingTransport(
+                lambda idx, *_: (
+                    200,
+                    _ok_completion(
+                        api_model="openai/gpt-6.2-astra-20261117",
+                        top_provider="OpenAI",
+                        request_id=f"r-{idx}",
+                    ),
+                )
+            ),
+            sleep_fn=lambda _: None,
+        )
+        == 0
+    )
+    all_lines = out_path.read_text(encoding="utf-8").splitlines()
+    assert len(all_lines) == 3
+
+    # 1) 1 satir mevcut (sonda \n olmadan) -> yalniz 2 istek gonderilir.
+    out_path.write_text(all_lines[0], encoding="utf-8", newline="\n")
+    transport_resume = _RecordingTransport(
+        lambda idx, *_: (
+            200,
+            _ok_completion(
+                api_model="openai/gpt-6.2-astra-20261117",
+                top_provider="OpenAI",
+                request_id=f"res-{idx}",
+            ),
+        )
+    )
+    rc_res = oai.main(
+        [
+            "--mode",
+            "run",
+            "--k3-round",
+            "2",
+            "--k3-arm",
+            "typed",
+            "--prompts",
+            str(prompts_path),
+            "--out",
+            str(out_path),
+            "--no-dotenv",
+        ],
+        post_json=transport_resume,
+        sleep_fn=lambda _: None,
+    )
+    assert rc_res == 0
+    assert len(transport_resume.calls) == 2
+    resumed_records = _read_jsonl(out_path)
+    assert len(resumed_records) == 3
+    assert [r["vuln_id"] for r in resumed_records] == [r["vuln_id"] for r in rows]
+
+    # 2) Mevcut satirda feedback_arm / experiment / round / prompt_sha256 / route uyusmazligi -> hata, istek yok.
+    for bad_mut in (
+        {"feedback_arm": "untyped"},
+        {"experiment": "w12-k3-untyped-gpt-r2"},
+        {"round": 3},
+        {"prompt_sha256": "0" * 64},
+        {"route": "openai"},
+    ):
+        rec0 = json.loads(all_lines[0])
+        rec0.update(bad_mut)
+        out_path.write_text(json.dumps(rec0, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
+        transport_bad = _RecordingTransport()
+        capsys.readouterr()
+        rc_bad = oai.main(
+            [
+                "--mode",
+                "run",
+                "--k3-round",
+                "2",
+                "--k3-arm",
+                "typed",
+                "--prompts",
+                str(prompts_path),
+                "--out",
+                str(out_path),
+                "--no-dotenv",
+            ],
+            post_json=transport_bad,
+            sleep_fn=lambda _: None,
+        )
+        err_bad = capsys.readouterr().err
+        assert rc_bad == 1
+        assert "uyumsuzlugu" in err_bad
+        assert transport_bad.calls == []
+
+    # 3) Yarim (bozuk) son satir -> hata, sessiz atlama yok.
+    out_path.write_text(all_lines[0] + '\n{"vuln_id": "CVE-2024-0002", "sampl', encoding="utf-8", newline="\n")
+    transport_corrupt = _RecordingTransport()
+    capsys.readouterr()
+    rc_corrupt = oai.main(
+        [
+            "--mode",
+            "run",
+            "--k3-round",
+            "2",
+            "--k3-arm",
+            "typed",
+            "--prompts",
+            str(prompts_path),
+            "--out",
+            str(out_path),
+            "--no-dotenv",
+        ],
+        post_json=transport_corrupt,
+        sleep_fn=lambda _: None,
+    )
+    err_corrupt = capsys.readouterr().err
+    assert rc_corrupt == 1
+    assert "bozuk JSON satiri" in err_corrupt
+    assert transport_corrupt.calls == []
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["--mode", "run", "--k3-round", "2"],
+        ["--k3-round", "2"],
+        ["--mode", "run", "--k3-arm", "typed"],
+        ["--mode", "probe", "--k3-round", "2", "--k3-arm", "typed"],
+        ["--mode", "run", "--route", "openai", "--k3-round", "2", "--k3-arm", "typed"],
+    ],
+)
+def test_k3_cli_argument_errors(
+    monkeypatch: pytest.MonkeyPatch,
+    argv: list[str],
+) -> None:
+    monkeypatch.setenv("OPENROUTER_API_KEY", TEST_OR_API_KEY)
+    monkeypatch.setenv("OPENAI_API_KEY", TEST_API_KEY)
+    transport = _RecordingTransport()
+    with pytest.raises(SystemExit) as exc_info:
+        oai.main([*argv, "--no-dotenv"], post_json=transport, sleep_fn=lambda _: None)
+    assert exc_info.value.code != 0
+    assert transport.calls == []
+
+
+def test_k3_served_provider_azure_stops_without_writing(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("OPENROUTER_API_KEY", TEST_OR_API_KEY)
+    rows = _make_k3_prompt_rows(arm="untyped", repair_round=2, count=3)
+    prompts_path = _write_k3_prompts(tmp_path / "azure_k3.prompts.jsonl", rows)
+    out_path = tmp_path / "out_azure_k3.jsonl"
+
+    transport = _RecordingTransport(
+        lambda *_: (
+            200,
+            _ok_completion(
+                api_model="openai/gpt-6.2-astra-20261117",
+                top_provider="Azure",
+            ),
+        )
+    )
+    capsys.readouterr()
+    rc = oai.main(
+        [
+            "--mode",
+            "run",
+            "--k3-round",
+            "2",
+            "--k3-arm",
+            "untyped",
+            "--prompts",
+            str(prompts_path),
+            "--out",
+            str(out_path),
+            "--no-dotenv",
+        ],
+        post_json=transport,
+        sleep_fn=lambda _: None,
+    )
+    err = capsys.readouterr().err
+    assert rc == 1
+    assert "Azure" in err
+    assert "uyumsuz" in err
+    assert len(transport.calls) == 1
+    assert not out_path.exists()
+
+
+def test_k3_default_paths_derived_from_experiment(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("OPENROUTER_API_KEY", TEST_OR_API_KEY)
+    monkeypatch.setattr(oai, "ROOT", tmp_path)
+
+    rows = _make_k3_prompt_rows(arm="untyped", repair_round=3, count=3)
+    expected_prompts = tmp_path / "data" / "prompts" / "k3_astra" / "w12-k3-untyped-gpt-r3.prompts.jsonl"
+    expected_out = tmp_path / "data" / "outputs" / "outputs_w12-k3-untyped-gpt-r3.jsonl"
+    _write_k3_prompts(expected_prompts, rows)
+
+    transport = _RecordingTransport(
+        lambda idx, *_: (
+            200,
+            _ok_completion(
+                api_model="openai/gpt-6.2-astra-20261117",
+                top_provider="OpenAI",
+                request_id=f"def-{idx}",
+            ),
+        )
+    )
+    rc = oai.main(
+        ["--mode", "run", "--k3-round", "3", "--k3-arm", "untyped", "--no-dotenv"],
+        post_json=transport,
+        sleep_fn=lambda _: None,
+    )
+    assert rc == 0
+    assert len(transport.calls) == 3
+    assert expected_out.is_file()
+    records = _read_jsonl(expected_out)
+    assert len(records) == 3
+    assert all(r["experiment"] == "w12-k3-untyped-gpt-r3" for r in records)
+
+
+def test_runbook_rq4_astra_commands_and_no_percent() -> None:
+    text = ASTRA_RUNBOOK_PATH.read_text(encoding="utf-8")
+    assert text.strip()
+    assert "%" not in text, "docs/AEGIS_rq4_astra_kosu.md icinde '%' karakteri yasak"
+    for required in (
+        "data/results/rq4_astra/CRITERIA.md",
+        "5bc42cf8",
+        "scripts/check_rq4_inputs.py --profile astra --check-git",
+        "scripts/run_repair_loop.py build-round",
+        "--profile astra",
+        "data/prompts/k3_astra",
+        "scripts/generate_api_openai.py --mode run --k3-round 2 --k3-arm typed",
+        "scripts/generate_api_openai.py --mode run --k3-round 2 --k3-arm untyped",
+        "scripts/run_repair_loop.py check-outputs",
+        "data/results/rq4_astra/check_r2.json",
+        "run_aegis_pipeline.py generate",
+        "--provider replay",
+        "--check-summary",
+        "run_aegis_pipeline.py stage-eval",
+        "run_mvp_eval.sh",
+        "run_aegis_pipeline.py ingest-eval",
+        "run_aegis_pipeline.py report",
+        "--oracle-version v2.1",
+        "w12-k3-typed-gpt-r2",
+        "w12-k3-untyped-gpt-r2",
+        "w12-k3-typed-gpt-r3",
+        "w12-k3-untyped-gpt-r3",
+        "trajectory",
+    ):
+        assert required in text, f"Kilavuzda eksik bolum/komut: {required}"

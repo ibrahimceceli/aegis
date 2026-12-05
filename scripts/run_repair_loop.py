@@ -20,6 +20,13 @@ Kullanım örnekleri:
         --round1 .../patches.tsv --round2 .../patches.tsv --round3 .../patches.tsv --out-dir data/results/rq4
     python scripts/run_repair_loop.py check-outputs --round 2 \
         --prompts-dir data/prompts/k3 --outputs-dir data/outputs --out data/results/rq4/check_r2.json
+    python scripts/run_repair_loop.py build-round --profile astra --round 2 \
+        --static-dir data/results/mvp/w12-gpt-taint-v2-r1/out/static --out-dir data/prompts/k3_astra
+    python scripts/run_repair_loop.py check-outputs --profile astra --round 2 \
+        --prompts-dir data/prompts/k3_astra --outputs-dir data/outputs --out data/results/rq4_astra/check_r2.json
+    python scripts/run_repair_loop.py trajectory --profile astra --arm typed \
+        --round1 data/results/mvp/w12-gpt-taint-v2-r1/report/patches.tsv \
+        --round2 .../patches.tsv --round3 .../patches.tsv --out-dir data/results/rq4_astra
 """
 from __future__ import annotations
 
@@ -46,6 +53,7 @@ from aegis.generator import MockGenerator, response_to_patch  # noqa: E402
 from aegis.pipeline import PipelineError  # noqa: E402
 
 TUR1_DIR = ROOT / "data" / "results" / "mvp" / R.TUR1_EXPERIMENT
+PROFILE_CHOICES: tuple[str, ...] = tuple(R.PROFILES)
 DEFAULTS = {
     "db": ROOT / "data" / "aegis.db",
     "tur1_prompts": ROOT / "data" / "prompts" / "aegis_evidence_v1_taint_v2_b6000.jsonl",
@@ -351,9 +359,13 @@ def _build_parser() -> argparse.ArgumentParser:
     sub = ap.add_subparsers(dest="command", required=True)
 
     p_b = sub.add_parser("build-round", help="Tur 1..t-1 kararlarından Tur t istem paketlerini yaz")
+    p_b.add_argument("--profile", default=R.DEFAULT_PROFILE, choices=PROFILE_CHOICES,
+                     help=f"K3 deney profili (varsayılan: {R.DEFAULT_PROFILE})")
     p_b.add_argument("--round", type=int, required=True, choices=R.REPAIR_ROUNDS)
-    p_b.add_argument("--report1", type=Path, default=TUR1_DIR / "report" / "patches.tsv",
-                     help="ortak Tur 1 karar tablosu (patches.tsv)")
+    p_b.add_argument("--report1", type=Path, default=None,
+                     help=f"ortak Tur 1 karar tablosu (patches.tsv; varsayılan h9: "
+                          f"{TUR1_DIR / 'report' / 'patches.tsv'}, astra: "
+                          f"data/results/mvp/{R.PROFILES['astra'].tur1_experiment}/report/patches.tsv)")
     p_b.add_argument("--report2", action="append", default=[],
                      help="kol=yol (Tur 2 patches.tsv); --round 3 için, Tur 2'si boş geçen kolda verilmez")
     p_b.add_argument("--prev-outputs", action="append", default=[],
@@ -370,6 +382,8 @@ def _build_parser() -> argparse.ArgumentParser:
                      help="Hafta 8 generate ile aynı kalmak için varsayılan: verilmez (None)")
 
     p_t = sub.add_parser("trajectory", help="Bir kolun tur karar tablolarını yörüngeye birleştir")
+    p_t.add_argument("--profile", default=R.DEFAULT_PROFILE, choices=PROFILE_CHOICES,
+                     help=f"K3 deney profili (varsayılan: {R.DEFAULT_PROFILE})")
     p_t.add_argument("--arm", required=True, choices=R.ARMS)
     p_t.add_argument("--round1", type=Path, required=True)
     p_t.add_argument("--round2", type=Path, default=None)
@@ -378,13 +392,16 @@ def _build_parser() -> argparse.ArgumentParser:
 
     sub.add_parser("dry-run", help="Sentetik 3 tur x 2 kol kuru koşu (iki kez, bayt karşılaştırmalı)")
 
-    p_c = sub.add_parser("check-outputs", help="Kaggle Tur 2-3 çıktılarını istem paketlerine karşı denetle")
+    p_c = sub.add_parser("check-outputs", help="Tur 2-3 çıktılarını istem paketlerine karşı denetle")
+    p_c.add_argument("--profile", default=R.DEFAULT_PROFILE, choices=PROFILE_CHOICES,
+                     help=f"K3 deney profili (varsayılan: {R.DEFAULT_PROFILE})")
     p_c.add_argument("--round", type=int, required=True, choices=R.REPAIR_ROUNDS)
     p_c.add_argument("--prompts-dir", type=Path, required=True)
     p_c.add_argument("--outputs-dir", type=Path, required=True)
     p_c.add_argument("--report1", type=Path, default=None,
                      help=f"ortak Tur 1 karar tablosu (patches.tsv); yalnız --round 2 için "
-                          f"(varsayılan: {TUR1_DIR / 'report' / 'patches.tsv'})")
+                          f"(varsayılan h9: {TUR1_DIR / 'report' / 'patches.tsv'}, astra: "
+                          f"data/results/mvp/{R.PROFILES['astra'].tur1_experiment}/report/patches.tsv)")
     p_c.add_argument("--report2", action="append", default=[],
                      help="kol=yol (Tur 2 patches.tsv); yalnız --round 3 için, Tur 2'si boş geçen kolda verilmez")
     p_c.add_argument("--out", type=Path, default=None)
@@ -409,13 +426,21 @@ def round_reports(t: int, report1: Path, report2: dict[str, Path], arm: str) -> 
     return {1: report1, 2: report2.get(arm)}
 
 
+def _default_report1(profile: str) -> Path:
+    if profile == R.DEFAULT_PROFILE:
+        return TUR1_DIR / "report" / "patches.tsv"
+    prof = R.get_profile(profile)
+    return ROOT / "data" / "results" / "mvp" / prof.tur1_experiment / "report" / "patches.tsv"
+
+
 def cmd_build_round(args: argparse.Namespace) -> int:
+    report1 = args.report1 if args.report1 is not None else _default_report1(args.profile)
     report2 = _parse_arm_paths(args.report2)
     prev_outputs = _parse_arm_paths(args.prev_outputs, "--prev-outputs")
     if args.round == 2 and report2:
         raise PipelineError("--report2 yalnız --round 3 ile verilir")
     if args.round == 2 and prev_outputs:
-        # Tur 1 yanıtları Hafta 8'de ölçüldü ve sabit; Tur 2'de bağ istenmez.
+        # Tur 1 yanıtları sabit ve ölçüldü; Tur 2'de bağ istenmez.
         raise PipelineError("--prev-outputs yalnız --round 3 ile verilir")
     if args.round == 2 and args.prev_summary is not None:
         raise PipelineError("--prev-summary yalnız --round 3 ile verilir")
@@ -433,10 +458,11 @@ def cmd_build_round(args: argparse.Namespace) -> int:
             python_version=args.python_version,
         )
         plan = R.plan_round(
-            arm=arm, t=args.round, reports=round_reports(args.round, args.report1, report2, arm),
+            arm=arm, t=args.round, reports=round_reports(args.round, report1, report2, arm),
             inputs=inputs, out_dir=args.out_dir, count=count,
             prev_outputs=prev_outputs if args.round == 3 else None,
             prev_summary=args.prev_summary if args.round == 3 else None,
+            profile=args.profile,
         )
         plans.append(plan)
     for plan in plans:
@@ -459,7 +485,7 @@ def cmd_trajectory(args: argparse.Namespace) -> int:
     rounds: dict[int, Any] = {1: R.load_round_rows(args.round1)}
     for t, p in ((2, args.round2), (3, args.round3)):
         rounds[t] = R.load_round_rows(p) if p is not None else None
-    traj = R.merge_trajectory(args.arm, rounds)
+    traj = R.merge_trajectory(args.arm, rounds, profile=args.profile)
     tsv, js = R.write_trajectory(traj, args.out_dir)
     print(f"OK trajectory {args.arm}: n={traj.n} final_durable_fix={traj.summary['final_durable_fix']} "
           f"-> {tsv}, {js}")
@@ -470,7 +496,7 @@ def cmd_check_outputs(args: argparse.Namespace) -> int:
     if args.round == 2:
         if args.report2:
             raise PipelineError("--report2 yalnız --round 3 ile verilir")
-        report1 = args.report1 if args.report1 is not None else (TUR1_DIR / "report" / "patches.tsv")
+        report1 = args.report1 if args.report1 is not None else _default_report1(args.profile)
         prev_reports: dict[str, Path | None] = {arm: report1 for arm in R.ARMS}
     else:
         if args.report1 is not None:
@@ -485,6 +511,7 @@ def cmd_check_outputs(args: argparse.Namespace) -> int:
         args.outputs_dir,
         prev_reports=prev_reports,
         prev_summary=args.prev_summary,
+        profile=args.profile,
     )
     if args.out is not None and not args.overwrite and (args.out.exists() or args.out.is_symlink()):
         raise PipelineError(f"--out zaten var: {args.out}; eski ozet korunur")

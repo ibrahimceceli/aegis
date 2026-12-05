@@ -531,6 +531,20 @@ def test_real_repo_criteria_matches_constants():
     assert mod.CVE_58438_EXCLUSION_SHA256 == PL.CVE_58438_EXCLUSION_SHA256
 
 
+def test_real_repo_astra_criteria_and_shared_inputs():
+    """Gerçek depoda yalnız Astra CRITERIA.md okunur; paylaşılan 5 girdi H9 ile aynıdır."""
+    mod = _load_script()
+    for key in mod.SHARED_INPUT_KEYS:
+        assert mod.ASTRA_EXPECTED_INPUTS[key] == mod.EXPECTED_INPUTS[key]
+    criteria_file = ROOT / mod.ASTRA_CRITERIA_PATH
+    if not criteria_file.is_file():
+        pytest.skip("data/results/rq4_astra/CRITERIA.md bulunamadı")
+    raw = criteria_file.read_bytes()
+    assert _sha256(raw) == mod.ASTRA_CRITERIA_SHA256
+    drift_item, _ = mod._check_criteria_drift(criteria_file, profile="astra")
+    assert drift_item.ok
+
+
 def _docstring_constant_ids(tree: ast.AST) -> set[int]:
     ids: set[int] = set()
     for node in ast.walk(tree):

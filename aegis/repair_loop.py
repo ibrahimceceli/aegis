@@ -43,7 +43,37 @@ from aegis.generator import (
 )
 from aegis.pipeline import PipelineError
 
-TUR1_EXPERIMENT = "w8-taint-v2-t0-p2"
+@dataclass(frozen=True)
+class K3Profile:
+    """K3 onarım döngüsü deney adlandırma profili."""
+
+    name: str
+    tur1_experiment: str
+    experiment_template: str
+
+    def experiment_name(self, arm: str, t: int) -> str:
+        _check_arm(arm)
+        if t == 1:
+            return self.tur1_experiment
+        if t not in REPAIR_ROUNDS:
+            raise PipelineError(f"geçersiz tur: {t!r}")
+        return self.experiment_template.format(arm=arm, t=t)
+
+
+DEFAULT_PROFILE = "h9"
+PROFILES: dict[str, K3Profile] = {
+    "h9": K3Profile(
+        name="h9",
+        tur1_experiment="w8-taint-v2-t0-p2",
+        experiment_template="w9-k3-{arm}-t0-r{t}",
+    ),
+    "astra": K3Profile(
+        name="astra",
+        tur1_experiment="w12-gpt-taint-v2-r1",
+        experiment_template="w12-k3-{arm}-gpt-r{t}",
+    ),
+}
+TUR1_EXPERIMENT = PROFILES[DEFAULT_PROFILE].tur1_experiment
 K = 3
 REPAIR_ROUNDS = (2, 3)
 ARMS = F.ARMS
@@ -76,23 +106,28 @@ STOPPED = "terminal_stopped"
 
 # --------------------------------------------------------------------------- adlar
 
+def get_profile(profile: str | K3Profile = DEFAULT_PROFILE) -> K3Profile:
+    if isinstance(profile, K3Profile):
+        if profile.name not in PROFILES or PROFILES[profile.name] != profile:
+            raise PipelineError(f"desteklenmeyen profil: {profile!r}")
+        return profile
+    if not isinstance(profile, str) or profile not in PROFILES:
+        raise PipelineError(f"desteklenmeyen profil: {profile!r}")
+    return PROFILES[profile]
+
+
 def _check_arm(arm: str) -> None:
     if arm not in ARMS:
         raise PipelineError(f"desteklenmeyen kol: {arm!r}")
 
 
-def experiment_name(arm: str, t: int) -> str:
-    """CRITERIA 3: `w9-k3-<kol>-t0-r<t>` (t ∈ {2, 3}); Tur 1 ortak deneydir."""
-    _check_arm(arm)
-    if t == 1:
-        return TUR1_EXPERIMENT
-    if t not in REPAIR_ROUNDS:
-        raise PipelineError(f"geçersiz tur: {t!r}")
-    return f"w9-k3-{arm}-t0-r{t}"
+def experiment_name(arm: str, t: int, profile: str | K3Profile = DEFAULT_PROFILE) -> str:
+    """CRITERIA 3: profile göre K3 deney adı (t ∈ {1, 2, 3}); Tur 1 ortak deneydir."""
+    return get_profile(profile).experiment_name(arm, t)
 
 
-def prompts_filename(arm: str, t: int) -> str:
-    return f"{experiment_name(arm, t)}.prompts.jsonl"
+def prompts_filename(arm: str, t: int, profile: str | K3Profile = DEFAULT_PROFILE) -> str:
+    return f"{experiment_name(arm, t, profile=profile)}.prompts.jsonl"
 
 
 # ---------------------------------------------------------------- karar satırları
@@ -354,6 +389,8 @@ def resolve_chain(
     arm: str,
     t: int,
     reports: Mapping[int, str | Path | None],
+    *,
+    profile: str | K3Profile = DEFAULT_PROFILE,
 ) -> tuple[dict[str, dict[str, str]], list[str], str | None]:
     """Tur 1..t-1 karar tablolarını zincir olarak denetler (CRITERIA 3 üyelik kuralı).
 
@@ -361,16 +398,17 @@ def resolve_chain(
     `active(r_{s-1})` boşken `None` olabilir. Dönüş: Tur t-1 satırları (yoksa `{}`),
     Tur t'nin aktif kümesi ve Tur t-1 raporunun sha256'sı (yoksa `None`).
     """
+    prof = get_profile(profile)
     if set(reports) != set(range(1, t)):
         raise PipelineError(f"Tur {t} için Tur 1..{t - 1} raporları gerekli: {sorted(reports, key=repr)}")
     r1_path = reports[1]
     if r1_path is None:
         raise PipelineError("Tur 1 raporu zorunlu")
-    by_vid = validate_round_rows(load_round_rows(r1_path), experiment_name(arm, 1))
+    by_vid = validate_round_rows(load_round_rows(r1_path), experiment_name(arm, 1, profile=prof))
     active = active_ids(by_vid)
     sha: str | None = _sha256_file(Path(r1_path))
     for s in range(2, t):
-        exp_s = experiment_name(arm, s)
+        exp_s = experiment_name(arm, s, profile=prof)
         ps = reports[s]
         if ps is None:
             if active:
@@ -593,8 +631,10 @@ def plan_round(
     count: F.CountFn,
     prev_outputs: Mapping[str, str | Path | None] | None = None,
     prev_summary: str | Path | None = None,
+    profile: str | K3Profile = DEFAULT_PROFILE,
 ) -> RoundPlan:
     """Tur 1..t-1 kararlarından Tur t paketini kurar; diske yazmaz."""
+    prof = get_profile(profile)
     _check_arm(arm)
     if t not in REPAIR_ROUNDS:
         raise PipelineError(f"onarım turu 2 ya da 3 olmalı: {t!r}")
@@ -606,12 +646,12 @@ def plan_round(
             raise PipelineError("Tur 2 için prev_outputs verilmemeli")
         if prev_summary_path is not None:
             raise PipelineError("Tur 2 için prev_summary verilmemeli")
-    exp = experiment_name(arm, t)
-    prev_exp = experiment_name(arm, t - 1)
-    by_vid, active, prev_sha = resolve_chain(arm, t, reports)
+    exp = experiment_name(arm, t, profile=prof)
+    prev_exp = experiment_name(arm, t - 1, profile=prof)
+    by_vid, active, prev_sha = resolve_chain(arm, t, reports, profile=prof)
 
     odir = Path(out_dir)
-    prompts_path = odir / prompts_filename(arm, t)
+    prompts_path = odir / prompts_filename(arm, t, profile=prof)
     meta_path = odir / f"{exp}.{ROUND_META_FILE}"
     skipped_path = odir / f"{exp}.{SKIPPED_FILE}"
 
@@ -767,6 +807,7 @@ def build_round(
     count: F.CountFn,
     prev_outputs: Mapping[str, str | Path | None] | None = None,
     prev_summary: str | Path | None = None,
+    profile: str | K3Profile = DEFAULT_PROFILE,
 ) -> RoundResult:
     """Tur 1..t-1 kararlarından Tur t istem paketini (ya da boş tur bildirimini) yazar."""
     return write_round(
@@ -779,6 +820,7 @@ def build_round(
             count=count,
             prev_outputs=prev_outputs,
             prev_summary=prev_summary,
+            profile=profile,
         )
     )
 
@@ -796,6 +838,8 @@ class Trajectory:
 def merge_trajectory(
     arm: str,
     rounds: Mapping[int, Sequence[Mapping[str, str]] | None],
+    *,
+    profile: str | K3Profile = DEFAULT_PROFILE,
 ) -> Trajectory:
     """Tur 1–3 karar satırlarını örnek başına yörüngeye birleştirir (CRITERIA 3).
 
@@ -803,22 +847,24 @@ def merge_trajectory(
     `active(r_{t-1}) == 0` iken eksik sayılabilir. Birleştirmeden sonra her örnek
     her turda ya yeniden üretilmiş ya da `terminal_stopped` olarak taşınmıştır.
     """
+    prof = get_profile(profile)
     _check_arm(arm)
     if set(rounds) - {1, *REPAIR_ROUNDS}:
         raise PipelineError(f"beklenmeyen tur anahtarları: {sorted(rounds, key=repr)}")
     if rounds.get(1) is None:
         raise PipelineError("Tur 1 karar satırları zorunlu")
-    r1 = validate_round_rows(rounds[1], experiment_name(arm, 1))
+    exp1 = experiment_name(arm, 1, profile=prof)
+    r1 = validate_round_rows(rounds[1], exp1)
     vids = sorted(r1)
     classes: dict[str, list[str]] = {v: [r1[v]["verdict_class"]] for v in vids}
     gens: dict[str, list[str]] = {v: [r1[v]["gen_id"]] for v in vids}
     prev_active = active_ids(r1)
-    per_round: list[dict[str, Any]] = [_round_summary(1, classes, vids, prev_active, len(vids), None)]
+    per_round: list[dict[str, Any]] = [_round_summary(1, classes, vids, prev_active, len(vids), exp1)]
     transitions: dict[str, dict[str, dict[str, int]]] = {}
     skipped_rounds: list[int] = []
 
     for t in REPAIR_ROUNDS:
-        exp = experiment_name(arm, t)
+        exp = experiment_name(arm, t, profile=prof)
         rows = rounds.get(t)
         if rows is None:
             if prev_active:
@@ -861,7 +907,7 @@ def merge_trajectory(
         "arm": arm,
         "k": K,
         "n": n,
-        "experiments": [experiment_name(arm, t) for t in (1, *REPAIR_ROUNDS)],
+        "experiments": [experiment_name(arm, t, profile=prof) for t in (1, *REPAIR_ROUNDS)],
         "skipped_rounds": skipped_rounds,
         "per_round": per_round,
         "transitions": transitions,
