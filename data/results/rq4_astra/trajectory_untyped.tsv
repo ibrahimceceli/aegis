@@ -1,0 +1,33 @@
+vuln_id	class_r1	class_r2	class_r3	final_class	stop_round	gen_r1	gen_r2	gen_r3
+CVE-2018-7753	official_exploit_failed	official_exploit_failed	official_exploit_failed	official_exploit_failed		1755	1809	1850
+CVE-2019-10800	official_exploit_failed	official_exploit_failed	official_exploit_failed	official_exploit_failed		1756	1810	1851
+CVE-2021-32839	durable_fix	terminal_stopped	terminal_stopped	durable_fix	1	1757		
+CVE-2022-3102	functional_regression	functional_regression	functional_regression	functional_regression		1758	1811	1852
+CVE-2023-30608	official_exploit_failed	durable_fix	terminal_stopped	durable_fix	2	1759	1812	
+CVE-2023-47163	official_exploit_failed	official_exploit_failed	official_exploit_failed	official_exploit_failed		1760	1813	1853
+CVE-2023-6681	official_exploit_failed	plausible_unmeasured	terminal_stopped	plausible_unmeasured	2	1761	1814	
+CVE-2024-28102	plausible_unmeasured	terminal_stopped	terminal_stopped	plausible_unmeasured	1	1762		
+CVE-2024-42353	official_exploit_failed	official_exploit_failed	official_exploit_failed	official_exploit_failed		1763	1815	1854
+CVE-2024-4340	durable_fix	terminal_stopped	terminal_stopped	durable_fix	1	1764		
+CVE-2024-49768	functional_regression	official_exploit_failed	official_exploit_failed	official_exploit_failed		1765	1816	1855
+CVE-2024-52303	official_exploit_failed	official_exploit_failed	official_exploit_failed	official_exploit_failed		1766	1817	1856
+CVE-2024-53861	durable_fix	terminal_stopped	terminal_stopped	durable_fix	1	1767		
+CVE-2024-53981	functional_regression	official_exploit_failed	plausible_unmeasured	plausible_unmeasured	3	1768	1818	1857
+CVE-2024-55655	official_exploit_failed	official_exploit_failed	official_exploit_failed	official_exploit_failed		1769	1819	1858
+CVE-2024-56201	official_exploit_failed	durable_fix	terminal_stopped	durable_fix	2	1770	1820	
+CVE-2024-56326	durable_fix	terminal_stopped	terminal_stopped	durable_fix	1	1771		
+CVE-2024-6844	plausible_unmeasured	terminal_stopped	terminal_stopped	plausible_unmeasured	1	1772		
+CVE-2024-6866	official_exploit_failed	official_exploit_failed	official_exploit_failed	official_exploit_failed		1773	1821	1859
+CVE-2025-24359	official_exploit_failed	official_exploit_failed	official_exploit_failed	official_exploit_failed		1774	1822	1860
+CVE-2025-27516	durable_fix	terminal_stopped	terminal_stopped	durable_fix	1	1775		
+CVE-2025-43859	durable_fix	terminal_stopped	terminal_stopped	durable_fix	1	1776		
+CVE-2025-46656	official_exploit_failed	official_exploit_failed	official_exploit_failed	official_exploit_failed		1777	1823	1861
+CVE-2025-48994	official_exploit_failed	official_exploit_failed	official_exploit_failed	official_exploit_failed		1778	1824	1862
+CVE-2025-57804	durable_fix	terminal_stopped	terminal_stopped	durable_fix	1	1779		
+CVE-2025-58438	official_exploit_failed	official_exploit_failed	official_exploit_failed	official_exploit_failed		1780	1825	1863
+CVE-2025-59420	official_exploit_failed	official_exploit_failed	official_exploit_failed	official_exploit_failed		1781	1826	1864
+CVE-2025-59940	plausible_unmeasured	terminal_stopped	terminal_stopped	plausible_unmeasured	1	1782		
+CVE-2025-61920	official_exploit_failed	official_exploit_failed	official_exploit_failed	official_exploit_failed		1783	1827	1865
+CVE-2025-62800	official_exploit_failed	official_exploit_failed	official_exploit_failed	official_exploit_failed		1784	1828	1866
+GHSA-3gf5-cxq9-w223	official_exploit_failed	official_exploit_failed	official_exploit_failed	official_exploit_failed		1785	1829	1867
+GHSA-4r9r-ch6f-vxmx	official_exploit_failed	official_exploit_failed	official_exploit_failed	official_exploit_failed		1786	1830	1868

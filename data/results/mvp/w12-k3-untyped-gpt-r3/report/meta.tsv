@@ -1,0 +1,11 @@
+key	value
+experiment	w12-k3-untyped-gpt-r3
+oracle_version	v2.1
+variant_set	13b4e5d2d56938796d4cc927e65b11146b8b1f510cec0ac428f504711419fde6
+static_oracle_version	semgrep-1.100.0/678a59d39081
+pipeline_sha256	6403e553e20e1908433edbac6c300f6761ff99e8d8cf69c6adfd4136880ce91c
+generator_sha256	77d7399e61902c7e832e510f4553fab5c92700b3caf772e428535d2b24bd7d5f
+n_generations	19
+n_plausible	1
+n_durable	0
+n_pending	0

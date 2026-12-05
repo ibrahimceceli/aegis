@@ -1,0 +1,84 @@
+{
+  "arm": "untyped",
+  "experiments": [
+    "w12-gpt-taint-v2-r1",
+    "w12-k3-untyped-gpt-r2",
+    "w12-k3-untyped-gpt-r3"
+  ],
+  "final_counts": {
+    "durable_fix": 9,
+    "functional_regression": 1,
+    "official_exploit_failed": 17,
+    "plausible_unmeasured": 5
+  },
+  "final_durable_fix": "9/32",
+  "k": 3,
+  "n": 32,
+  "per_round": [
+    {
+      "durable_fix": "7/32",
+      "experiment": "w12-gpt-taint-v2-r1",
+      "n_active_after": "22/32",
+      "n_generated": "32/32",
+      "n_terminal_stopped": "0/32",
+      "round": 1,
+      "state_counts": {
+        "durable_fix": 7,
+        "functional_regression": 3,
+        "official_exploit_failed": 19,
+        "plausible_unmeasured": 3
+      }
+    },
+    {
+      "durable_fix": "9/32",
+      "experiment": "w12-k3-untyped-gpt-r2",
+      "n_active_after": "19/32",
+      "n_generated": "22/32",
+      "n_terminal_stopped": "10/32",
+      "round": 2,
+      "state_counts": {
+        "durable_fix": 9,
+        "functional_regression": 1,
+        "official_exploit_failed": 18,
+        "plausible_unmeasured": 4
+      }
+    },
+    {
+      "durable_fix": "9/32",
+      "experiment": "w12-k3-untyped-gpt-r3",
+      "n_active_after": "18/32",
+      "n_generated": "19/32",
+      "n_terminal_stopped": "13/32",
+      "round": 3,
+      "state_counts": {
+        "durable_fix": 9,
+        "functional_regression": 1,
+        "official_exploit_failed": 17,
+        "plausible_unmeasured": 5
+      }
+    }
+  ],
+  "skipped_rounds": [],
+  "transitions": {
+    "r1_to_r2": {
+      "functional_regression": {
+        "functional_regression": 1,
+        "official_exploit_failed": 2
+      },
+      "official_exploit_failed": {
+        "durable_fix": 2,
+        "official_exploit_failed": 16,
+        "plausible_unmeasured": 1
+      }
+    },
+    "r2_to_r3": {
+      "functional_regression": {
+        "functional_regression": 1
+      },
+      "official_exploit_failed": {
+        "official_exploit_failed": 17,
+        "plausible_unmeasured": 1
+      }
+    }
+  }
+}
