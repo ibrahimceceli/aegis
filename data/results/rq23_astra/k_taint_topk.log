@@ -1,0 +1,41 @@
+step1-4 gen=1871 mvp_w12-gpt-taint-topk-r1_a1 CVE-2021-32839 rc=0 elapsed_s=22 status=OK
+step1-4 gen=1870 mvp_w12-gpt-taint-topk-r1_a1 CVE-2019-10800 rc=0 elapsed_s=26 status=OK
+step1-4 gen=1872 mvp_w12-gpt-taint-topk-r1_a1 CVE-2022-3102 rc=0 elapsed_s=27 status=OK
+step1-4 gen=1869 mvp_w12-gpt-taint-topk-r1_a1 CVE-2018-7753 rc=0 elapsed_s=28 status=OK
+step1-4 gen=1873 mvp_w12-gpt-taint-topk-r1_a1 CVE-2023-30608 rc=0 elapsed_s=22 status=OK
+step1-4 gen=1874 mvp_w12-gpt-taint-topk-r1_a1 CVE-2023-47163 rc=0 elapsed_s=25 status=OK
+step1-4 gen=1875 mvp_w12-gpt-taint-topk-r1_a1 CVE-2023-6681 rc=0 elapsed_s=27 status=OK
+step1-4 gen=1876 mvp_w12-gpt-taint-topk-r1_a1 CVE-2024-28102 rc=0 elapsed_s=34 status=OK
+step1-4 gen=1877 mvp_w12-gpt-taint-topk-r1_a1 CVE-2024-42353 rc=0 elapsed_s=23 status=OK
+step1-4 gen=1878 mvp_w12-gpt-taint-topk-r1_a1 CVE-2024-4340 rc=0 elapsed_s=20 status=OK
+step1-4 gen=1881 mvp_w12-gpt-taint-topk-r1_a1 CVE-2024-53861 rc=0 elapsed_s=41 status=OK
+step1-4 gen=1882 mvp_w12-gpt-taint-topk-r1_a1 CVE-2024-53981 rc=0 elapsed_s=45 status=OK
+step1-4 gen=1879 mvp_w12-gpt-taint-topk-r1_a1 CVE-2024-49768 rc=0 elapsed_s=64 status=OK
+step1-4 gen=1884 mvp_w12-gpt-taint-topk-r1_a1 CVE-2024-56201 rc=0 elapsed_s=30 status=OK
+step1-4 gen=1885 mvp_w12-gpt-taint-topk-r1_a1 CVE-2024-56326 rc=0 elapsed_s=31 status=OK
+step1-4 gen=1883 mvp_w12-gpt-taint-topk-r1_a1 CVE-2024-55655 rc=0 elapsed_s=44 status=OK
+step1-4 gen=1880 mvp_w12-gpt-taint-topk-r1_a1 CVE-2024-52303 rc=0 elapsed_s=103 status=OK
+step1-4 gen=1886 mvp_w12-gpt-taint-topk-r1_a1 CVE-2024-6844 rc=0 elapsed_s=31 status=OK
+step1-4 gen=1887 mvp_w12-gpt-taint-topk-r1_a1 CVE-2024-6866 rc=0 elapsed_s=31 status=OK
+step1-4 gen=1889 mvp_w12-gpt-taint-topk-r1_a1 CVE-2025-27516 rc=0 elapsed_s=35 status=OK
+step1-4 gen=1888 mvp_w12-gpt-taint-topk-r1_a1 CVE-2025-24359 rc=0 elapsed_s=47 status=OK
+step1-4 gen=1890 mvp_w12-gpt-taint-topk-r1_a1 CVE-2025-43859 rc=0 elapsed_s=32 status=OK
+step1-4 gen=1891 mvp_w12-gpt-taint-topk-r1_a1 CVE-2025-46656 rc=0 elapsed_s=36 status=OK
+step1-4 gen=1893 mvp_w12-gpt-taint-topk-r1_a1 CVE-2025-57804 rc=0 elapsed_s=42 status=OK
+step1-4 gen=1895 mvp_w12-gpt-taint-topk-r1_a1 CVE-2025-59420 rc=0 elapsed_s=51 status=OK
+step1-4 gen=1896 mvp_w12-gpt-taint-topk-r1_a1 CVE-2025-59940 rc=0 elapsed_s=34 status=OK
+step1-4 gen=1892 mvp_w12-gpt-taint-topk-r1_a1 CVE-2025-48994 rc=0 elapsed_s=86 status=OK
+step1-4 gen=1894 mvp_w12-gpt-taint-topk-r1_a1 CVE-2025-58438 rc=0 elapsed_s=109 status=OK
+step1-4 gen=1897 mvp_w12-gpt-taint-topk-r1_a1 CVE-2025-61920 rc=0 elapsed_s=53 status=OK
+step1-4 gen=1898 mvp_w12-gpt-taint-topk-r1_a1 CVE-2025-62800 rc=0 elapsed_s=65 status=OK
+step1-4 gen=1899 mvp_w12-gpt-taint-topk-r1_a1 GHSA-3gf5-cxq9-w223 rc=0 elapsed_s=59 status=OK
+step1-4 gen=1900 mvp_w12-gpt-taint-topk-r1_a1 GHSA-4r9r-ch6f-vxmx rc=0 elapsed_s=49 status=OK
+step5 gen=1871 CVE-2021-32839 rc=0 status=OK
+step5 gen=1873 CVE-2023-30608 rc=0 status=OK
+step5 gen=1878 CVE-2024-4340 rc=0 status=OK
+step5 gen=1881 CVE-2024-53861 rc=0 status=OK
+step5 gen=1884 CVE-2024-56201 rc=0 status=OK
+step5 gen=1885 CVE-2024-56326 rc=0 status=OK
+step5 gen=1889 CVE-2025-27516 rc=0 status=OK
+step5 gen=1890 CVE-2025-43859 rc=0 status=OK
+ALL_DONE hata=0 infra=0 infra_timeout=0 infra_other=0

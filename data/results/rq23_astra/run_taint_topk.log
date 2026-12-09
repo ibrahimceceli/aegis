@@ -1,0 +1,38 @@
+HATA: CVE-2023-6681: yeniden denenmeyen HTTP 402 hatasi: {"error": {"message": "This request requires more credits, or fewer max_tokens. You requested up to 64000 tokens, but can only afford 61128. To increase, visit https://openrouter.ai/workspaces/default/keys/<REDACTED> and adjust the key's total limit", "code": 402, "metadata": {"limit_source": "openrouter_key_limit", "remedy_hint": "Raise or remove this API key's usage limit at https://openrouter.ai/workspaces/default/keys/<REDACTED>
+BASLA (w12-gpt-taint-topk-r1, route=openrouter): toplam=32, daha_once_tamamlanan=0, gonderilecek=32
+[1/32] CVE-2018-7753: finish_reason=stop, retries=0, wall_s=12.391
+[2/32] CVE-2019-10800: finish_reason=stop, retries=0, wall_s=31.922
+[3/32] CVE-2021-32839: finish_reason=stop, retries=0, wall_s=2.969
+[4/32] CVE-2022-3102: finish_reason=stop, retries=0, wall_s=65.891
+[5/32] CVE-2023-30608: finish_reason=stop, retries=0, wall_s=51.25
+[6/32] CVE-2023-47163: finish_reason=stop, retries=0, wall_s=10.531
+HATA: CVE-2025-61920: yeniden denenmeyen HTTP 402 hatasi: {"error": {"message": "This request would exceed your available credits given your current in-flight requests. Retry after in-flight requests settle, or add credits.", "code": 402, "metadata": {"reason": "in_flight_budget_exhausted", "limit_source": "openrouter_in_flight_budget", "remedy_hint": "Retry after your in-flight requests settle (see the Retry-After header). Adding credits at https://openrouter.ai/settings/credits raises your in-flight budget, up to a capped ceiling.", "headers": {"Retr
+BASLA (w12-gpt-taint-topk-r1, route=openrouter): toplam=32, daha_once_tamamlanan=6, gonderilecek=26
+[1/26] CVE-2023-6681: finish_reason=stop, retries=0, wall_s=14.25
+[2/26] CVE-2024-28102: finish_reason=stop, retries=0, wall_s=6.641
+[3/26] CVE-2024-42353: finish_reason=stop, retries=0, wall_s=34.062
+[4/26] CVE-2024-4340: finish_reason=stop, retries=0, wall_s=5.75
+[5/26] CVE-2024-49768: finish_reason=stop, retries=0, wall_s=53.719
+[6/26] CVE-2024-52303: finish_reason=stop, retries=0, wall_s=31.297
+[7/26] CVE-2024-53861: finish_reason=stop, retries=0, wall_s=2.313
+[8/26] CVE-2024-53981: finish_reason=stop, retries=0, wall_s=45.453
+[9/26] CVE-2024-55655: finish_reason=stop, retries=0, wall_s=17.578
+[10/26] CVE-2024-56201: finish_reason=stop, retries=0, wall_s=49.109
+[11/26] CVE-2024-56326: finish_reason=stop, retries=0, wall_s=22.438
+[12/26] CVE-2024-6844: finish_reason=stop, retries=0, wall_s=3.766
+[13/26] CVE-2024-6866: finish_reason=stop, retries=0, wall_s=4.171
+[14/26] CVE-2025-24359: finish_reason=stop, retries=0, wall_s=6.438
+[15/26] CVE-2025-27516: finish_reason=stop, retries=0, wall_s=2.922
+[16/26] CVE-2025-43859: finish_reason=stop, retries=0, wall_s=14.219
+[17/26] CVE-2025-46656: finish_reason=stop, retries=0, wall_s=2.953
+[18/26] CVE-2025-48994: finish_reason=stop, retries=0, wall_s=23.094
+[19/26] CVE-2025-57804: finish_reason=stop, retries=0, wall_s=21.453
+[20/26] CVE-2025-58438: finish_reason=stop, retries=0, wall_s=8.86
+[21/26] CVE-2025-59420: finish_reason=stop, retries=0, wall_s=29.094
+[22/26] CVE-2025-59940: finish_reason=stop, retries=0, wall_s=5.078
+BASLA (w12-gpt-taint-topk-r1, route=openrouter): toplam=32, daha_once_tamamlanan=28, gonderilecek=4
+[1/4] CVE-2025-61920: finish_reason=stop, retries=0, wall_s=13.235
+[2/4] CVE-2025-62800: finish_reason=stop, retries=0, wall_s=12.656
+[3/4] GHSA-3gf5-cxq9-w223: finish_reason=stop, retries=0, wall_s=3.922
+[4/4] GHSA-4r9r-ch6f-vxmx: finish_reason=stop, retries=0, wall_s=2.453
+OZET (w12-gpt-taint-topk-r1): yazilan=32/32, eksik=0, finish_reason=length=0/32, bos_yanit=0/32, prompt_tokens=171342, completion_tokens=18952, reasoning_tokens=13381, cost=2.471308, system_fingerprints=1 [null]

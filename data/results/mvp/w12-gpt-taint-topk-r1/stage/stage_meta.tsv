@@ -1,0 +1,5 @@
+key	value
+experiment	w12-gpt-taint-topk-r1
+oracle_version_target	v2.1
+jobs_tsv_sha256	ac715499c932bc43dd1ab4369878c25d7fc0b61f3340b7a281690c73987bbda1
+n_jobs	32
