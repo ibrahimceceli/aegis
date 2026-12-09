@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import ast
+from dataclasses import replace
+import hashlib
 import importlib.util
 import json
 import sys
@@ -14,6 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SCRIPT_PATH = ROOT / "scripts" / "generate_api_openai.py"
 RUNBOOK_PATH = ROOT / "docs" / "AEGIS_model4_kosu.md"
 ASTRA_RUNBOOK_PATH = ROOT / "docs" / "AEGIS_rq4_astra_kosu.md"
+RQ23_RUNBOOK_PATH = ROOT / "docs" / "AEGIS_rq23_astra_kosu.md"
 PROMPTS_SRC = ROOT / "data" / "prompts" / "aegis_evidence_v1_taint_v2_b6000.jsonl"
 
 if str(ROOT) not in sys.path:
@@ -2481,5 +2484,637 @@ def test_runbook_rq4_astra_commands_and_no_percent() -> None:
         "w12-k3-typed-gpt-r3",
         "w12-k3-untyped-gpt-r3",
         "trajectory",
+    ):
+        assert required in text, f"Kilavuzda eksik bolum/komut: {required}"
+
+
+# ---- 15. RQ2/RQ3 Astra kollari (--evidence-arm) ----------------------------
+
+
+def _make_evidence_prompt_rows(
+    *,
+    count: int = 32,
+    empty_indices: set[int] | None = None,
+    include_evidence_fields: bool = True,
+    evidence_arm: str = "loc",
+    evidence_selector: str = "naive",
+    evidence_budget: int = 6000,
+    evidence_tau_q: int | None = None,
+) -> list[dict[str, Any]]:
+    empty_set = empty_indices or set()
+    rows: list[dict[str, Any]] = []
+    for idx in range(count):
+        vid = f"CVE-2024-{1000 + idx}"
+        is_empty = idx in empty_set
+        strategy = "empty" if is_empty else f"{evidence_arm}:{evidence_selector}:b{evidence_budget}"
+        context: list[Any] = [] if is_empty else [[f"pkg/mod_{idx}.py", 1, 20 + idx]]
+        row: dict[str, Any] = {
+            "vuln_id": vid,
+            "prompt_version": "aegis-evidence-v1",
+            "context_strategy": strategy,
+            "context": context,
+            "est_prompt_tokens": 250 if is_empty else 1500 + idx * 10,
+            "max_new_tokens": 1536,
+            "messages": [
+                {"role": "system", "content": "You are a security engineer."},
+                {
+                    "role": "user",
+                    "content": (
+                        f"Vulnerability: {vid}\nWeakness type: CWE-79\n"
+                        + ("Description: empty ctx" if is_empty else f"Code in pkg/mod_{idx}.py")
+                    ),
+                },
+            ],
+        }
+        if include_evidence_fields:
+            row["evidence_arm"] = evidence_arm
+            row["evidence_selector"] = evidence_selector
+            row["evidence_budget"] = evidence_budget
+            row["evidence_tau_q"] = evidence_tau_q
+            row["budget_trimmed"] = False
+        rows.append(row)
+    return rows
+
+
+def _write_jsonl_and_sha(path: Path, rows: list[dict[str, Any]]) -> tuple[Path, str]:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    content = "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows)
+    raw = content.encode("utf-8")
+    path.write_bytes(raw)
+    return path, hashlib.sha256(raw).hexdigest()
+
+
+def _patch_evidence_arm_sha(
+    monkeypatch: pytest.MonkeyPatch,
+    arm: str,
+    sha256_hex: str,
+) -> None:
+    spec = oai.EVIDENCE_ARMS[arm]
+    monkeypatch.setitem(oai.EVIDENCE_ARMS, arm, replace(spec, expected_sha256=sha256_hex))
+
+
+def test_evidence_arm_mapping_and_default_paths_match_preregistration(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    expected = {
+        "taint_topk": (
+            "w12-gpt-taint-topk-r1",
+            Path("data/prompts/aegis_evidence_v1_taint_topk_b6000.jsonl"),
+            "f887889317fd466733861aee024935ad36e6733f8489ae5285c9502fdb5fe69a",
+        ),
+        "loc_v2": (
+            "w12-gpt-loc-v2-r1",
+            Path("data/prompts/aegis_evidence_v1_loc_v2_b6000.jsonl"),
+            "3c097ee55b2ceb3cb30e3b89b5330f3a519d6cf3da7964b4aee79c0a5c554aac",
+        ),
+        "loc_naive": (
+            "w12-gpt-loc-naive-r1",
+            Path("data/prompts/aegis_evidence_v1_loc_naive_b6000.jsonl"),
+            "2eab9765539b1223ac1ee7cb4ae2e2fdb84849c28c3a211aecd617735d343a8b",
+        ),
+        "taint_naive": (
+            "w12-gpt-taint-naive-r1",
+            Path("data/prompts/aegis_evidence_v1_taint_naive_b6000.jsonl"),
+            "fda59f7aca4efde6ae646827245318ac66ee9ed038d4f21d17c6febcf2267e16",
+        ),
+    }
+    assert set(oai.EVIDENCE_ARMS.keys()) == set(expected.keys())
+    for arm, (exp_name, exp_prompt, exp_sha) in expected.items():
+        spec = oai.EVIDENCE_ARMS[arm]
+        assert spec.arm == arm
+        assert spec.experiment == exp_name
+        assert spec.prompts_file == exp_prompt
+        assert spec.expected_sha256 == exp_sha
+
+        got_exp, got_prompts, got_out, got_probe = oai.default_evidence_paths(arm)
+        assert got_exp == exp_name
+        assert got_prompts == exp_prompt
+        assert got_out == Path(f"data/outputs/outputs_{exp_name}.jsonl")
+        assert got_probe == Path(f"data/results/rq23_astra/probe_{exp_name}.json")
+
+    # Varsayilan CLI cikti ve probe yollari --out / --probe-out olmadan uretilir.
+    monkeypatch.setenv("OPENROUTER_API_KEY", TEST_OR_API_KEY)
+    monkeypatch.setattr(oai, "ROOT", tmp_path)
+    rows = _make_evidence_prompt_rows(count=32, evidence_arm="loc", evidence_selector="v2")
+    spec_loc_v2 = oai.EVIDENCE_ARMS["loc_v2"]
+    _, synth_sha = _write_jsonl_and_sha(tmp_path / spec_loc_v2.prompts_file, rows)
+    _patch_evidence_arm_sha(monkeypatch, "loc_v2", synth_sha)
+
+    transport_probe = _RecordingTransport(
+        lambda *_: (
+            200,
+            _ok_completion(
+                content="OK",
+                api_model="openai/gpt-6.2-astra-20261117",
+                top_provider="OpenAI",
+                cost=0.001,
+            ),
+        )
+    )
+    assert (
+        oai.main(
+            ["--mode", "probe", "--evidence-arm", "loc_v2", "--no-dotenv"],
+            post_json=transport_probe,
+            sleep_fn=lambda _: None,
+        )
+        == 0
+    )
+    default_probe_path = tmp_path / "data" / "results" / "rq23_astra" / "probe_w12-gpt-loc-v2-r1.json"
+    assert default_probe_path.is_file()
+
+    transport_run = _RecordingTransport(
+        lambda idx, *_: (
+            200,
+            _ok_completion(
+                api_model="openai/gpt-6.2-astra-20261117",
+                top_provider="OpenAI",
+                cost=0.01,
+                request_id=f"ev-{idx}",
+            ),
+        )
+    )
+    assert (
+        oai.main(
+            ["--mode", "run", "--evidence-arm", "loc_v2", "--no-dotenv"],
+            post_json=transport_run,
+            sleep_fn=lambda _: None,
+        )
+        == 0
+    )
+    default_out_path = tmp_path / "data" / "outputs" / "outputs_w12-gpt-loc-v2-r1.jsonl"
+    assert default_out_path.is_file()
+    assert len(_read_jsonl(default_out_path)) == 32
+
+
+@pytest.mark.parametrize("include_evidence_fields", [True, False])
+def test_evidence_arm_synthetic_32_records_match_tur1_schema_and_replay(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    include_evidence_fields: bool,
+) -> None:
+    monkeypatch.setenv("OPENROUTER_API_KEY", TEST_OR_API_KEY)
+
+    # Tur 1 OpenRouter referans kayitlari (ayni alan kumesi karsilastirmasi icin).
+    tur1_rows = _make_evidence_prompt_rows(
+        count=32,
+        include_evidence_fields=include_evidence_fields,
+        evidence_arm="taint",
+        evidence_selector="v2",
+        evidence_tau_q=90,
+    )
+    tur1_prompts, tur1_sha = _write_jsonl_and_sha(tmp_path / "tur1_synth.jsonl", tur1_rows)
+    monkeypatch.setattr(oai, "EXPECTED_PROMPTS_SHA256", tur1_sha)
+    tur1_out = tmp_path / "tur1_out.jsonl"
+    assert (
+        oai.main(
+            ["--mode", "run", "--prompts", str(tur1_prompts), "--out", str(tur1_out), "--no-dotenv"],
+            post_json=_RecordingTransport(
+                lambda idx, *_: (
+                    200,
+                    _ok_completion(
+                        api_model="openai/gpt-6.2-astra-20261117",
+                        top_provider="OpenAI",
+                        cost=0.002,
+                        request_id=f"t1-{idx}",
+                    ),
+                )
+            ),
+            sleep_fn=lambda _: None,
+        )
+        == 0
+    )
+    tur1_records = _read_jsonl(tur1_out)
+    assert len(tur1_records) == 32
+
+    # --evidence-arm sentetik 32 satirlik kosu.
+    ev_rows = _make_evidence_prompt_rows(
+        count=32,
+        include_evidence_fields=include_evidence_fields,
+        evidence_arm="taint",
+        evidence_selector="topk",
+        evidence_tau_q=None,
+    )
+    ev_prompts, ev_sha = _write_jsonl_and_sha(tmp_path / "ev_topk_synth.jsonl", ev_rows)
+    _patch_evidence_arm_sha(monkeypatch, "taint_topk", ev_sha)
+    ev_out = tmp_path / "outputs_w12-gpt-taint-topk-r1.jsonl"
+
+    transport = _RecordingTransport(
+        lambda idx, *_: (
+            200,
+            _ok_completion(
+                content=f"patch-topk-{idx}",
+                api_model="openai/gpt-6.2-astra-20261117",
+                top_provider="OpenAI",
+                cost=0.005,
+                request_id=f"topk-{idx}",
+            ),
+        )
+    )
+    capsys.readouterr()
+    rc = oai.main(
+        [
+            "--mode",
+            "run",
+            "--evidence-arm",
+            "taint_topk",
+            "--prompts",
+            str(ev_prompts),
+            "--out",
+            str(ev_out),
+            "--no-dotenv",
+        ],
+        post_json=transport,
+        sleep_fn=lambda _: None,
+    )
+    out = capsys.readouterr().out
+    assert rc == 0
+    assert len(transport.calls) == 32
+
+    ev_records = _read_jsonl(ev_out)
+    assert len(ev_records) == 32
+    assert set(ev_records[0].keys()) == set(tur1_records[0].keys())
+    if not include_evidence_fields:
+        for absent in oai.EVIDENCE_FIELDS:
+            assert absent not in ev_records[0]
+    for rec in ev_records:
+        assert set(rec.keys()) == set(tur1_records[0].keys())
+        assert rec["route"] == "openrouter"
+        assert rec["model"] == "openai/gpt-6.2-astra"
+        assert rec["provider"] == "openrouter-openai"
+        assert rec["served_provider"] == "OpenAI"
+        for forbidden in ("experiment", "round", "prompt_sha256", "feedback_arm"):
+            assert forbidden not in rec
+
+    assert "OZET (w12-gpt-taint-topk-r1):" in out
+    assert "yazilan=32/32" in out
+    assert "eksik=0" in out
+    assert "cost=0.160000" in out
+
+    reqs = load_prompt_jsonl(ev_prompts, n=1, temperature=0.0, seed=0)
+    cands = OfflineReplayGenerator(ev_out, strict_match=True).generate(reqs)
+    assert len(cands) == 32
+    assert [c.vuln_id for c in cands] == [r["vuln_id"] for r in ev_rows]
+    assert all(c.model == "openai/gpt-6.2-astra" and c.provider == "openrouter-openai" for c in cands)
+
+
+def test_evidence_arm_sha_mismatch_and_31_rows_fail_without_requests(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("OPENROUTER_API_KEY", TEST_OR_API_KEY)
+
+    # 1) --prompts verilse bile eslemedeki SHA denetlenir -> SHA uyusmazliginda istek yok.
+    rows32 = _make_evidence_prompt_rows(count=32)
+    bad_sha_prompts, _ = _write_jsonl_and_sha(tmp_path / "wrong_sha.jsonl", rows32)
+    transport_sha = _RecordingTransport()
+    for mode in ("probe", "run"):
+        out_p = tmp_path / f"out_sha_{mode}.jsonl"
+        probe_p = tmp_path / f"probe_sha_{mode}.json"
+        capsys.readouterr()
+        rc = oai.main(
+            [
+                "--mode",
+                mode,
+                "--evidence-arm",
+                "taint_topk",
+                "--prompts",
+                str(bad_sha_prompts),
+                "--out",
+                str(out_p),
+                "--probe-out",
+                str(probe_p),
+                "--no-dotenv",
+            ],
+            post_json=transport_sha,
+            sleep_fn=lambda _: None,
+        )
+        err = capsys.readouterr().err
+        assert rc == 1
+        assert "SHA-256" in err
+        assert not out_p.exists()
+        assert not probe_p.exists()
+    assert transport_sha.calls == []
+
+    # 2) SHA eslesse bile 31 satir -> istek yok, hata.
+    rows31 = _make_evidence_prompt_rows(count=31)
+    prompts31, sha31 = _write_jsonl_and_sha(tmp_path / "rows31.jsonl", rows31)
+    _patch_evidence_arm_sha(monkeypatch, "loc_naive", sha31)
+    transport_31 = _RecordingTransport()
+    for mode in ("probe", "run"):
+        out_p = tmp_path / f"out_31_{mode}.jsonl"
+        probe_p = tmp_path / f"probe_31_{mode}.json"
+        capsys.readouterr()
+        rc = oai.main(
+            [
+                "--mode",
+                mode,
+                "--evidence-arm",
+                "loc_naive",
+                "--prompts",
+                str(prompts31),
+                "--out",
+                str(out_p),
+                "--probe-out",
+                str(probe_p),
+                "--no-dotenv",
+            ],
+            post_json=transport_31,
+            sleep_fn=lambda _: None,
+        )
+        err = capsys.readouterr().err
+        assert rc == 1
+        assert "satir sayisi" in err
+        assert not out_p.exists()
+        assert not probe_p.exists()
+    assert transport_31.calls == []
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["--mode", "run", "--evidence-arm", "taint_topk", "--k3-round", "2"],
+        ["--mode", "run", "--evidence-arm", "taint_topk", "--k3-round", "2", "--k3-arm", "typed"],
+        ["--mode", "probe", "--evidence-arm", "loc_v2", "--k3-arm", "untyped"],
+        ["--mode", "run", "--evidence-arm", "loc_naive", "--route", "openai"],
+        ["--mode", "probe", "--evidence-arm", "taint_naive", "--route", "openai"],
+    ],
+)
+def test_evidence_arm_cli_argument_errors(
+    monkeypatch: pytest.MonkeyPatch,
+    argv: list[str],
+) -> None:
+    monkeypatch.setenv("OPENROUTER_API_KEY", TEST_OR_API_KEY)
+    monkeypatch.setenv("OPENAI_API_KEY", TEST_API_KEY)
+    transport = _RecordingTransport()
+    with pytest.raises(SystemExit) as exc_info:
+        oai.main([*argv, "--no-dotenv"], post_json=transport, sleep_fn=lambda _: None)
+    assert exc_info.value.code != 0
+    assert transport.calls == []
+
+
+def test_evidence_arm_empty_context_rows_sent_and_replayed(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("OPENROUTER_API_KEY", TEST_OR_API_KEY)
+    empty_indices = set(range(17))
+    rows = _make_evidence_prompt_rows(
+        count=32,
+        empty_indices=empty_indices,
+        evidence_arm="taint",
+        evidence_selector="naive",
+    )
+    prompts_path, synth_sha = _write_jsonl_and_sha(tmp_path / "taint_naive.jsonl", rows)
+    _patch_evidence_arm_sha(monkeypatch, "taint_naive", synth_sha)
+    out_path = tmp_path / "outputs_w12-gpt-taint-naive-r1.jsonl"
+
+    transport = _RecordingTransport(
+        lambda idx, *_: (
+            200,
+            _ok_completion(
+                content=f"patch-{idx}",
+                api_model="openai/gpt-6.2-astra-20261117",
+                top_provider="OpenAI",
+                request_id=f"tn-{idx}",
+            ),
+        )
+    )
+    rc = oai.main(
+        [
+            "--mode",
+            "run",
+            "--evidence-arm",
+            "taint_naive",
+            "--prompts",
+            str(prompts_path),
+            "--out",
+            str(out_path),
+            "--no-dotenv",
+        ],
+        post_json=transport,
+        sleep_fn=lambda _: None,
+    )
+    assert rc == 0
+    assert len(transport.calls) == 32
+    for idx in empty_indices:
+        assert transport.calls[idx]["body"]["messages"] == rows[idx]["messages"]
+
+    records = _read_jsonl(out_path)
+    assert len(records) == 32
+    for idx in range(32):
+        if idx in empty_indices:
+            assert records[idx]["context_strategy"] == "empty"
+            assert records[idx]["context"] == []
+        else:
+            assert records[idx]["context_strategy"] == "taint:naive:b6000"
+            assert records[idx]["context"] != []
+
+    reqs = load_prompt_jsonl(prompts_path, n=1, temperature=0.0, seed=0)
+    cands = OfflineReplayGenerator(out_path, strict_match=True).generate(reqs)
+    assert len(cands) == 32
+    assert sum(1 for c in cands if c.context_strategy == "empty" and c.context == []) == 17
+
+
+def test_evidence_arm_resume_10_present_sends_22_and_rejects_route_mismatch(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("OPENROUTER_API_KEY", TEST_OR_API_KEY)
+    rows = _make_evidence_prompt_rows(
+        count=32,
+        empty_indices={0},
+        evidence_arm="loc",
+        evidence_selector="naive",
+    )
+    prompts_path, synth_sha = _write_jsonl_and_sha(tmp_path / "loc_naive.jsonl", rows)
+    _patch_evidence_arm_sha(monkeypatch, "loc_naive", synth_sha)
+    out_path = tmp_path / "outputs_w12-gpt-loc-naive-r1.jsonl"
+
+    assert (
+        oai.main(
+            [
+                "--mode",
+                "run",
+                "--evidence-arm",
+                "loc_naive",
+                "--prompts",
+                str(prompts_path),
+                "--out",
+                str(out_path),
+                "--no-dotenv",
+            ],
+            post_json=_RecordingTransport(
+                lambda idx, *_: (
+                    200,
+                    _ok_completion(
+                        api_model="openai/gpt-6.2-astra-20261117",
+                        top_provider="OpenAI",
+                        cost=0.01,
+                        request_id=f"ln-{idx}",
+                    ),
+                )
+            ),
+            sleep_fn=lambda _: None,
+        )
+        == 0
+    )
+    all_lines = out_path.read_text(encoding="utf-8").splitlines()
+    assert len(all_lines) == 32
+
+    # 10 satir mevcut (sonda \n olmadan) -> yalnizca kalan 22 istek gonderilir.
+    out_path.write_text("\n".join(all_lines[:10]), encoding="utf-8", newline="\n")
+    transport_resume = _RecordingTransport(
+        lambda idx, *_: (
+            200,
+            _ok_completion(
+                api_model="openai/gpt-6.2-astra-20261117",
+                top_provider="OpenAI",
+                cost=0.01,
+                request_id=f"ln-res-{idx}",
+            ),
+        )
+    )
+    capsys.readouterr()
+    rc_res = oai.main(
+        [
+            "--mode",
+            "run",
+            "--evidence-arm",
+            "loc_naive",
+            "--prompts",
+            str(prompts_path),
+            "--out",
+            str(out_path),
+            "--no-dotenv",
+        ],
+        post_json=transport_resume,
+        sleep_fn=lambda _: None,
+    )
+    out_res = capsys.readouterr().out
+    assert rc_res == 0
+    assert len(transport_resume.calls) == 22
+    resumed = _read_jsonl(out_path)
+    assert len(resumed) == 32
+    assert len({(r["vuln_id"], r["sample_idx"]) for r in resumed}) == 32
+    assert "OZET (w12-gpt-loc-naive-r1): yazilan=32/32, eksik=0" in out_res
+
+    # Mevcut kayitta farkli route / model -> istek gondermeden hata.
+    for bad_mut in ({"route": "openai"}, {"route": None}, {"model": "gpt-6.2-astra"}):
+        rec0 = json.loads(all_lines[0])
+        rec0.update(bad_mut)
+        out_path.write_text(json.dumps(rec0, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
+        transport_bad = _RecordingTransport()
+        capsys.readouterr()
+        rc_bad = oai.main(
+            [
+                "--mode",
+                "run",
+                "--evidence-arm",
+                "loc_naive",
+                "--prompts",
+                str(prompts_path),
+                "--out",
+                str(out_path),
+                "--no-dotenv",
+            ],
+            post_json=transport_bad,
+            sleep_fn=lambda _: None,
+        )
+        err_bad = capsys.readouterr().err
+        assert rc_bad == 1
+        assert "uyumsuzlugu" in err_bad
+        assert transport_bad.calls == []
+
+
+def test_evidence_arm_probe_writes_new_path_without_touching_tur1_probe(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("OPENROUTER_API_KEY", TEST_OR_API_KEY)
+    monkeypatch.setattr(oai, "ROOT", tmp_path)
+
+    tur1_probe = tmp_path / oai.DEFAULT_PROBE_OUT
+    tur1_probe.parent.mkdir(parents=True, exist_ok=True)
+    sentinel_text = '{"sentinel": "tur1-probe-untouched"}\n'
+    tur1_probe.write_text(sentinel_text, encoding="utf-8", newline="\n")
+
+    spec = oai.EVIDENCE_ARMS["taint_topk"]
+    rows = _make_evidence_prompt_rows(count=32, evidence_arm="taint", evidence_selector="topk")
+    _, synth_sha = _write_jsonl_and_sha(tmp_path / spec.prompts_file, rows)
+    _patch_evidence_arm_sha(monkeypatch, "taint_topk", synth_sha)
+
+    transport = _RecordingTransport(
+        lambda *_: (
+            200,
+            _ok_completion(
+                content="OK",
+                api_model="openai/gpt-6.2-astra-20261117",
+                top_provider="OpenAI",
+                cost=0.0012,
+            ),
+        )
+    )
+    rc = oai.main(
+        ["--mode", "probe", "--evidence-arm", "taint_topk", "--no-dotenv"],
+        post_json=transport,
+        sleep_fn=lambda _: None,
+    )
+    assert rc == 0
+    assert len(transport.calls) == 1
+    assert tur1_probe.read_text(encoding="utf-8") == sentinel_text
+
+    new_probe = tmp_path / "data" / "results" / "rq23_astra" / "probe_w12-gpt-taint-topk-r1.json"
+    assert new_probe.is_file()
+    doc = json.loads(new_probe.read_text(encoding="utf-8"))
+    assert doc["mode"] == "probe"
+    assert doc["tag"] == "w12-gpt-taint-topk-r1"
+    assert doc["prompts_file"] == "data/prompts/aegis_evidence_v1_taint_topk_b6000.jsonl"
+    assert doc["prompts_sha256"] == synth_sha
+    assert doc["n_prompts"] == 32
+    assert doc["route"] == "openrouter"
+    assert doc["served_provider"] == "OpenAI"
+
+
+def test_runbook_rq23_astra_commands_and_no_percent() -> None:
+    text = RQ23_RUNBOOK_PATH.read_text(encoding="utf-8")
+    assert text.strip()
+    assert "%" not in text, "docs/AEGIS_rq23_astra_kosu.md icinde '%' karakteri yasak"
+    for required in (
+        "data/results/rq23_astra/CRITERIA.md",
+        "583c5924",
+        "taint_topk",
+        "loc_v2",
+        "loc_naive",
+        "taint_naive",
+        "w12-gpt-taint-topk-r1",
+        "w12-gpt-loc-v2-r1",
+        "w12-gpt-loc-naive-r1",
+        "w12-gpt-taint-naive-r1",
+        "scripts/generate_api_openai.py --mode probe --evidence-arm",
+        "scripts/generate_api_openai.py --mode run --evidence-arm",
+        "run_aegis_pipeline.py prepare",
+        "run_aegis_pipeline.py generate",
+        "--provider replay",
+        "--temperature 0.0",
+        "--n 1",
+        "--seed 0",
+        "run_aegis_pipeline.py stage-eval",
+        "git archive",
+        "aegis-prep",
+        "/tmp/aegis_mvp",
+        "docker cp",
+        "docker exec -w /tmp/aegis_mvp aegis-prep bash scripts/run_mvp_eval.sh",
+        "run_aegis_pipeline.py ingest-eval",
+        "run_aegis_pipeline.py report",
+        "--oracle-version v2.1",
+        "402",
+        "kazanma",
+        "kaybetme",
+        "report/patches.tsv",
+        "verdict_class",
     ):
         assert required in text, f"Kilavuzda eksik bolum/komut: {required}"

@@ -1,12 +1,17 @@
-"""AEGIS Hafta 12 K1 kapasite kolu ve RQ4 K3 (GPT-6.2 Astra, API) uretim betigi.
+"""AEGIS Hafta 12 K1 kapasite kolu, RQ2/RQ3 Astra kollari ve RQ4 K3 (GPT-6.2 Astra, API) uretim betigi.
 
 Kipler (`--mode`):
-  - `probe` (varsayilan): Tur 1 istem dosyasinin SHA-256 ve satir sayisini dogrular;
+  - `probe` (varsayilan): Istem dosyasinin SHA-256 ve satir sayisini dogrular;
     istem dosyasindan olmayan sabit kisa bir mesajla API yapilandirmasini
-    denetler, sonucu `probe_w12-gpt.json`'a yazar.
+    denetler, sonucu `probe_w12-gpt.json` (veya `--evidence-arm` icin
+    `data/results/rq23_astra/probe_<deney>.json`) dosyasina yazar.
   - `run`: Varsayilan olarak `w12-gpt-taint-v2-r1` (`reasoning_effort=medium`, `n=1`)
     kolu icin 32 istemi sirayla secilen yol uzerinden (`openrouter` varsayilan veya
     `openai`) `/chat/completions` uc noktasina gonderir ve JSONL olarak yazar.
+  - `--evidence-arm {taint_topk,loc_v2,loc_naive,taint_naive}` (yalnizca
+    `--route openrouter`; `--mode probe` ve `--mode run`): RQ2/RQ3 Astra
+    kolunun sabit 32 satirlik istem dosyasini on kayit SHA-256 ozetiyle
+    dogrular, Tur 1 sema ve devam kurallariyla OpenRouter uzerinden uretir.
   - `--k3-round {2,3} --k3-arm {typed,untyped}` (yalnizca `--mode run` ve
     `--route openrouter`): `w12-k3-{arm}-gpt-r{t}` deneyinin tur istem dosyasini
     dogrulayarak OpenRouter uzerinden uretim yapar.
@@ -91,6 +96,46 @@ EVIDENCE_FIELDS: tuple[str, ...] = (
 K3_ROUNDS: tuple[int, ...] = (2, 3)
 K3_ARMS: tuple[str, ...] = ("typed", "untyped")
 K3_PROMPTS_DIR = Path("data/prompts/k3_astra")
+
+
+@dataclass(frozen=True)
+class EvidenceArmSpec:
+    """RQ2/RQ3 Astra kanit secim kolunun sabit on kayit girdileri."""
+
+    arm: str
+    experiment: str
+    prompts_file: Path
+    expected_sha256: str
+
+
+EVIDENCE_ARMS: dict[str, EvidenceArmSpec] = {
+    "taint_topk": EvidenceArmSpec(
+        arm="taint_topk",
+        experiment="w12-gpt-taint-topk-r1",
+        prompts_file=Path("data/prompts/aegis_evidence_v1_taint_topk_b6000.jsonl"),
+        expected_sha256="f887889317fd466733861aee024935ad36e6733f8489ae5285c9502fdb5fe69a",
+    ),
+    "loc_v2": EvidenceArmSpec(
+        arm="loc_v2",
+        experiment="w12-gpt-loc-v2-r1",
+        prompts_file=Path("data/prompts/aegis_evidence_v1_loc_v2_b6000.jsonl"),
+        expected_sha256="3c097ee55b2ceb3cb30e3b89b5330f3a519d6cf3da7964b4aee79c0a5c554aac",
+    ),
+    "loc_naive": EvidenceArmSpec(
+        arm="loc_naive",
+        experiment="w12-gpt-loc-naive-r1",
+        prompts_file=Path("data/prompts/aegis_evidence_v1_loc_naive_b6000.jsonl"),
+        expected_sha256="2eab9765539b1223ac1ee7cb4ae2e2fdb84849c28c3a211aecd617735d343a8b",
+    ),
+    "taint_naive": EvidenceArmSpec(
+        arm="taint_naive",
+        experiment="w12-gpt-taint-naive-r1",
+        prompts_file=Path("data/prompts/aegis_evidence_v1_taint_naive_b6000.jsonl"),
+        expected_sha256="fda59f7aca4efde6ae646827245318ac66ee9ed038d4f21d17c6febcf2267e16",
+    ),
+}
+EVIDENCE_ARM_NAMES: tuple[str, ...] = tuple(EVIDENCE_ARMS.keys())
+RQ23_PROBE_DIR = Path("data/results/rq23_astra")
 
 API_KEY_ENV = "OPENAI_API_KEY"
 OPENROUTER_API_KEY_ENV = "OPENROUTER_API_KEY"
@@ -256,6 +301,24 @@ def default_k3_paths(arm: str, repair_round: int) -> tuple[str, Path, Path]:
     )
 
 
+def get_evidence_arm_spec(arm: str) -> EvidenceArmSpec:
+    """Verilen `--evidence-arm` kolunun sabit esleme kaydini doner."""
+    if arm not in EVIDENCE_ARMS:
+        raise OpenAIError(f"Gecersiz --evidence-arm: {arm!r}")
+    return EVIDENCE_ARMS[arm]
+
+
+def default_evidence_paths(arm: str) -> tuple[str, Path, Path, Path]:
+    """RQ2/RQ3 Astra kolu icin `(deney_adi, istem, cikti, probe)` goreli yollarini doner."""
+    spec = get_evidence_arm_spec(arm)
+    return (
+        spec.experiment,
+        spec.prompts_file,
+        Path(f"data/outputs/outputs_{spec.experiment}.jsonl"),
+        RQ23_PROBE_DIR / f"probe_{spec.experiment}.json",
+    )
+
+
 def _validate_messages(msgs: Any, ctx: str, *, strict_keys: bool = False) -> None:
     if not isinstance(msgs, list) or not msgs:
         raise OpenAIError(f"{ctx}: messages gecersiz")
@@ -270,16 +333,21 @@ def _validate_messages(msgs: Any, ctx: str, *, strict_keys: bool = False) -> Non
             raise OpenAIError(f"{ctx}: messages gecersiz")
 
 
-def load_and_verify_prompts(prompts_path: Path) -> tuple[list[dict[str, Any]], str]:
+def load_and_verify_prompts(
+    prompts_path: Path,
+    *,
+    expected_sha256: str = EXPECTED_PROMPTS_SHA256,
+    expected_count: int = EXPECTED_PROMPTS_COUNT,
+) -> tuple[list[dict[str, Any]], str]:
     """Istem dosyasinin SHA-256 ozetini, satir sayisini ve alanlarini dogrular."""
     if not prompts_path.is_file():
         raise OpenAIError(f"Istem dosyasi bulunamadi: {prompts_path}")
     raw_bytes = prompts_path.read_bytes()
     sha256 = hashlib.sha256(raw_bytes).hexdigest()
-    if sha256 != EXPECTED_PROMPTS_SHA256:
+    if sha256 != expected_sha256:
         raise OpenAIError(
             f"{prompts_path}: istem SHA-256 uyusmuyor "
-            f"(beklenen={EXPECTED_PROMPTS_SHA256}, gelen={sha256})"
+            f"(beklenen={expected_sha256}, gelen={sha256})"
         )
 
     text = raw_bytes.decode("utf-8")
@@ -304,10 +372,10 @@ def load_and_verify_prompts(prompts_path: Path) -> tuple[list[dict[str, Any]], s
         _validate_messages(obj.get("messages"), ctx, strict_keys=False)
         rows.append(obj)
 
-    if len(rows) != EXPECTED_PROMPTS_COUNT:
+    if len(rows) != expected_count:
         raise OpenAIError(
             f"{prompts_path}: istem satir sayisi uyusmuyor "
-            f"(beklenen={EXPECTED_PROMPTS_COUNT}, gelen={len(rows)})"
+            f"(beklenen={expected_count}, gelen={len(rows)})"
         )
     return rows, sha256
 
@@ -923,10 +991,27 @@ def run_probe(
     post_json: PostJsonFn,
     sleep_fn: Callable[[float], None],
     route: str = ROUTE_OPENROUTER,
+    evidence_arm: str | None = None,
 ) -> int:
     """Istem dosyasini yalnizca SHA/satir icin dogrular ve sabit deneme istegi gonderir."""
+    if evidence_arm is not None:
+        if route != ROUTE_OPENROUTER:
+            raise OpenAIError("--evidence-arm yalnizca --route openrouter ile kullanilabilir")
+        spec = get_evidence_arm_spec(evidence_arm)
+        tag_name = spec.experiment
+        prompts_file_label = spec.prompts_file.as_posix()
+        expected_sha256 = spec.expected_sha256
+    else:
+        tag_name = TAG
+        prompts_file_label = PROMPTS_FILE.as_posix()
+        expected_sha256 = EXPECTED_PROMPTS_SHA256
+
     cfg = _resolve_route_config(route)
-    rows, prompts_sha256 = load_and_verify_prompts(prompts_path)
+    rows, prompts_sha256 = load_and_verify_prompts(
+        prompts_path,
+        expected_sha256=expected_sha256,
+        expected_count=EXPECTED_PROMPTS_COUNT,
+    )
     headers = _build_headers(api_key, cfg)
     req_body = build_request_body(PROBE_MESSAGES, route=cfg.route)
     requested_at_utc = _utc_now_iso()
@@ -950,13 +1035,13 @@ def run_probe(
 
     probe_doc: dict[str, Any] = {
         "mode": "probe",
-        "tag": TAG,
+        "tag": tag_name,
         "model": cfg.model,
         "provider": cfg.provider,
         "base_url": BASE_URL if cfg.route == ROUTE_OPENAI else cfg.url,
         "reasoning_effort": REASONING_EFFORT,
         "max_completion_tokens": MAX_COMPLETION_TOKENS,
-        "prompts_file": str(PROMPTS_FILE.as_posix()),
+        "prompts_file": prompts_file_label,
         "prompts_sha256": prompts_sha256,
         "n_prompts": len(rows),
         "requested_at_utc": requested_at_utc,
@@ -1110,13 +1195,18 @@ def run_production(
     route: str = ROUTE_OPENROUTER,
     k3_round: int | None = None,
     k3_arm: str | None = None,
+    evidence_arm: str | None = None,
 ) -> int:
     """Istemleri sirayla API'ye gonderir, her yaniti aninda diske yazar."""
+    if evidence_arm is not None and (k3_round is not None or k3_arm is not None):
+        raise OpenAIError("--evidence-arm ile --k3-round/--k3-arm birlikte kullanilamaz")
     if (k3_round is None) != (k3_arm is None):
         raise OpenAIError("--k3-round ve --k3-arm birlikte verilmelidir")
     is_k3 = k3_round is not None
     if is_k3 and route != ROUTE_OPENROUTER:
         raise OpenAIError("--k3-round/--k3-arm yalnizca --route openrouter ile kullanilabilir")
+    if evidence_arm is not None and route != ROUTE_OPENROUTER:
+        raise OpenAIError("--evidence-arm yalnizca --route openrouter ile kullanilabilir")
 
     cfg = _resolve_route_config(route)
     sha_by_vid: dict[str, str] = {}
@@ -1137,8 +1227,18 @@ def run_production(
         )
         expected_total = len(rows)
     else:
-        exp_name = TAG
-        rows, _ = load_and_verify_prompts(prompts_path)
+        if evidence_arm is not None:
+            spec = get_evidence_arm_spec(evidence_arm)
+            exp_name = spec.experiment
+            expected_sha256 = spec.expected_sha256
+        else:
+            exp_name = TAG
+            expected_sha256 = EXPECTED_PROMPTS_SHA256
+        rows, _ = load_and_verify_prompts(
+            prompts_path,
+            expected_sha256=expected_sha256,
+            expected_count=EXPECTED_PROMPTS_COUNT,
+        )
         expected_max_new_tokens = {r["vuln_id"]: int(r["max_new_tokens"]) for r in rows}
         done, expected_api_model, needs_nl = _load_resume_state(
             out_path,
@@ -1266,6 +1366,15 @@ def build_arg_parser() -> argparse.ArgumentParser:
         help="RQ4 K3 geri bildirim kolu (typed veya untyped; --k3-round ile birlikte)",
     )
     ap.add_argument(
+        "--evidence-arm",
+        choices=EVIDENCE_ARM_NAMES,
+        default=None,
+        help=(
+            "RQ2/RQ3 Astra kanit secim kolu "
+            "(taint_topk, loc_v2, loc_naive veya taint_naive; yalnizca --route openrouter)"
+        ),
+    )
+    ap.add_argument(
         "--prompts",
         type=Path,
         default=None,
@@ -1281,7 +1390,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
         "--probe-out",
         type=Path,
         default=None,
-        help=f"Probe JSON yolu (varsayilan: {DEFAULT_PROBE_OUT.as_posix()})",
+        help=f"Probe JSON yolu (Tur 1 varsayilan: {DEFAULT_PROBE_OUT.as_posix()})",
     )
     ap.add_argument(
         "--no-dotenv",
@@ -1301,6 +1410,8 @@ def main(
     ap = build_arg_parser()
     args = ap.parse_args(list(argv) if argv is not None else None)
 
+    if args.evidence_arm is not None and (args.k3_round is not None or args.k3_arm is not None):
+        ap.error("--evidence-arm ile --k3-round/--k3-arm birlikte kullanilamaz")
     if (args.k3_round is None) != (args.k3_arm is None):
         ap.error("--k3-round ve --k3-arm birlikte verilmelidir")
     is_k3 = args.k3_round is not None
@@ -1310,13 +1421,21 @@ def main(
         if args.route != ROUTE_OPENROUTER:
             ap.error("--k3-round/--k3-arm yalnizca --route openrouter ile kullanilabilir")
         _, default_prompts_rel, default_out_rel = default_k3_paths(args.k3_arm, args.k3_round)
+        default_probe_rel = DEFAULT_PROBE_OUT
+    elif args.evidence_arm is not None:
+        if args.route != ROUTE_OPENROUTER:
+            ap.error("--evidence-arm yalnizca --route openrouter ile kullanilabilir")
+        _, default_prompts_rel, default_out_rel, default_probe_rel = default_evidence_paths(
+            args.evidence_arm
+        )
     else:
         default_prompts_rel = PROMPTS_FILE
         default_out_rel = DEFAULT_OUT
+        default_probe_rel = DEFAULT_PROBE_OUT
 
     prompts_path = args.prompts if args.prompts is not None else (ROOT / default_prompts_rel)
     out_path = args.out if args.out is not None else (ROOT / default_out_rel)
-    probe_out = args.probe_out if args.probe_out is not None else (ROOT / DEFAULT_PROBE_OUT)
+    probe_out = args.probe_out if args.probe_out is not None else (ROOT / default_probe_rel)
     transport = post_json if post_json is not None else default_post_json
     sleeper = sleep_fn if sleep_fn is not None else time.sleep
 
@@ -1336,6 +1455,7 @@ def main(
                 post_json=transport,
                 sleep_fn=sleeper,
                 route=cfg.route,
+                evidence_arm=args.evidence_arm,
             )
         return run_production(
             prompts_path=prompts_path,
@@ -1346,6 +1466,7 @@ def main(
             route=cfg.route,
             k3_round=args.k3_round,
             k3_arm=args.k3_arm,
+            evidence_arm=args.evidence_arm,
         )
     except (OpenAIError, OSError, ValueError, RuntimeError) as exc:
         safe_msg = redact_secrets(str(exc), _secret_candidates(resolved_key))
