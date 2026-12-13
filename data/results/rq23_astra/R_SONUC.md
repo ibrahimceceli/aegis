@@ -80,3 +80,12 @@
 
 ## 4. Maliyet (Astra RQ3 kolları)
 - `taint_topk` `2.471308`, `loc_v2` `2.194322`, `loc_naive` `1.924738`; `taint_naive` `1.215870`; toplam `7.806238` USD (probe'lar hariç, dördü toplam `0.001536` USD).
+
+## 5. Sınırlılıklar (kapanış denetimi H12A-1, 2026-12-13; sayılar ve kararlar değişmedi)
+
+1. Tek koşu: Her kol $n = 1$ ile bir kez koşuldu; `temperature`, `top_p` ve `seed` gönderilmedi (Astra protokolü), tekrar koşusu yok. Kararlar tek koşuda gözlenen yöndür; örnekleme gürültüsü ölçülmedi.
+2. Küçük farklar: "Tuttu" kararları ön kayıt kuralının (`kazanma > kaybetme`) uygulamasıdır, anlamlılık iddiası değildir. `A1_loc` farkı `2` örnek ($p = 0.5$), `A2_taint_naive` farkı `2` örnek ($p = 0.6875$), `A2_taint` farkı `1` örnek ters yönde ($p = 1$). Tez metninde "tuttu" her zaman ham sayı ve $p$ ile birlikte yazılır.
+3. Boş yanıtlar: `A1_loc` kazanmalarının `1`'i, `A2_taint_naive` kazanmalarının `3`'ü naif kolun boş yanıt kaynaklı `apply_fail`'idir. Bu satırlar bağlam seçiminin kalitesinden çok, bağlam verilmediğinde ya da zayıf olduğunda modelin yama yazmamasını ölçer.
+4. Parçalı gönderim: `taint_topk` (`6/32`), `loc_v2` (`16/32` ve öncesinde "in-flight" duruşları) ve `taint_naive` (`22/32`) üretimleri bakiye ya da anahtar sınırı nedeniyle parçalı gönderildi. İstemler ve ayarlar değişmedi; devam yalnız eksikleri gönderdi. Kapanışta dört çıktı dosyasında yinelenen anahtar `0`, `evidence_arm`/`evidence_selector` tek değerli, `api_model` tek (`openai/gpt-6.2-astra`), `served_provider` tek (`OpenAI`), `system_fingerprint` `null`, `cost` eksiği `0` doğrulandı. Reddedilen (`402`) istekler ücretlendirilmedi; toplam maliyet kayıtlı `cost` alanlarının toplamıdır.
+5. Model sürümü: OpenRouter takma adı `openai/gpt-6.2-astra` (tarihli kimlik `-20261117`, `data/results/model4/CRITERIA.md` 3.2b); koşu tarihleri 2026-12-09 (`taint_topk`, `loc_v2`, `loc_naive`) ve 2026-12-13 (`taint_naive`).
+6. Günlük ayıklaması: `run_*.log` dosyalarında OpenRouter anahtar kimliği ve `user_id` `<REDACTED>` ile değiştirildi; yukarıdaki çıktı SHA-256 değerleri `data/outputs/` JSONL dosyalarınındır, günlüklerin değil.
