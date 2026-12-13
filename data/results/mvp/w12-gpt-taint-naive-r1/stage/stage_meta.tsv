@@ -1,0 +1,5 @@
+key	value
+experiment	w12-gpt-taint-naive-r1
+oracle_version_target	v2.1
+jobs_tsv_sha256	c766a3d6dbcdd7bfed2c0b10bfbcc8551abdbe33720c9deb25b8fa9722871624
+n_jobs	14

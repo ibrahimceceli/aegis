@@ -1,0 +1,41 @@
+step1-4 gen=1903 mvp_w12-gpt-loc-v2-r1_a1 CVE-2021-32839 rc=0 elapsed_s=21 status=OK
+step1-4 gen=1902 mvp_w12-gpt-loc-v2-r1_a1 CVE-2019-10800 rc=0 elapsed_s=25 status=OK
+step1-4 gen=1904 mvp_w12-gpt-loc-v2-r1_a1 CVE-2022-3102 rc=0 elapsed_s=26 status=OK
+step1-4 gen=1901 mvp_w12-gpt-loc-v2-r1_a1 CVE-2018-7753 rc=0 elapsed_s=26 status=OK
+step1-4 gen=1905 mvp_w12-gpt-loc-v2-r1_a1 CVE-2023-30608 rc=0 elapsed_s=19 status=OK
+step1-4 gen=1906 mvp_w12-gpt-loc-v2-r1_a1 CVE-2023-47163 rc=0 elapsed_s=21 status=OK
+step1-4 gen=1907 mvp_w12-gpt-loc-v2-r1_a1 CVE-2023-6681 rc=0 elapsed_s=25 status=OK
+step1-4 gen=1908 mvp_w12-gpt-loc-v2-r1_a1 CVE-2024-28102 rc=0 elapsed_s=29 status=OK
+step1-4 gen=1909 mvp_w12-gpt-loc-v2-r1_a1 CVE-2024-42353 rc=0 elapsed_s=23 status=OK
+step1-4 gen=1910 mvp_w12-gpt-loc-v2-r1_a1 CVE-2024-4340 rc=0 elapsed_s=20 status=OK
+step1-4 gen=1913 mvp_w12-gpt-loc-v2-r1_a1 CVE-2024-53861 rc=0 elapsed_s=40 status=OK
+step1-4 gen=1914 mvp_w12-gpt-loc-v2-r1_a1 CVE-2024-53981 rc=0 elapsed_s=43 status=OK
+step1-4 gen=1911 mvp_w12-gpt-loc-v2-r1_a1 CVE-2024-49768 rc=0 elapsed_s=62 status=OK
+step1-4 gen=1916 mvp_w12-gpt-loc-v2-r1_a1 CVE-2024-56201 rc=0 elapsed_s=23 status=OK
+step1-4 gen=1917 mvp_w12-gpt-loc-v2-r1_a1 CVE-2024-56326 rc=0 elapsed_s=23 status=OK
+step1-4 gen=1915 mvp_w12-gpt-loc-v2-r1_a1 CVE-2024-55655 rc=0 elapsed_s=34 status=OK
+step1-4 gen=1912 mvp_w12-gpt-loc-v2-r1_a1 CVE-2024-52303 rc=0 elapsed_s=93 status=OK
+step1-4 gen=1918 mvp_w12-gpt-loc-v2-r1_a1 CVE-2024-6844 rc=0 elapsed_s=25 status=OK
+step1-4 gen=1919 mvp_w12-gpt-loc-v2-r1_a1 CVE-2024-6866 rc=0 elapsed_s=24 status=OK
+step1-4 gen=1921 mvp_w12-gpt-loc-v2-r1_a1 CVE-2025-27516 rc=0 elapsed_s=23 status=OK
+step1-4 gen=1920 mvp_w12-gpt-loc-v2-r1_a1 CVE-2025-24359 rc=0 elapsed_s=34 status=OK
+step1-4 gen=1922 mvp_w12-gpt-loc-v2-r1_a1 CVE-2025-43859 rc=0 elapsed_s=21 status=OK
+step1-4 gen=1923 mvp_w12-gpt-loc-v2-r1_a1 CVE-2025-46656 rc=0 elapsed_s=23 status=OK
+step1-4 gen=1925 mvp_w12-gpt-loc-v2-r1_a1 CVE-2025-57804 rc=0 elapsed_s=33 status=OK
+step1-4 gen=1927 mvp_w12-gpt-loc-v2-r1_a1 CVE-2025-59420 rc=0 elapsed_s=48 status=OK
+step1-4 gen=1928 mvp_w12-gpt-loc-v2-r1_a1 CVE-2025-59940 rc=0 elapsed_s=33 status=OK
+step1-4 gen=1924 mvp_w12-gpt-loc-v2-r1_a1 CVE-2025-48994 rc=0 elapsed_s=78 status=OK
+step1-4 gen=1929 mvp_w12-gpt-loc-v2-r1_a1 CVE-2025-61920 rc=0 elapsed_s=49 status=OK
+step1-4 gen=1926 mvp_w12-gpt-loc-v2-r1_a1 CVE-2025-58438 rc=0 elapsed_s=105 status=OK
+step1-4 gen=1930 mvp_w12-gpt-loc-v2-r1_a1 CVE-2025-62800 rc=0 elapsed_s=55 status=OK
+step1-4 gen=1931 mvp_w12-gpt-loc-v2-r1_a1 GHSA-3gf5-cxq9-w223 rc=0 elapsed_s=47 status=OK
+step1-4 gen=1932 mvp_w12-gpt-loc-v2-r1_a1 GHSA-4r9r-ch6f-vxmx rc=0 elapsed_s=41 status=OK
+step5 gen=1903 CVE-2021-32839 rc=0 status=OK
+step5 gen=1905 CVE-2023-30608 rc=0 status=OK
+step5 gen=1910 CVE-2024-4340 rc=0 status=OK
+step5 gen=1913 CVE-2024-53861 rc=0 status=OK
+step5 gen=1916 CVE-2024-56201 rc=0 status=OK
+step5 gen=1917 CVE-2024-56326 rc=0 status=OK
+step5 gen=1921 CVE-2025-27516 rc=0 status=OK
+step5 gen=1922 CVE-2025-43859 rc=0 status=OK
+ALL_DONE hata=0 infra=0 infra_timeout=0 infra_other=0

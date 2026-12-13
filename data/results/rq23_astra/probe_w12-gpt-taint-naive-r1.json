@@ -1,0 +1,49 @@
+{
+  "mode": "probe",
+  "tag": "w12-gpt-taint-naive-r1",
+  "model": "openai/gpt-6.2-astra",
+  "provider": "openrouter-openai",
+  "base_url": "https://openrouter.ai/api/v1/chat/completions",
+  "reasoning_effort": "medium",
+  "max_completion_tokens": 64000,
+  "prompts_file": "data/prompts/aegis_evidence_v1_taint_naive_b6000.jsonl",
+  "prompts_sha256": "fda59f7aca4efde6ae646827245318ac66ee9ed038d4f21d17c6febcf2267e16",
+  "n_prompts": 32,
+  "requested_at_utc": "2026-12-13T12:08:18.184718Z",
+  "request_id": "gen-1797163697-A1tBYehh57QGSUe9R1kF",
+  "api_model": "openai/gpt-6.2-astra",
+  "system_fingerprint": null,
+  "finish_reason": "stop",
+  "usage": {
+    "prompt_tokens": 23,
+    "completion_tokens": 5,
+    "total_tokens": 28,
+    "cost": 0.000384,
+    "is_byok": false,
+    "prompt_tokens_details": {
+      "cached_tokens": 0,
+      "cache_write_tokens": 0,
+      "audio_tokens": 0,
+      "video_tokens": 0
+    },
+    "cost_details": {
+      "upstream_inference_cost": 0.000384,
+      "upstream_inference_prompt_cost": 0.000184,
+      "upstream_inference_completions_cost": 0.0002
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 0,
+      "image_tokens": 0,
+      "audio_tokens": 0
+    }
+  },
+  "reasoning_tokens": 0,
+  "response_preview": "OK",
+  "retries": 0,
+  "wall_s": 2.078,
+  "route": "openrouter",
+  "or_provider": "openai",
+  "served_provider": "OpenAI",
+  "cost": 0.000384,
+  "max_tokens": 64000
+}

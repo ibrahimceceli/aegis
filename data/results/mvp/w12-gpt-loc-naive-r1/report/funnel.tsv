@@ -1,0 +1,9 @@
+experiment	oracle_version	step	count	denominator
+w12-gpt-loc-naive-r1	v2.1	generated	32	32
+w12-gpt-loc-naive-r1	v2.1	applied	30	32
+w12-gpt-loc-naive-r1	v2.1	plausible	10	30
+w12-gpt-loc-naive-r1	v2.1	pgs_measured	6	10
+w12-gpt-loc-naive-r1	v2.1	pgs_1	6	6
+w12-gpt-loc-naive-r1	v2.1	static_clean	6	6
+w12-gpt-loc-naive-r1	v2.1	durable_fix	6	6
+w12-gpt-loc-naive-r1	v2.1	apply_unknown	0	32

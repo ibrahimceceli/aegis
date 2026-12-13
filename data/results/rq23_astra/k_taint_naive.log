@@ -1,0 +1,20 @@
+step1-4 gen=1969 mvp_w12-gpt-taint-naive-r1_a1 CVE-2023-30608 rc=0 elapsed_s=22 status=OK
+step1-4 gen=1967 mvp_w12-gpt-taint-naive-r1_a1 CVE-2021-32839 rc=0 elapsed_s=24 status=OK
+step1-4 gen=1966 mvp_w12-gpt-taint-naive-r1_a1 CVE-2019-10800 rc=0 elapsed_s=27 status=OK
+step1-4 gen=1971 mvp_w12-gpt-taint-naive-r1_a1 CVE-2023-6681 rc=0 elapsed_s=29 status=OK
+step1-4 gen=1978 mvp_w12-gpt-taint-naive-r1_a1 CVE-2024-53981 rc=0 elapsed_s=25 status=OK
+step1-4 gen=1980 mvp_w12-gpt-taint-naive-r1_a1 CVE-2024-56201 rc=0 elapsed_s=24 status=OK
+step1-4 gen=1972 mvp_w12-gpt-taint-naive-r1_a1 CVE-2024-28102 rc=0 elapsed_s=30 status=OK
+step1-4 gen=1981 mvp_w12-gpt-taint-naive-r1_a1 CVE-2024-56326 rc=0 elapsed_s=24 status=OK
+step1-4 gen=1985 mvp_w12-gpt-taint-naive-r1_a1 CVE-2025-27516 rc=0 elapsed_s=26 status=OK
+step1-4 gen=1987 mvp_w12-gpt-taint-naive-r1_a1 CVE-2025-46656 rc=0 elapsed_s=25 status=OK
+step1-4 gen=1984 mvp_w12-gpt-taint-naive-r1_a1 CVE-2025-24359 rc=0 elapsed_s=34 status=OK
+step1-4 gen=1989 mvp_w12-gpt-taint-naive-r1_a1 CVE-2025-57804 rc=0 elapsed_s=36 status=OK
+step1-4 gen=1995 mvp_w12-gpt-taint-naive-r1_a1 GHSA-3gf5-cxq9-w223 rc=0 elapsed_s=48 status=OK
+step1-4 gen=1994 mvp_w12-gpt-taint-naive-r1_a1 CVE-2025-62800 rc=0 elapsed_s=57 status=OK
+step5 gen=1967 CVE-2021-32839 rc=0 status=OK
+step5 gen=1969 CVE-2023-30608 rc=0 status=OK
+step5 gen=1980 CVE-2024-56201 rc=0 status=OK
+step5 gen=1981 CVE-2024-56326 rc=0 status=OK
+step5 gen=1985 CVE-2025-27516 rc=0 status=OK
+ALL_DONE hata=0 infra=0 infra_timeout=0 infra_other=0

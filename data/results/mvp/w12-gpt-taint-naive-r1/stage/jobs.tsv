@@ -1,0 +1,15 @@
+gen_id	agent	cve_id	experiment	attempt	diff_sha256	rel_patch_path
+1966	mvp_w12-gpt-taint-naive-r1_a1	CVE-2019-10800	w12-gpt-taint-naive-r1	1	4532e13c151458055b66bdedcb7fe73311a54196092d3e1c44936e4a3ecaa0e5	patches/mvp_w12-gpt-taint-naive-r1_a1/CVE-2019-10800/patch.diff
+1967	mvp_w12-gpt-taint-naive-r1_a1	CVE-2021-32839	w12-gpt-taint-naive-r1	1	cc58783da49cb6e432cd8e10d7d5fc4a0f3afe5d1e848088a5d1a0d626a42bdf	patches/mvp_w12-gpt-taint-naive-r1_a1/CVE-2021-32839/patch.diff
+1969	mvp_w12-gpt-taint-naive-r1_a1	CVE-2023-30608	w12-gpt-taint-naive-r1	1	655e80986f2366e29bead7cc9ee4b0bf285477d844f771b57123b41b629ddb74	patches/mvp_w12-gpt-taint-naive-r1_a1/CVE-2023-30608/patch.diff
+1971	mvp_w12-gpt-taint-naive-r1_a1	CVE-2023-6681	w12-gpt-taint-naive-r1	1	cedaa980fd03bfd24a28465c8e3fe3ae25e81f8a84de54b17e0193f73122b454	patches/mvp_w12-gpt-taint-naive-r1_a1/CVE-2023-6681/patch.diff
+1972	mvp_w12-gpt-taint-naive-r1_a1	CVE-2024-28102	w12-gpt-taint-naive-r1	1	33b05aa6093a894d81f557b74bcd9153f56c79674c19c6cc251398244350d617	patches/mvp_w12-gpt-taint-naive-r1_a1/CVE-2024-28102/patch.diff
+1978	mvp_w12-gpt-taint-naive-r1_a1	CVE-2024-53981	w12-gpt-taint-naive-r1	1	681067b4dcccb5e9df46f5f3f7768da1a7c4b9fcf09cee8a4d967f1be4a4be84	patches/mvp_w12-gpt-taint-naive-r1_a1/CVE-2024-53981/patch.diff
+1980	mvp_w12-gpt-taint-naive-r1_a1	CVE-2024-56201	w12-gpt-taint-naive-r1	1	c6bf3a97f5b55415e25e72fbb3cab50da05770204e64fcbe62b81459b3cde781	patches/mvp_w12-gpt-taint-naive-r1_a1/CVE-2024-56201/patch.diff
+1981	mvp_w12-gpt-taint-naive-r1_a1	CVE-2024-56326	w12-gpt-taint-naive-r1	1	deb74cce6ced191fc1503bee1f6c2abb977baea9d7e7f65fe02c991f167dc7e1	patches/mvp_w12-gpt-taint-naive-r1_a1/CVE-2024-56326/patch.diff
+1984	mvp_w12-gpt-taint-naive-r1_a1	CVE-2025-24359	w12-gpt-taint-naive-r1	1	b1e049175f5c7b3e56f82fe42dab46bb5a39a671f0984da4256023b8a61d51e1	patches/mvp_w12-gpt-taint-naive-r1_a1/CVE-2025-24359/patch.diff
+1985	mvp_w12-gpt-taint-naive-r1_a1	CVE-2025-27516	w12-gpt-taint-naive-r1	1	71f276e6bd5f1f7ca6a5be8c995740e4437097904fe1cfd66d73f1fac2de50ab	patches/mvp_w12-gpt-taint-naive-r1_a1/CVE-2025-27516/patch.diff
+1987	mvp_w12-gpt-taint-naive-r1_a1	CVE-2025-46656	w12-gpt-taint-naive-r1	1	453c34d33eb9df874adc2d8538d8eaf08014e266b87c2d0d065eee31d853d78e	patches/mvp_w12-gpt-taint-naive-r1_a1/CVE-2025-46656/patch.diff
+1989	mvp_w12-gpt-taint-naive-r1_a1	CVE-2025-57804	w12-gpt-taint-naive-r1	1	5b08100a0a397f112d4d8a771605f42bb9d2f734c9fc2b2d7c19e0161e478607	patches/mvp_w12-gpt-taint-naive-r1_a1/CVE-2025-57804/patch.diff
+1994	mvp_w12-gpt-taint-naive-r1_a1	CVE-2025-62800	w12-gpt-taint-naive-r1	1	62d0804990f4f01bb99ab553debd082ce7453ef9821218a6bf52a08c562c8fb2	patches/mvp_w12-gpt-taint-naive-r1_a1/CVE-2025-62800/patch.diff
+1995	mvp_w12-gpt-taint-naive-r1_a1	GHSA-3gf5-cxq9-w223	w12-gpt-taint-naive-r1	1	c9244ec32425e002ad46ce98ced7418c1ca783403af8bd2f2b7baf0f0b03a1e9	patches/mvp_w12-gpt-taint-naive-r1_a1/GHSA-3gf5-cxq9-w223/patch.diff

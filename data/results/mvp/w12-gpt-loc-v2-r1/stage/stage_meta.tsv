@@ -1,0 +1,5 @@
+key	value
+experiment	w12-gpt-loc-v2-r1
+oracle_version_target	v2.1
+jobs_tsv_sha256	095d96c996fd37f828fee62b158824d059f453415c436cf87efcc43c6d0402ba
+n_jobs	32

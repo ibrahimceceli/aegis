@@ -1,0 +1,60 @@
+HATA: CVE-2024-42353: yeniden denenmeyen HTTP 402 hatasi: {"error": {"message": "This request would exceed your available credits given your current in-flight requests. Retry after in-flight requests settle, or add credits.", "code": 402, "metadata": {"reason": "in_flight_budget_exhausted", "limit_source": "openrouter_in_flight_budget", "remedy_hint": "Retry after your in-flight requests settle (see the Retry-After header). Adding credits at https://openrouter.ai/settings/credits raises your in-flight budget, up to a capped ceiling.", "headers": {"Retr
+BASLA (w12-gpt-loc-v2-r1, route=openrouter): toplam=32, daha_once_tamamlanan=0, gonderilecek=32
+[1/32] CVE-2018-7753: finish_reason=stop, retries=0, wall_s=15.656
+[2/32] CVE-2019-10800: finish_reason=stop, retries=0, wall_s=27.141
+[3/32] CVE-2021-32839: finish_reason=stop, retries=0, wall_s=2.89
+[4/32] CVE-2022-3102: finish_reason=stop, retries=0, wall_s=12.14
+[5/32] CVE-2023-30608: finish_reason=stop, retries=0, wall_s=44.359
+[6/32] CVE-2023-47163: finish_reason=stop, retries=0, wall_s=9.11
+[7/32] CVE-2023-6681: finish_reason=stop, retries=0, wall_s=5.485
+[8/32] CVE-2024-28102: finish_reason=stop, retries=0, wall_s=7.219
+HATA: CVE-2024-4340: yeniden denenmeyen HTTP 402 hatasi: {"error": {"message": "This request would exceed your available credits given your current in-flight requests. Retry after in-flight requests settle, or add credits.", "code": 402, "metadata": {"reason": "in_flight_budget_exhausted", "limit_source": "openrouter_in_flight_budget", "remedy_hint": "Retry after your in-flight requests settle (see the Retry-After header). Adding credits at https://openrouter.ai/settings/credits raises your in-flight budget, up to a capped ceiling.", "headers": {"Retr
+BASLA (w12-gpt-loc-v2-r1, route=openrouter): toplam=32, daha_once_tamamlanan=8, gonderilecek=24
+[1/24] CVE-2024-42353: finish_reason=stop, retries=0, wall_s=34.171
+HATA: CVE-2024-53861: yeniden denenmeyen HTTP 402 hatasi: {"error": {"message": "This request would exceed your available credits given your current in-flight requests. Retry after in-flight requests settle, or add credits.", "code": 402, "metadata": {"reason": "in_flight_budget_exhausted", "limit_source": "openrouter_in_flight_budget", "remedy_hint": "Retry after your in-flight requests settle (see the Retry-After header). Adding credits at https://openrouter.ai/settings/credits raises your in-flight budget, up to a capped ceiling.", "headers": {"Retr
+BASLA (w12-gpt-loc-v2-r1, route=openrouter): toplam=32, daha_once_tamamlanan=9, gonderilecek=23
+[1/23] CVE-2024-4340: finish_reason=stop, retries=0, wall_s=13.329
+[2/23] CVE-2024-49768: finish_reason=stop, retries=0, wall_s=10.125
+[3/23] CVE-2024-52303: finish_reason=stop, retries=0, wall_s=3.25
+HATA: CVE-2024-53861: yeniden denenmeyen HTTP 402 hatasi: {"error": {"message": "This request would exceed your available credits given your current in-flight requests. Retry after in-flight requests settle, or add credits.", "code": 402, "metadata": {"reason": "in_flight_budget_exhausted", "limit_source": "openrouter_in_flight_budget", "remedy_hint": "Retry after your in-flight requests settle (see the Retry-After header). Adding credits at https://openrouter.ai/settings/credits raises your in-flight budget, up to a capped ceiling.", "headers": {"Retr
+BASLA (w12-gpt-loc-v2-r1, route=openrouter): toplam=32, daha_once_tamamlanan=12, gonderilecek=20
+HATA: CVE-2024-55655: yeniden denenmeyen HTTP 402 hatasi: {"error": {"message": "This request would exceed your available credits given your current in-flight requests. Retry after in-flight requests settle, or add credits.", "code": 402, "metadata": {"reason": "in_flight_budget_exhausted", "limit_source": "openrouter_in_flight_budget", "remedy_hint": "Retry after your in-flight requests settle (see the Retry-After header). Adding credits at https://openrouter.ai/settings/credits raises your in-flight budget, up to a capped ceiling.", "headers": {"Retr
+BASLA (w12-gpt-loc-v2-r1, route=openrouter): toplam=32, daha_once_tamamlanan=12, gonderilecek=20
+[1/20] CVE-2024-53861: finish_reason=stop, retries=0, wall_s=2.5
+[2/20] CVE-2024-53981: finish_reason=stop, retries=0, wall_s=47.969
+HATA: CVE-2024-55655: yeniden denenmeyen HTTP 402 hatasi: {"error": {"message": "This request would exceed your available credits given your current in-flight requests. Retry after in-flight requests settle, or add credits.", "code": 402, "metadata": {"reason": "in_flight_budget_exhausted", "limit_source": "openrouter_in_flight_budget", "remedy_hint": "Retry after your in-flight requests settle (see the Retry-After header). Adding credits at https://openrouter.ai/settings/credits raises your in-flight budget, up to a capped ceiling.", "headers": {"Retr
+BASLA (w12-gpt-loc-v2-r1, route=openrouter): toplam=32, daha_once_tamamlanan=14, gonderilecek=18
+HATA: CVE-2024-56201: yeniden denenmeyen HTTP 402 hatasi: {"error": {"message": "This request would exceed your available credits given your current in-flight requests. Retry after in-flight requests settle, or add credits.", "code": 402, "metadata": {"reason": "in_flight_budget_exhausted", "limit_source": "openrouter_in_flight_budget", "remedy_hint": "Retry after your in-flight requests settle (see the Retry-After header). Adding credits at https://openrouter.ai/settings/credits raises your in-flight budget, up to a capped ceiling.", "headers": {"Retr
+BASLA (w12-gpt-loc-v2-r1, route=openrouter): toplam=32, daha_once_tamamlanan=14, gonderilecek=18
+[1/18] CVE-2024-55655: finish_reason=stop, retries=0, wall_s=10.907
+HATA: CVE-2024-56201: yeniden denenmeyen HTTP 402 hatasi: {"error": {"message": "This request would exceed your available credits given your current in-flight requests. Retry after in-flight requests settle, or add credits.", "code": 402, "metadata": {"reason": "in_flight_budget_exhausted", "limit_source": "openrouter_in_flight_budget", "remedy_hint": "Retry after your in-flight requests settle (see the Retry-After header). Adding credits at https://openrouter.ai/settings/credits raises your in-flight budget, up to a capped ceiling.", "headers": {"Retr
+BASLA (w12-gpt-loc-v2-r1, route=openrouter): toplam=32, daha_once_tamamlanan=15, gonderilecek=17
+HATA: CVE-2024-56326: yeniden denenmeyen HTTP 402 hatasi: {"error": {"message": "This request would exceed your available credits given your current in-flight requests. Retry after in-flight requests settle, or add credits.", "code": 402, "metadata": {"reason": "in_flight_budget_exhausted", "limit_source": "openrouter_in_flight_budget", "remedy_hint": "Retry after your in-flight requests settle (see the Retry-After header). Adding credits at https://openrouter.ai/settings/credits raises your in-flight budget, up to a capped ceiling.", "headers": {"Retr
+BASLA (w12-gpt-loc-v2-r1, route=openrouter): toplam=32, daha_once_tamamlanan=15, gonderilecek=17
+[1/17] CVE-2024-56201: finish_reason=stop, retries=0, wall_s=7.547
+HATA: CVE-2024-56326: yeniden denenmeyen HTTP 402 hatasi: {"error": {"message": "This request's maximum cost exceeds your available credits. Add credits, or lower max_tokens or prompt size.", "code": 402, "metadata": {"reason": "weight_exceeds_budget", "limit_source": "openrouter_credits", "remedy_hint": "Add credits at https://openrouter.ai/settings/credits, or lower max_tokens / prompt size to fit your remaining balance.", "provider_name": null}}, "user_id": "<REDACTED>", "openrouter_metadata": {"requested": "openai/gpt-6.2-astr
+BASLA (w12-gpt-loc-v2-r1, route=openrouter): toplam=32, daha_once_tamamlanan=16, gonderilecek=16
+HATA: CVE-2024-56326: yeniden denenmeyen HTTP 402 hatasi: {"error": {"message": "This request's maximum cost exceeds your available credits. Add credits, or lower max_tokens or prompt size.", "code": 402, "metadata": {"reason": "weight_exceeds_budget", "limit_source": "openrouter_credits", "remedy_hint": "Add credits at https://openrouter.ai/settings/credits, or lower max_tokens / prompt size to fit your remaining balance.", "provider_name": null}}, "user_id": "<REDACTED>", "openrouter_metadata": {"requested": "openai/gpt-6.2-astr
+BASLA (w12-gpt-loc-v2-r1, route=openrouter): toplam=32, daha_once_tamamlanan=16, gonderilecek=16
+HATA: CVE-2024-56326: yeniden denenmeyen HTTP 402 hatasi: {"error": {"message": "This request's maximum cost exceeds your available credits. Add credits, or lower max_tokens or prompt size.", "code": 402, "metadata": {"reason": "weight_exceeds_budget", "limit_source": "openrouter_credits", "remedy_hint": "Add credits at https://openrouter.ai/settings/credits, or lower max_tokens / prompt size to fit your remaining balance.", "provider_name": null}}, "user_id": "<REDACTED>", "openrouter_metadata": {"requested": "openai/gpt-6.2-astr
+BASLA (w12-gpt-loc-v2-r1, route=openrouter): toplam=32, daha_once_tamamlanan=16, gonderilecek=16
+HATA: CVE-2024-56326: yeniden denenmeyen HTTP 402 hatasi: {"error": {"message": "This request's maximum cost exceeds your available credits. Add credits, or lower max_tokens or prompt size.", "code": 402, "metadata": {"reason": "weight_exceeds_budget", "limit_source": "openrouter_credits", "remedy_hint": "Add credits at https://openrouter.ai/settings/credits, or lower max_tokens / prompt size to fit your remaining balance.", "provider_name": null}}, "user_id": "<REDACTED>", "openrouter_metadata": {"requested": "openai/gpt-6.2-astr
+BASLA (w12-gpt-loc-v2-r1, route=openrouter): toplam=32, daha_once_tamamlanan=16, gonderilecek=16
+BASLA (w12-gpt-loc-v2-r1, route=openrouter): toplam=32, daha_once_tamamlanan=16, gonderilecek=16
+[1/16] CVE-2024-56326: finish_reason=stop, retries=0, wall_s=13.25
+[2/16] CVE-2024-6844: finish_reason=stop, retries=0, wall_s=3.344
+[3/16] CVE-2024-6866: finish_reason=stop, retries=0, wall_s=4.031
+[4/16] CVE-2025-24359: finish_reason=stop, retries=0, wall_s=12.203
+[5/16] CVE-2025-27516: finish_reason=stop, retries=0, wall_s=3.906
+[6/16] CVE-2025-43859: finish_reason=stop, retries=0, wall_s=2.875
+[7/16] CVE-2025-46656: finish_reason=stop, retries=0, wall_s=3.625
+[8/16] CVE-2025-48994: finish_reason=stop, retries=0, wall_s=18.109
+[9/16] CVE-2025-57804: finish_reason=stop, retries=0, wall_s=15.172
+[10/16] CVE-2025-58438: finish_reason=stop, retries=0, wall_s=37.453
+[11/16] CVE-2025-59420: finish_reason=stop, retries=0, wall_s=10.922
+[12/16] CVE-2025-59940: finish_reason=stop, retries=0, wall_s=5.782
+[13/16] CVE-2025-61920: finish_reason=stop, retries=0, wall_s=11.671
+[14/16] CVE-2025-62800: finish_reason=stop, retries=0, wall_s=4.141
+[15/16] GHSA-3gf5-cxq9-w223: finish_reason=stop, retries=0, wall_s=2.609
+[16/16] GHSA-4r9r-ch6f-vxmx: finish_reason=stop, retries=0, wall_s=3.0
+OZET (w12-gpt-loc-v2-r1): yazilan=32/32, eksik=0, finish_reason=length=0/32, bos_yanit=0/32, prompt_tokens=173058, completion_tokens=13233, reasoning_tokens=7211, cost=2.194322, system_fingerprints=1 [null]
