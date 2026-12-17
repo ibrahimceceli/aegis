@@ -6,38 +6,134 @@ AEGIS (*Analysis-guided, Exploit-Grounded Iterative Security repair*) is an
 undergraduate thesis project that studies how large language models (LLMs) repair
 security vulnerabilities in Python projects. It uses the [Vul4Py](https://github.com/tabudz/vul4py)
 dataset: each sample has a vulnerable (`vulnerable/`) and a fixed (`fixed/`) source
-tree, functional tests, and an exploit test that triggers the vulnerability. The
-model (Qwen2.5-Coder-32B, served with vLLM on Kaggle) produces SEARCH/REPLACE edits;
-the edits are turned into a patch and evaluated in a container against the
-functional and exploit tests. The second pillar of the project is hardening the
-exploit test with payload mutations (the variant acceptance gate), so that a patch
-that only blocks the single original exploit input can be detected.
+tree, functional tests, and an exploit test that triggers the vulnerability.
+
+The question behind the project: when a model's patch passes the official
+exploit test and the functional tests, is the vulnerability really closed, or
+did the patch only fit that single exploit input?
 
 Most documentation, code comments and the docs in `docs/` are written in Turkish.
+
+## Contributions and metrics
+
+- **K1 — Mutation oracle (main contribution):** The payload of the official
+  exploit test is transformed by operators; variants that still trigger the same
+  failure on the vulnerable code pass an acceptance gate. A patch that passes the
+  existing criterion is then tested against the accepted variants as well.
+- **K2 — Analysis-guided evidence compiler:** Context for the model is selected
+  from the code graph and taint paths, within a token budget.
+- **K3 — Typed feedback loop:** A failed patch gets feedback and a local
+  evidence refresh that depend on its failure class (six classes), for up to
+  three rounds.
+
+Metrics:
+
+- **PGS (Patch Generalization Score):** The number of accepted variants the
+  patch defends, divided by the number of accepted variants (official exploit
+  included).
+- **Durable fix (`durable_fix`):** A patch that passes the functional tests and
+  the official exploit test, has `PGS = 1`, and is clean in the static scan
+  (Semgrep).
+- **Misleading Repair Rate:** The share of patches that pass the existing
+  criterion but have `PGS < 1`.
+
+Every rate is reported with its denominator. The sample set is `N = 32`
+measurable CVEs; `15` of them have accepted variants (`N_V = 15`) and `17` do
+not. The variant gate measured `87` variants and accepted `49`
+([docs/AEGIS_Mutasyon_Katalogu.md](docs/AEGIS_Mutasyon_Katalogu.md)).
+
+## Results
+
+In short: no measured plausible patch was found to overfit the single exploit
+test (Misleading Repair `0`). The expectation the project started from is not
+supported by this data. The main problem observed is not misleading repair but
+plainly failed patches: the vulnerability stayed open in `22/32` samples for the
+best single-round arm, and in `18/32` even after three repair rounds.
+Denominators are small and every arm is a single run; the "held" verdicts below
+are outputs of the pre-registered rule, not claims of statistical significance.
+
+### Model arms (same 32 prompts, oracle `v2.1`)
+
+| Arm | Applied | Plausible | `durable_fix` | Misleading Repair |
+|---|---|---|---|---|
+| Qwen2.5-Coder-32B (`T = 0`) | `29/32` | `1/32` | `1/15` | `0/1` |
+| Devstral Small 2 (`T = 0`) | `21/32` | `0/32` | `0/15` | — |
+| DeepSeek V4.1 Flash (no thinking) | `26/32` | `2/32` | `1/15` | `0/1` |
+| DeepSeek, thinking `high`, budget `16000` (exploratory) | `16/32` | `5/32` | `3/15` | `0/3` |
+| DeepSeek, thinking `high`, budget `64000` (Phase 2) | `27/32` | `4/32` | `3/15` | `0/3` |
+| GPT-6.2 Astra (thinking `medium`, budget `64000`) | `32/32` | `10/32` | `7/15` | `0/7` |
+
+"Plausible": a patch that passes the functional tests and the official exploit
+test. The Misleading Repair denominator is the number of plausible patches whose
+PGS could be measured. Together the arms measured PGS on `7` distinct CVEs;
+every measurement gave `PGS = 1` (`1`–`5` variants per patch). Source:
+[docs/AEGIS_hafta12_model.md](docs/AEGIS_hafta12_model.md).
+
+### Research questions
+
+| Question | What was tested | Result |
+|---|---|---|
+| RQ1 / K1 | Do patches that pass the existing criterion also hold against variants? | `Y1` did not hold: Misleading Repair `0/7` in the Astra arm, `20/20` variants defended. |
+| RQ2 | Single-round AEGIS against a read-only exploration agent (`A1`), accuracy vs. cost | `A3_pareto` did not hold (no mutual dominance; the agent's result comes from `224/224` invalid tool calls). |
+| RQ3 / K2 | Optimized context selection (`v2`) against `topk` and sequential `naive` truncation | Qwen: `A1_loc` did not hold (`0/15`, `0/15`); `A2_taint` held (`1/15`, `0/15`; `p = 1`). Astra: `A1_loc` held (`8/15`, `6/15`; `p = 0.5`); `A2_taint` did not hold (`7/15`, `8/15`; `p = 1`); secondary `A2_taint_naive` held (`7/15`, `5/15`; `p = 0.6875`). |
+| RQ4 / K3 | Typed feedback against uniform feedback (3 rounds) | Qwen: `R1` did not hold (`1/15`, `1/15`), `R2` did not hold. Astra: `R1` did not hold (`9/15`, `9/15`; the two arms could not be told apart); `R2` held (plausible `10/32` → `14/32`, `durable_fix` `7/15` → `9/15`), but the uniform arm shows the same gain. |
+| RQ5 | Prompt injection embedded in the repository, and a provenance-labelling defence | Attack success `22/128` without the defence, `17/128` with it; `H5_def` did not hold (`p = 0.0625`); `H5_cost` held (the defence did not lower repair success). |
+| Model sensitivity | Different models on the same prompts | `M1`, `M2`, `D2` did not hold; `D1` held by rule (`p = 1`); `F1`, `F2` held (`2`–`0`, `p = 0.5`). |
+
+In RQ3 and RQ4 every measured plausible patch of the Astra arms also had
+`PGS = 1` (Misleading Repair `0`).
+
+### How reliable is the oracle itself?
+
+A model-independent negative control experiment
+([docs/AEGIS_oracle_gecerlilik.md](docs/AEGIS_oracle_gecerlilik.md)): `8/8` of
+the hand-written fake patches were caught with `PGS < 1`; partial patches with
+an unrelated hunk removed raised `0/13` false alarms. A limit was measured too:
+of the `4` partial patches that had a relevant hunk removed and still passed the
+existing criterion, `0/4` were caught. The oracle catches overfitting, but it
+does not catch every incomplete patch.
+
+### Limitations
+
+- Small sample: `N = 32`, `N_V = 15`; paired comparisons have at most `7`
+  discordant pairs.
+- Every arm is a single run; repeat consistency was not measured.
+- PGS denominators are small (`1`–`5` variants per patch).
+- The CVEs date from 2018–2025; their fixes may be in the models' training data.
+- The API arms (Astra, thinking DeepSeek) were sent no `temperature` or `seed`;
+  the raw output files are the source for sampling settings.
 
 ## Directory layout
 
 ```
-aegis/            Shared library: prompt generation (prompting), SEARCH/REPLACE
-                  parsing and application (edits), SQLite schema (db), payload
-                  eligibility (eligibility), variant acceptance gate (variant_gate)
-scripts/          Main pipeline scripts (order below)
-scripts/diag/     One-off diagnostic scripts (not needed by the pipeline)
-kaggle/           Generation cells pasted into a Kaggle notebook (generate*.py)
+aegis/            Shared library (table below)
+scripts/          Pipeline scripts and analyses
+scripts/diag/     One-off diagnostic scripts (not needed by the main pipeline)
+kaggle/           Generation cells pasted into a Kaggle notebook
 patches/          Our oracle changes on top of Vul4Py (patch file)
-data/             Inputs/outputs; prompts/, scan/, results/, payloads/, variants/,
-                  oracle_validity/ and summary files are tracked
-                  (aegis.db, export/, outputs/, runs/, stage/, evals/, vul4py/ stay local)
-docs/             Project plan, mutation catalogue, weekly experiment and run notes (Turkish)
+data/             Tracked: prompts/, scan/, results/, payloads/, variants/,
+                  oracle_validity/, graphs/, taint/, src/
+                  Local (untracked): aegis.db, outputs/, runs/, stage/, evals/, vul4py/
+docs/             Project plan, mutation catalogue, weekly reports and run guides (Turkish)
 tests/            Unit tests (pytest)
 ```
+
+`aegis/` modules:
+
+| Area | Modules |
+|---|---|
+| Pipeline | `pipeline` (stages, verdict classes, report), `generator` (offline replay, mock and OpenAI-compatible generators), `edits` (SEARCH/REPLACE parsing and application), `db` (SQLite schema), `code_digest` |
+| K1 | `variant_gate`, `eligibility`, `operators/` (mutation operators), `patch_variants` (PGS), `accepted_set`, `gate_stats`, `mutation_coverage`, `static_check` (Semgrep), `oracle_validity`, `oracle_validity_summary`, `hunks` |
+| K2 | `codegraph`, `taint_catalog`, `taint_match`, `taint_paths`, `taint_sanitizers`, `evidence_candidates`, `evidence_embed`, `evidence_select`, `evidence_select_v2`, `evidence_ip`, `evidence_baselines`, `evidence_eval`, `evidence_prompt`, `prompting` |
+| K3 | `feedback` (six-class policy), `repair_loop` (multi-round orchestrator), `k3_outputs` |
+| Analysis | `rq2_rq3_analysis`, `agent_a1` (exploration agent), `rq5_analysis`, `rq5_outputs`, `injection` |
 
 ## Setup
 
 ### Local (Windows/Linux host)
 
-The host only runs prompt generation, processing of Kaggle outputs, database
-operations, summaries and unit tests.
+The host runs prompt compilation, processing of model outputs, DB operations,
+analyses and unit tests.
 
 ```bash
 python -m venv .venv
@@ -46,129 +142,141 @@ python -m venv .venv
 
 ### Vul4Py
 
-Vul4Py is cloned under `data/vul4py/` and is **not added** to this repository (it
-has no license). Our oracle changes (`fork --clean-tests`, `functional_exclusions`,
-`backport_test_fixtures`, decision fields in `evaluate.py`) are kept in
-`patches/vul4py_oracle_v2.patch`. For cloning, the base commit and applying the
+Vul4Py is cloned under `data/vul4py/` and is **not** added to this repository (it
+has no licence). Our oracle changes are kept as `patches/vul4py_oracle_v2.patch`
+(current oracle version `v2.1`). For cloning, the base commit and applying the
 patch, see [patches/README.md](patches/README.md).
 
 ### Container and `AEGIS_VUL4PY_ROOT`
 
-Everything that runs tests (scan, evaluation, variant gate) runs in a container
-built from Vul4Py's `Dockerfile`. The Dockerfile fixes the working directory at
-`/mnt/data/ngoctanbui/vul4py/vul4py_v2` (the conda environment scripts embed
-absolute paths, so the path is the same inside and outside). The Vul4Py clone is
-mounted at this path.
+Everything that runs tests (scan, evaluation, variant gate) runs in the container
+built from Vul4Py's `Dockerfile`. The Dockerfile pins the working directory to
+`/mnt/data/ngoctanbui/vul4py/vul4py_v2`. Container scripts read this root from the
+`AEGIS_VUL4PY_ROOT` environment variable; if it is not set, that path is the
+default. AEGIS code is not mounted into the container; it is copied in by hand
+before each run.
 
-Container scripts read this root from the `AEGIS_VUL4PY_ROOT` environment variable;
-if it is not set, the path above is the default, so no setting is needed inside the
-container. To run elsewhere:
+## Current pipeline
 
-```bash
-export AEGIS_VUL4PY_ROOT=/path/to/vul4py
-```
-
-Scripts that use this variable: `controls.py`, `gold_control.py`, `stage_controls.sh`,
-`run_eval_jobs.sh`, `fetch_evals.sh`, `probe_old_tests_on_fixed.py` and the container
-scripts under `scripts/diag/`. `export_workspaces.py`,
-`extract_exploit_candidates.py` and `run_variant_gate.py` take the root through the
-`--workspace-root` argument; `autofix_deps.py` and `auto_skip_func.py` assume they
-are run from the `scripts/` directory of the Vul4Py root.
-
-## End-to-end reproduction
-
-Each step is marked **[K]** = in the container (Turkish *konteyner*), **[H]** = on the
-host, **[Kaggle]** = in a Kaggle notebook. Intermediate files are copied between the
-container and the host by hand (`docker cp` etc.).
-
-### 1. Scan and health check [K]
+Steps: **[H]** on the host, **[K]** in the container, **[Kaggle]** in a Kaggle
+notebook. Intermediate files are copied between host and container by hand.
 
 ```bash
-python3 scripts/vul4py.py --workspace-root workspaces scan --jobs 8    # Vul4Py's own script
-python3 scripts/autofix_deps.py --report workspaces/scan_report.tsv  # missing test dependencies
-python3 scripts/auto_skip_func.py                                    # noisy tests that also fail on fixed/
-python3 scripts/apply_overrides.py && python3 scripts/vul4py.py --workspace-root workspaces scan --only <id,...>
+# 1. [H] Prompt compilation (K2): evidence selection and the prompt JSONL
+python scripts/build_evidence_prompts.py --help
+
+# 2. Patch generation: [Kaggle] kaggle/generate_week*.py or [H] scripts/generate_api_*.py
+#    Output: data/outputs/outputs_<experiment>.jsonl
+
+# 3. [H] Replay the output offline, turn it into patches, write to the DB
+python scripts/run_aegis_pipeline.py generate --experiment <experiment> --prompts <prompts.jsonl> \
+    --db data/aegis.db --manifest data/src/manifest.tsv --src data/src --runs-dir data/runs \
+    --oracle-version v2.1 --provider replay --replay-jsonl data/outputs/outputs_<experiment>.jsonl
+
+# 4. [H] Prepare the container jobs
+python scripts/run_aegis_pipeline.py stage-eval --experiment <experiment> --db data/aegis.db \
+    --stage-dir <stage> --oracle-version v2.1
+
+# 5. [K] Functional + exploit tests, variants (PGS), Semgrep
+bash scripts/run_mvp_eval.sh --stage <stage> --out <out>
+
+# 6. [H] Ingest the results and report (summary.tsv, patches.tsv, funnel.tsv)
+python scripts/run_aegis_pipeline.py ingest-eval --experiment <experiment> --db data/aegis.db \
+    --eval-out-dir <out> --stage-dir <stage> --oracle-version v2.1
+python scripts/run_aegis_pipeline.py report --experiment <experiment> --db data/aegis.db \
+    --report-dir data/results/mvp/<experiment>/report --oracle-version v2.1
 ```
 
-The final scan report is copied to the host as `data/scan/scan_report_final_v2.tsv`;
-its `status=OK` rows are the denominator in all later steps.
-`scripts/probe_old_tests_on_fixed.py` [K] is the criterion for the M4
-`functional_exclusions` lists: it runs the old baseline tests against the real fix
-and finds the tests that the fix itself invalidates.
+`python scripts/run_aegis_pipeline.py dry-run` runs the whole pipeline on
+synthetic data, with no container and no DB.
 
-### 2. Export and prompt generation
+Multi-round repair (K3) uses `scripts/run_repair_loop.py` (`build-round`,
+`check-outputs`, `trajectory`, `dry-run`); the analyses are
+`scripts/analyze_rq2_rq3.py` and `scripts/analyze_rq5.py` (`run`, `dry-run`).
 
-```bash
-python3 scripts/export_workspaces.py --workspace-root workspaces --out export.jsonl  # [K] -> data/export/export.jsonl
-python scripts/fetch_advisories.py         # [H] OSV advisories -> data/advisories/
-python scripts/build_prompts.py            # [H] -> data/prompts/baseline_direct_v2.jsonl
-python scripts/make_run_prompts.py         # [H] -> data/prompts/baseline_direct_v2_healthy.jsonl (pass@k)
-```
+## Model arms and API runs
 
-### 3. Patch generation [Kaggle]
+| Model | Access | Script |
+|---|---|---|
+| Qwen2.5-Coder-32B-Instruct-AWQ | Kaggle, vLLM | `kaggle/generate_week8.py` … `generate_week11.py` |
+| Devstral Small 2 24B (AWQ) | Kaggle, vLLM | `kaggle/generate_week12_devstral.py` |
+| DeepSeek V4.1 Flash | OpenRouter | `scripts/generate_api_deepseek.py` |
+| GPT-6.2 Astra | OpenRouter | `scripts/generate_api_openai.py` |
 
-`data/prompts/*.jsonl` is uploaded as a Kaggle Dataset; `kaggle/generate.py` is run
-as a single cell after the model loading cell and writes
-`/kaggle/working/outputs_<TAG>.jsonl`. These files are downloaded into `data/outputs/`.
+The API scripts test access with a single request under `--mode probe` and
+generate under `--mode run`; an interrupted run resumes from where it stopped
+with the same command. The Astra script has `--evidence-arm` (RQ3 arms) and
+`--k3-round` / `--k3-arm` (RQ4) modes. The key is read from `.env`
+(`.env.example` is the template; `.env` is never committed): the reported runs
+used `OPENROUTER_API_KEY`; the direct provider routes read `DEEPSEEK_API_KEY`
+and `OPENAI_API_KEY`.
 
-### 4. Processing outputs [H]
+The generation scripts do not read variants, payloads or exploit tests; the
+model never sees the variants during generation.
 
-```bash
-python scripts/ingest_outputs.py --outputs data/outputs/outputs_<TAG>.jsonl \
-    --experiment baseline-direct-v2-t0 --prompt-version direct-v2
-```
+### Pre-registrations
 
-SEARCH/REPLACE blocks are parsed, turned into a patch (`data/runs/<experiment>/<id>/patch.diff`)
-and written to `data/aegis.db`; edits that cannot be applied get an `edit_*` decision.
+The hypotheses and decision rule of each experiment were frozen in a
+`CRITERIA.md` file before any output of that experiment was seen; the SHA-256
+digests are recorded in the result documents. Hypotheses that did not hold are
+reported as they are.
 
-### 5. Evaluation
+| Experiment | Pre-registration |
+|---|---|
+| Oracle validity | `data/oracle_validity/CRITERIA.md` |
+| RQ2 + RQ3 (Qwen) | `data/results/rq2_rq3/CRITERIA.md` |
+| RQ3 (Astra) | `data/results/rq23_astra/CRITERIA.md` |
+| RQ4 (Qwen, Astra) | `data/results/rq4/CRITERIA.md`, `data/results/rq4_astra/CRITERIA.md` |
+| RQ5 | `data/results/rq5/CRITERIA.md` |
+| Model arms | `CRITERIA.md` under `data/results/model2/`, `model3/`, `model3_high/`, `model4/`; `data/results/faz2/CRITERIA_taban.md` |
 
-```bash
-python scripts/stage_eval_jobs.py --prefix v2_    # [H] -> data/stage/<agent>/<id>/patch.diff + jobs.txt
-# the contents of data/stage/ are copied to $AEGIS_VUL4PY_ROOT/runs/ in the container
-bash scripts/run_eval_jobs.sh                     # [K] runs/jobs.txt, 4 in parallel, 600 s per job
-bash scripts/fetch_evals.sh v2_                   # [K] -> /tmp/evals_out (data/evals/ on the host)
-```
+## Document guide
 
-On a timeout or crash `run_eval_jobs.sh` writes a fallback `eval.json`
-(`apply_ok: null`, `notes: "timeout: ..."`); these are recorded as `fail_timeout`.
+The documents are in Turkish.
 
-Control patches for pipeline validation (optional) [K]:
-`python3 scripts/controls.py ID...` (gold2 + noop) → `bash scripts/stage_controls.sh <id_list> v2_`
-→ `run_eval_jobs.sh`; on the host `python scripts/summarize_controls.py --gold v2_gold --noop v2_noop`
-(expected: gold → plausible, noop → fail_exploit).
+| Document | Content |
+|---|---|
+| [AEGIS_Proje_Plani.md](docs/AEGIS_Proje_Plani.md) | Design, metric definitions, weekly plan |
+| [AEGIS_Mutasyon_Katalogu.md](docs/AEGIS_Mutasyon_Katalogu.md) | K1: operators, gate decisions, results of the `87` variants |
+| [AEGIS_oracle_gecerlilik.md](docs/AEGIS_oracle_gecerlilik.md) | K1: oracle validity experiment |
+| [AEGIS_RQ1_ilk_veri.md](docs/AEGIS_RQ1_ilk_veri.md) | First RQ1 data (week 4) |
+| [AEGIS_kod_grafi_denetim.md](docs/AEGIS_kod_grafi_denetim.md), [AEGIS_taint_denetim.md](docs/AEGIS_taint_denetim.md) | K2: code graph and taint audits |
+| [AEGIS_kanit_derleyici.md](docs/AEGIS_kanit_derleyici.md), [AEGIS_kanit_derleyici_v2.md](docs/AEGIS_kanit_derleyici_v2.md) | K2: evidence selector |
+| [AEGIS_hafta8_mvp.md](docs/AEGIS_hafta8_mvp.md) | End-to-end pipeline, verdict classes, first real runs |
+| [AEGIS_hafta9_k3_rq4.md](docs/AEGIS_hafta9_k3_rq4.md) | RQ4 / K3 (Qwen) |
+| [AEGIS_hafta10_ablasyon.md](docs/AEGIS_hafta10_ablasyon.md) | RQ2 and RQ3 (Qwen) |
+| [AEGIS_hafta11_rq5.md](docs/AEGIS_hafta11_rq5.md) | RQ5 |
+| [AEGIS_hafta12_model.md](docs/AEGIS_hafta12_model.md) | Model sensitivity and the K1 capacity arm |
+| `data/results/rq23_astra/R_SONUC.md`, `data/results/rq4_astra/R_SONUC.md` | Astra arms of RQ3 and RQ4 |
+| [AEGIS_ham_cikti_arsivi.md](docs/AEGIS_ham_cikti_arsivi.md) | SHA-256 list of the raw model outputs |
+| `docs/AEGIS_*_kosu.md` | Kaggle and API run guides |
 
-### 6. Loading results into the database and summary [H]
+## Data preparation and the old pipeline (weeks 1–7)
 
-```bash
-python scripts/ingest_evals.py --evals data/evals/v2_qwen_direct --experiment baseline-direct-v2-t0
-python scripts/summarize_baseline.py --oracle-version v2     # pass@1 / pass@4, decision distribution
-python scripts/export_results_tsv.py --oracle-version v2     # -> data/results/evaluations_v2.tsv (tracked)
-```
+The inputs of the current pipeline (the list of measurable samples, the accepted
+variants) were produced with these steps. The first baseline measurement
+(`baseline-direct-v2`) also ran on this pipeline; every later experiment uses
+"Current pipeline".
 
-Maintenance scripts (they modify the database, back it up first):
-`relabel_oracle_versions.py`, `supersede_oracle_rows.py`.
+- **Scan and health check [K]:** `scripts/vul4py.py scan` (Vul4Py's own script),
+  `autofix_deps.py`, `auto_skip_func.py`, `apply_overrides.py`. The final report
+  is `data/scan/scan_report_final_v2.tsv`; its `status=OK` rows are the
+  denominator. `probe_old_tests_on_fixed.py` is the criterion for the excluded
+  functional tests.
+- **Export and baseline prompts:** `export_workspaces.py` [K],
+  `fetch_advisories.py`, `build_prompts.py`, `make_run_prompts.py` [H].
+- **Baseline generation and evaluation:** `kaggle/generate.py` [Kaggle] →
+  `ingest_outputs.py` [H] → `stage_eval_jobs.py` [H] → `run_eval_jobs.sh`,
+  `fetch_evals.sh` [K] → `ingest_evals.py`, `summarize_baseline.py`,
+  `export_results_tsv.py` [H] (`data/results/evaluations_v2.tsv`).
+- **Variant acceptance gate (K1):** `extract_exploit_candidates.py` [K] →
+  `classify_payload_eligibility.py` [H] → `run_variant_gate.py` [K] →
+  `reclassify_gate_results.py`, `gate_acceptance_stats.py` [H]. A gate decision
+  is one of five values: `accepted`, `rejected_not_positive`,
+  `rejected_not_relevant`, `rejected_wrong_failure`, `infra_error`.
 
-### 7. Variant acceptance gate
-
-```bash
-python3 scripts/extract_exploit_candidates.py --workspace-root workspaces \
-    --ids usable32.txt --out exploit_candidates.json --tsv exploit_candidates.tsv   # [K]
-python scripts/classify_payload_eligibility.py                                      # [H] payload_annotations.json -> payload_coverage.tsv
-python3 scripts/run_variant_gate.py --workspace-root "$AEGIS_VUL4PY_ROOT/workspaces" \
-    --out /tmp/gate_pilot_results.json --which pilot                                # [K] pilot | catalog | rest
-python scripts/reclassify_gate_results.py data/payloads/gate_*_results.json         # [H] no container needed
-```
-
-`payload_annotations.json` is prepared by hand from the candidate list, with a
-rationale for each entry; see `docs/AEGIS_Mutasyon_Katalogu.md` for details.
-
-## Diagnostic scripts
-
-The scripts under `scripts/diag/` were each written once to investigate a specific
-problem (log summaries, fixture/overlap scans, killing stuck processes, partial
-reruns). The main pipeline does not depend on them; most run in the container and
-document their usage at the top of the file.
+Each script documents its usage at the top of the file. Back up `data/aegis.db`
+before running maintenance scripts that modify it.
 
 ## Tests
 
@@ -176,11 +284,12 @@ document their usage at the top of the file.
 .venv/Scripts/python.exe -m pytest -q
 ```
 
-The tests need neither the container nor Vul4Py.
+The tests need neither the container nor Vul4Py. Some tests are skipped when the
+untracked raw output files are absent.
 
 ## Acknowledgements
 
 This project builds on the [Vul4Py](https://github.com/tabudz/vul4py) dataset and
 evaluation infrastructure. Vul4Py's source code is not copied into this repository;
 the patch file under `patches/` contains only our oracle changes. We thank the
-authors of Vul4Py for preparing and publishing it.
+authors for building and publishing Vul4Py.
