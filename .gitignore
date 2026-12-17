@@ -95,3 +95,6 @@ Thumbs.db
 .claude/worktrees/
 # Claude Code: yerel ayarlar (ECC hook'lari burada kapali, STATUS.md 2026-11-21)
 .claude/settings.local.json
+
+# Test kapsami olcumu (pytest-cov) artigi
+.coverage
