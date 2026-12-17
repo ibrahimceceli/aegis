@@ -12,6 +12,21 @@ HEAD'in bütün geçmişi taranır (daha geniş tarama yönünde başarısız ol
 dal, `--all` ya da etiket push edilecekse `--history` kullanılır.
 
 Yalnız eklenen satırlara bakar. Bulunan değerler maskelenerek yazdırılır.
+
+Commit mesajları: `--history` ve `--unpushed` kiplerinde her commit'in tam mesajı
+(konu ve gövde, `Co-authored-by` satırları dahil) satır satır taranır; bulgu
+`<commit message>:<satır>` sahte yoluyla ve commit kimliğiyle yazılır. Staged kipte
+mesaj henüz yoktur, taranmaz.
+
+Yazar ve committer e-postası: Yalnız `--unpushed` kipinde, push edilecek her
+commit'in yazar ve committer e-postası `@users.noreply.github.com` ile bitmeli ya da
+`noreply@github.com` olmalıdır; değilse `author_email` bulgusu. `--history` bu
+denetimi yapmaz (private geçmişteki eski commit'ler bilinen ve kabul edilmiş durum).
+
+Kişisel veri sınıfı: e-posta, TC kimlik no ve yerel kullanıcı yolu (`C:\\Users\\<ad>`,
+`/c/Users/<ad>`, `/mnt/c/Users/<ad>`, `/home/<ad>/`; yer tutucu adlar sayılmaz,
+maskede yalnız kök ve ad uzunluğu görünür). Bu sınıf `PII_EXEMPT_PREFIXES`
+yollarında atlanır; anahtar desenleri (`Bearer <token>` dahil) her yerde taranır.
 Bir satırı bilerek geçirmek için satıra `secrets-scan: allow` yazılır. Varyant,
 payload, şablon ve exploit testi satırlarına bu işaret konmaz (içerikleri ve
 parmak izleri donmuştur, CLAUDE.md kural 3 ve 5); orada yanlış alarm çıkarsa
@@ -56,6 +71,8 @@ SECRET_PATTERNS: list[tuple[str, re.Pattern[str], int]] = [
     ("replicate_token", re.compile(_L + r"r8_[A-Za-z0-9]{30,}"), 3),
     ("kaggle_token", re.compile(_L + r"KGAT_[0-9a-f]{20,}"), 5),
     ("jwt", re.compile(_L + r"eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}"), 3),
+    # HTTP Authorization başlığı; `Bearer ${TOKEN}`, `<token>`, `[REDACTED]` karakter kümesine girmez.
+    ("bearer_token", re.compile(r"(?i)" + _L + r"bearer\s+([A-Za-z0-9._~+/=-]{20,})"), 0),
     # kaggle.json içeriği; .ipynb JSON'unda tırnaklar \" olarak kaçışlıdır.
     ("kaggle_key", re.compile(r"""\\?["']key\\?["']\s*:\s*\\?["']([0-9a-f]{32})\\?["']"""), 0),
     ("url_credentials", re.compile(r"[A-Za-z][A-Za-z0-9+.-]*://[^\s:/@]+:([^\s@/]{6,})@"), 0),
@@ -90,7 +107,22 @@ PLACEHOLDER_RE = re.compile(
     # Upstream internetarchive/files.py docstring örneği (CVE-2025-58438).
     r"|yoursecretkeyzzzz)$"
 )
-PLACEHOLDER_KINDS = {"generic_secret", "url_credentials"}
+PLACEHOLDER_KINDS = {"generic_secret", "url_credentials", "bearer_token"}
+
+# Yerel kullanıcı dizini (kişisel veri sınıfı). Ad grubu harf/rakam/_ ile başlar;
+# `<ad>`, `$USER`, `%USERNAME%`, `{user}` gibi yer tutucular böylece hiç eşleşmez.
+_USER_NAME = r"([A-Za-z0-9_][A-Za-z0-9._-]*)"
+LOCAL_PATH_RES = (
+    # C:\Users\<ad>, C:\\Users\\<ad> (JSON kaçışı), C:/Users/<ad>
+    re.compile(r"(?<![A-Za-z0-9])[A-Za-z]:(?:\\{1,2}|/)Users(?:\\{1,2}|/)" + _USER_NAME),
+    # Git Bash /c/Users/<ad> ve WSL /mnt/c/Users/<ad>
+    re.compile(r"(?<![\w./~-])(?:/mnt)?/[A-Za-z]/Users/" + _USER_NAME),
+    re.compile(r"(?<![\w./~-])/home/" + _USER_NAME + r"/"),
+)
+PLACEHOLDER_USERS = {
+    "user", "username", "user_name", "you", "yourname", "your_name", "name", "me",
+    "runner", "ubuntu", "public", "default", "all",
+}
 
 # Ters bölüden sonra başlayan eşleşme e-posta değildir: JSON'daki "\n@click.option" gibi.
 # Son etiket bilinen bir üst alan adı olmalı: `w@self.weight` (matmul) e-posta sayılmaz.
@@ -106,7 +138,8 @@ ALLOWED_EMAIL_DOMAINS = (
     "users.noreply.github.com",
     "noreply.github.com",
 )
-ALLOWED_EMAILS = {"git@github.com"}
+# cursoragent@cursor.com: Eski commit mesajlarındaki `Co-authored-by: Cursor` satırı (araç kimliği).
+ALLOWED_EMAILS = {"git@github.com", "cursoragent@cursor.com"}
 
 # Harf ya da rakamla bitişik sayı (sha, hex, kimlik) ve ondalık sayı sayılmaz; cümle sonu nokta serbest.
 TCKN_RE = re.compile(r"(?<![\w.])[1-9]\d{10}(?!\w|\.\d)")
@@ -212,6 +245,13 @@ def _scan_line(text: str, pii: bool) -> Iterator[tuple[str, str]]:
     for m in TCKN_RE.finditer(text):
         if tckn_valid(m.group(0)):
             yield "tc_kimlik_no", mask(m.group(0))
+    for pattern in LOCAL_PATH_RES:
+        for m in pattern.finditer(text):
+            name = m.group(1)
+            if name.lower() in PLACEHOLDER_USERS:
+                continue
+            root = m.group(0)[: m.start(1) - m.start(0)]
+            yield "local_path", root + mask(name)
 
 
 def forbidden_path(path: str) -> bool:
@@ -391,9 +431,59 @@ def count_commits(revs: Iterable[str]) -> int:
         raise GitError(f"rev-list --count beklenmeyen çıktı: {out!r}") from exc
 
 
-def scan_history(revs: Iterable[str] | None = None) -> list[Finding]:
+COMMIT_MSG_PATH = "<commit message>"
+SHA_RE = re.compile(r"[0-9a-f]{40}(?:[0-9a-f]{24})?")
+
+
+def _split_records(text: str, fields: int) -> list[list[str]]:
+    """NUL ile ayrılmış kayıtları böler; biçim tutmazsa GitError (sessiz yanlış ayrıştırma olmasın)."""
+    parts = text.split("\0")
+    if len(parts) % fields != 1 or parts[0].strip():
+        raise GitError(f"git log beklenmeyen çıktı biçimi ({len(parts)} parça)")
+    records = [parts[i:i + fields] for i in range(1, len(parts), fields)]
+    for rec in records:
+        rec[0] = rec[0].strip()
+        if not SHA_RE.fullmatch(rec[0]):
+            raise GitError(f"git log beklenmeyen commit kimliği: {rec[0][:12]!r}")
+    return records
+
+
+def scan_messages(revs: Iterable[str]) -> Iterator[Finding]:
+    """Commit mesajlarını (konu + gövde) satır satır tarar; kişisel veri dahil."""
+    # Her kayıt: \0<sha>\0<mesaj>. Mesajda satır sonu olabilir, NUL olamaz.
+    out = "\n".join(iter_git(["log", *revs, "--encoding=UTF-8", "--format=%x00%H%x00%B", "--"]))
+    for sha, body in _split_records(out, 2):
+        for line_no, line in enumerate(body.split("\n"), start=1):
+            for kind, masked in scan_line(line):
+                yield Finding(kind, COMMIT_MSG_PATH, line_no, masked, sha)
+
+
+def noreply_email(email: str) -> bool:
+    low = email.strip().lower()
+    return low.endswith("@users.noreply.github.com") or low == "noreply@github.com"
+
+
+def scan_identities(revs: Iterable[str]) -> Iterator[Finding]:
+    """Yazar ve committer e-postası noreply değilse bulgu (yalnız --unpushed kipinde çağrılır)."""
+    # %ae/%ce ham e-postadır (mailmap uygulanmaz); push edilen de odur.
+    out = "\n".join(iter_git(["log", *revs, "--format=%x00%H%x00%ae%x00%ce", "--"]))
+    for sha, author, committer in _split_records(out, 3):
+        for role, email in (("author", author), ("committer", committer)):
+            email = email.strip()
+            if not noreply_email(email):
+                shown = mask_email(email) if "@" in email else mask(email)
+                yield Finding("author_email", f"<commit {role}>", 0, shown, sha)
+
+
+def scan_history(revs: Iterable[str] | None = None, identities: bool = False) -> list[Finding]:
+    """Geçmiş taraması: dosya adları, eklenen satırlar ve commit mesajları.
+
+    identities=True (yalnız --unpushed): yazar/committer e-postası da denetlenir.
+    """
     revs = list(HISTORY_REVS if revs is None else revs)
     findings: list[Finding] = []
+    if identities:
+        findings.extend(scan_identities(revs))
     commit = ""
     for item in git_names(["log", *revs, "-m", "--diff-filter=ACR", "--name-only", "--format=commit %H", "--"]):
         for part in item.split("\n"):
@@ -402,6 +492,7 @@ def scan_history(revs: Iterable[str] | None = None) -> list[Finding]:
             elif part and forbidden_path(part):
                 findings.append(Finding("forbidden_file", part, 0, PurePosixPath(part).name, commit))
     findings.extend(scan_diff(iter_git(["log", *revs, "-m", "-p", *DIFF_FLAGS, "--format=commit %H", "--"])))
+    findings.extend(scan_messages(revs))
     # -m merge'leri her ebeveyne karşı gösterir; aynı bulgu tekrar edebilir.
     return list(dict.fromkeys(findings))
 
@@ -430,7 +521,7 @@ def main(argv: list[str] | None = None) -> int:
                       file=sys.stderr)
             n = count_commits(UNPUSHED_REVS)
             print(f"[check_secrets] push edilmemiş commit: {n} (dal: {branch}, karşı: origin)")
-            findings = scan_history(UNPUSHED_REVS) if n else []
+            findings = scan_history(UNPUSHED_REVS, identities=True) if n else []
         else:
             findings = scan_staged()
     except (GitError, OSError) as exc:

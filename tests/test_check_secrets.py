@@ -252,6 +252,87 @@ def test_blob_text_reads_docx_and_utf16():
     assert cs.blob_text(b"\x00\x01\x02 ikili") is None
 
 
+USER_NAME = "ali" + "veli42"
+BEARER = "a1B2c3D4" * 3  # 24 karakter
+
+
+@pytest.mark.parametrize(
+    "text,root",
+    [
+        ("yol: C:" + "\\Users\\" + USER_NAME + "\\Desktop", "C:\\Users\\"),
+        ('"C:' + "\\\\Users\\\\" + USER_NAME + '\\\\x"', "C:\\\\Users\\\\"),  # JSON kaçışı
+        ("C:" + "/Users/" + USER_NAME + "/proje", "C:/Users/"),
+        ("d:" + "\\Users\\" + USER_NAME, "d:\\Users\\"),
+        ("cd /c" + "/Users/" + USER_NAME + "/proje", "/c/Users/"),
+        ("/mnt/c" + "/Users/" + USER_NAME + "/x", "/mnt/c/Users/"),
+        ("HOME=/home" + "/" + USER_NAME + "/.cache", "/home/"),
+    ],
+)
+def test_local_path_detected_and_masked(text, root):
+    got = list(cs.scan_line(text))
+    assert got == [("local_path", root + f"***(len={len(USER_NAME)})")]
+    assert USER_NAME not in got[0][1]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "C:" + "\\Users\\<ad>\\Desktop",
+        "C:" + "\\Users\\USER\\x",
+        "C:" + "\\Users\\%USERNAME%\\x",
+        "C:" + "/Users/Public/Documents",
+        "C:" + "\\Users\\Default\\x",
+        "/c" + "/Users/you/proje",
+        "/home" + "/runner/work/aegis",
+        "/home" + "/ubuntu/x",
+        "/home" + "/$USER/x",
+        "/home" + "/user/x",
+        "/home" + "/" + USER_NAME,  # sonda / yok: dizin kökü değil
+        "src/home" + "/" + USER_NAME + "/x",  # göreli yolun parçası
+    ],
+)
+def test_local_path_ignores_placeholders(text):
+    assert kinds(text) == []
+
+
+def test_local_path_is_pii_class():
+    text = "C:" + "\\Users\\" + USER_NAME
+    assert kinds(text, pii=False) == []
+    diff = [
+        "diff --git a/data/prompts/p.jsonl b/data/prompts/p.jsonl",
+        "--- a/data/prompts/p.jsonl",
+        "+++ b/data/prompts/p.jsonl",
+        "@@ -0,0 +1 @@",
+        "+" + text,
+        "diff --git a/src/a.py b/src/a.py",
+        "--- a/src/a.py",
+        "+++ b/src/a.py",
+        "@@ -0,0 +1 @@",
+        "+" + text,
+    ]
+    assert [(f.kind, f.path) for f in cs.scan_diff(diff)] == [("local_path", "src/a.py")]
+
+
+def test_bearer_token():
+    assert list(cs.scan_line("Authorization: Bearer " + BEARER)) == [("bearer_token", f"***(len={len(BEARER)})")]
+    assert kinds("-H 'authorization: bearer " + BEARER + "'", pii=False) == ["bearer_token"]
+    assert kinds("Bearer " + BEARER[:19]) == []  # 19 karakter
+
+
+@pytest.mark.parametrize(
+    "value",
+    ["[REDACTED]", "<token>", "<YOUR_TOKEN_HERE_1234567890>", "{token}", "${OPENROUTER_TOKEN_VALUE}",
+     "$OPENROUTER_TOKEN_VALUE_X", "%s", "x" * 24, "your_access_token_goes_here"],
+)
+def test_bearer_placeholders_ignored(value):
+    assert kinds("Authorization: Bearer " + value) == []
+
+
+def test_new_patterns_respect_allow_marker():
+    line = "C:" + "\\Users\\" + USER_NAME + " Bearer " + BEARER + "  # " + cs.ALLOW_MARKER
+    assert list(cs.scan_line(line)) == [("allowed_by_marker", "bearer_token,local_path")]
+
+
 git_required = pytest.mark.skipif(shutil.which("git") is None, reason="git yok")
 
 
@@ -262,7 +343,8 @@ def _git(repo, *args):
 @pytest.fixture
 def repo(tmp_path, monkeypatch):
     _git(tmp_path, "init", "-q")
-    _git(tmp_path, "config", "user.email", "t" + "@" + "example.com")
+    # noreply: --unpushed yazar/committer e-postasını da denetler.
+    _git(tmp_path, "config", "user.email", "t" + "@" + "users.noreply.github.com")
     _git(tmp_path, "config", "user.name", "t")
     _git(tmp_path, "config", "commit.gpgsign", "false")
     monkeypatch.chdir(tmp_path)
@@ -481,6 +563,100 @@ def test_history_scans_merge_resolution(repo, capsys):
     _git(repo, "commit", "-q", "-m", "merge")
     assert cs.main(["--history"]) == 1
     assert "github_token" in capsys.readouterr().err
+
+
+NOREPLY = "t" + "@" + "users.noreply.github.com"
+PERSONAL = "kisi" + "@" + "hotmail.com"
+
+
+def _commit_as(repo, msg, author=NOREPLY, committer=NOREPLY, name="x.py"):
+    import os
+
+    (repo / name).write_text(f"x = {len(msg)}\n", encoding="utf-8")
+    _git(repo, "add", name)
+    env = {**os.environ, "GIT_AUTHOR_EMAIL": author, "GIT_COMMITTER_EMAIL": committer}
+    subprocess.run(["git", "commit", "-q", "-m", msg], cwd=repo, check=True, capture_output=True, env=env)
+    return subprocess.run(["git", "rev-parse", "HEAD"], cwd=repo, check=True, capture_output=True,
+                          text=True).stdout.strip()
+
+
+def _pushed_base(repo):
+    _commit_as(repo, "base", name="base.py")
+    _fake_push(repo)
+
+
+@git_required
+@pytest.mark.parametrize(
+    "author,committer,role",
+    [
+        (PERSONAL, NOREPLY, "<commit author>"),
+        (NOREPLY, PERSONAL, "<commit committer>"),
+        (NOREPLY, NOREPLY, None),
+        (NOREPLY, "noreply" + "@" + "github.com", None),  # GitHub web arayüzü committer'ı
+    ],
+)
+def test_unpushed_checks_identity_emails(repo, capsys, author, committer, role):
+    _pushed_base(repo)
+    sha = _commit_as(repo, "yeni", author=author, committer=committer)
+    assert cs.main(["--unpushed"]) == (1 if role else 0)
+    err = capsys.readouterr().err
+    if role:
+        assert f"{sha[:10]} {role}  [author_email]  k***@hotmail.com" in err
+        assert PERSONAL not in err
+        assert err.count("author_email") == 1
+    # --history kişisel yazar e-postasını bulgu saymaz (eski private geçmiş kabul edildi).
+    assert cs.main(["--history"]) == 0
+    assert "author_email" not in capsys.readouterr().err
+
+
+@git_required
+def test_unpushed_identity_check_without_origin(repo, capsys):
+    _commit_as(repo, "ilk", author=PERSONAL)
+    assert cs.main(["--unpushed"]) == 1
+    assert "<commit author>" in capsys.readouterr().err
+
+
+@git_required
+def test_commit_message_scanned_in_history_and_unpushed(repo, capsys):
+    _pushed_base(repo)
+    msg = f"konu satırı\n\nilk paragraf\n\nikinci paragraf: tok {GH_TOKEN}\n"
+    sha = _commit_as(repo, msg)
+    _commit_as(repo, "sonraki temiz commit", name="y.py")
+    got = [(f.kind, f.path, f.line, f.commit) for f in cs.scan_messages(["--all"])]
+    assert got == [("github_token", cs.COMMIT_MSG_PATH, 5, sha)]
+    for mode in ("--history", "--unpushed"):
+        assert cs.main([mode]) == 1
+        err = capsys.readouterr().err
+        assert f"{sha[:10]} <commit message>:5  [github_token]" in err and GH_TOKEN not in err
+    _fake_push(repo)
+    assert cs.main(["--unpushed"]) == 0  # push edilmiş mesaj --unpushed'da taranmaz
+    capsys.readouterr()
+
+
+@git_required
+def test_commit_message_personal_email(repo, capsys):
+    _commit_as(repo, f"düzeltme\n\nbildiren: {EMAIL}")
+    assert cs.main(["--history"]) == 1
+    err = capsys.readouterr().err
+    assert "<commit message>:3  [email]" in err and EMAIL not in err
+
+
+@git_required
+def test_commit_message_allowed_coauthors(repo, capsys):
+    msg = ("özellik\n\nCo-authored-by: Cursor <cursoragent" + "@" + "cursor.com>\n"
+           "Co-Authored-By: Claude <noreply" + "@" + "anthropic.com>\n")
+    _commit_as(repo, msg)
+    assert cs.main(["--history"]) == 0
+    assert cs.main(["--unpushed"]) == 0
+    capsys.readouterr()
+
+
+def test_split_records_rejects_bad_format():
+    with pytest.raises(cs.GitError):
+        cs._split_records("\0" + "a" * 40, 2)  # eksik alan
+    with pytest.raises(cs.GitError):
+        cs._split_records("\0nosha\0msg\n", 2)
+    assert cs._split_records("", 2) == []
 
 
 @git_required
