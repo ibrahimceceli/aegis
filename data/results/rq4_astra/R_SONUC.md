@@ -58,3 +58,4 @@
 2. Küçük aktif payda: $N_V$ içinde Tur 2'de aktif `8` örnek; uyumsuz çift `0`.
 3. Sınıf dağılımı: Aktif örneklerin çoğu `official_exploit_failed` (Tur 2'de `19/22`); sonuç ağırlıkla tek politika satırını ölçer. `variant_exploit_failed` hiç oluşmadığından kapalı döngü (Plan 6.6) bu koşuda sınanmadı.
 4. Tur 3 üretimi parçalı gönderildi (kredi). İstemler ve ayarlar değişmedi; yalnız gönderim zamanı farklı.
+5. DB kaydı: `data/aegis.db` `generations` tablosunda Astra satırları `temperature = 0.0`, `seed = 0` gösterir; bu değerler API'ye gönderilmedi. Ham çıktılarda `temperature`, `top_p` ve `seed` `null`'dır (Tur 2–3 dört dosya `82/82` kayıt, Tur 1 `32/32`); offline replay, kayıtta `null` olan alanı istem dosyasının varsayılanıyla doldurur. Örnekleme ayarları için kaynak ham JSONL'dir (`data/outputs/`), DB değil. Sayılar ve kararlar etkilenmez (not 2026-12-17, denetim bulgusu H12B-1).

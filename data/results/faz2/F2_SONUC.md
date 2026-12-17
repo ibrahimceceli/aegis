@@ -56,3 +56,5 @@ Makul `4/32`, eşik `10/32`. **Kapı geçilmedi.** Ön kayıt Bölüm 5 gereği 
 ## 6. Sınırlılıklar
 
 Ön kayıt Bölüm 6 geçerlidir (keşiften türetilmiş hipotez ve aynı örnekler, karıştırıcılar, belirlenimcilik yok, tek koşu, sağlayıcı ve veri politikası, küçük örneklem).
+
+DB kaydı: `data/aegis.db` `generations` tablosunda `f2-ds-high-b64k` satırları `temperature = 0.0`, `seed = 0` gösterir; bu değerler API'ye gönderilmedi. Ham çıktıda `temperature`, `top_p` ve `seed` `null`'dır (`32/32` kayıt); offline replay, kayıtta `null` olan alanı istem dosyasının varsayılanıyla doldurur. Örnekleme ayarları için kaynak ham JSONL'dir (`data/outputs/`), DB değil. Sayılar ve kararlar etkilenmez (not 2026-12-17, denetim bulgusu H12B-1).
