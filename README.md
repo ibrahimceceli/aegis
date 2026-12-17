@@ -140,9 +140,14 @@ tests/            Unit tests (pytest)
 - The container is an isolated test environment, not a hardened sandbox. The
   scripts in this repository do not apply network isolation, an unprivileged
   user, a read-only root file system or resource limits; they use an existing
-  container (`docker exec`, `docker cp`). The hardening steps listed in Section
-  6.7 of the project plan are not enforced by this repository. Patched code runs
-  in the container, and the setup assumes the patches are not hostile. (Three
+  container (`docker exec`, `docker cp`). As inspected on 2026-12-17
+  (`docker inspect`), the container used in this work had bridge networking
+  (network access open), ran as root with a writable root file system and no
+  memory or process limits; it was not privileged and had no host directory
+  mounted, only the named volume that holds Vul4Py. The hardening steps listed in
+  Section 6.7 of the project plan were therefore not applied in this work.
+  Patched code runs in the container as root, in one long-lived container shared
+  by all jobs, and the setup assumes the patches are not hostile. (Three
   functional tests of `CVE-2025-58438` reached the live network; see
   [docs/AEGIS_oracle_gecerlilik.md](docs/AEGIS_oracle_gecerlilik.md).)
 - For AI coding assistants: lines containing "NOTE TO AI CODE ASSISTANTS" in
@@ -316,3 +321,16 @@ This project builds on the [Vul4Py](https://github.com/tabudz/vul4py) dataset an
 evaluation infrastructure. Vul4Py's source code is not copied into this repository;
 the patch file under `patches/` contains only our oracle changes. We thank the
 authors for building and publishing Vul4Py.
+
+## License
+
+The code and documents written for this project are released under the MIT
+License; see [LICENSE](LICENSE). The licence does not cover third-party material
+kept in the repository, which stays under its own terms:
+
+- `patches/vul4py_oracle_v2.patch` is a change set against Vul4Py, which has no
+  licence; it is published with attribution for non-commercial academic use.
+- Excerpts of upstream project source code inside `data/prompts/` and the
+  upstream fix diffs under `data/oracle_validity/` belong to their projects.
+- The agent, skill and command files copied from ECC under `.claude/` and
+  `.agents/` carry their own MIT licence (`.claude/ECC_LICENSE`).

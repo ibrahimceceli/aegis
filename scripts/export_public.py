@@ -50,6 +50,7 @@ PUBLIC_ROOT_FILES: frozenset[str] = frozenset({
     ".gitignore",
     ".gitattributes",
     ".env.example",
+    "LICENSE",
     "README.md",
     "README.tr.md",
     "requirements.txt",

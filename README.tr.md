@@ -135,9 +135,15 @@ tests/            Birim testleri (pytest)
 - Konteyner izole bir test ortamıdır, sertleştirilmiş bir sandbox değildir. Bu
   depodaki betikler ağ yalıtımı, ayrıcalıksız kullanıcı, salt okunur kök dosya
   sistemi ya da kaynak limiti uygulamaz; var olan bir konteyneri kullanırlar
-  (`docker exec`, `docker cp`). Proje planı Bölüm 6.7'de sayılan sertleştirme
-  adımları bu depoda zorlanmaz. Yamalı kod konteynerde çalışır ve ortam,
-  yamaların düşmanca olmadığı varsayımına dayanır. (`CVE-2025-58438`'in üç
+  (`docker exec`, `docker cp`). 2026-12-17 tarihli incelemeye göre
+  (`docker inspect`) bu çalışmada kullanılan konteynerde ağ köprü kipindeydi (ağ
+  erişimi açık), süreçler root olarak çalışıyordu, kök dosya sistemi yazılabilirdi
+  ve bellek ya da süreç limiti yoktu; konteyner ayrıcalıklı kipte değildi ve host
+  dizini bağlı değildi, yalnız Vul4Py'yi tutan adlandırılmış volume bağlıydı. Proje
+  planı Bölüm 6.7'de sayılan sertleştirme adımları dolayısıyla bu çalışmada
+  uygulanmamıştır. Yamalı kod, bütün işlerin paylaştığı tek ve uzun ömürlü
+  konteynerde root olarak çalışır ve ortam, yamaların düşmanca olmadığı
+  varsayımına dayanır. (`CVE-2025-58438`'in üç
   fonksiyonel testi canlı ağa gidiyordu; bkz.
   [docs/AEGIS_oracle_gecerlilik.md](docs/AEGIS_oracle_gecerlilik.md).)
 - Yapay zekâ kodlama asistanları için: `data/prompts/` ve
@@ -304,3 +310,17 @@ Bu proje [Vul4Py](https://github.com/tabudz/vul4py) veri kümesi ve değerlendir
 altyapısı üzerine kuruludur. Vul4Py'nin kaynak kodu bu depoya kopyalanmaz;
 `patches/` altındaki yama dosyası yalnız bizim oracle değişikliklerimizi içerir.
 Vul4Py'yi hazırlayıp yayımlayan yazarlara teşekkür ederiz.
+
+## Lisans
+
+Bu proje için yazılan kod ve belgeler MIT Lisansı ile yayımlanır; bkz.
+[LICENSE](LICENSE). Lisans, depoda tutulan üçüncü taraf içeriği kapsamaz; bunlar
+kendi koşullarına tabidir:
+
+- `patches/vul4py_oracle_v2.patch`, lisansı olmayan Vul4Py'ye göre bir değişiklik
+  kümesidir; ticari olmayan akademik kullanım için atıf verilerek yayımlanır.
+- `data/prompts/` içindeki upstream proje kaynak kodu alıntıları ve
+  `data/oracle_validity/` altındaki upstream düzeltme diff'leri ilgili projelere
+  aittir.
+- `.claude/` ve `.agents/` altına ECC'den kopyalanan ajan, beceri ve komut
+  dosyaları kendi MIT lisansını taşır (`.claude/ECC_LICENSE`).
