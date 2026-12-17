@@ -2792,6 +2792,124 @@ def test_k3_experiment_name_matches_repair_loop():
             assert P._k3_experiment_name(arm, rnd) == R.experiment_name(arm, rnd)
 
 
+# H12A-3: deney adindan K3 profili; bugune kadarki gercek K3 deney adlari (data/results/rq4,
+# rq4_astra) ayni profile cozulmeye devam eder, taninmayan onek hata verir.
+@pytest.mark.parametrize(
+    ("experiment", "profile"),
+    [
+        ("w9-k3-typed-t0-r2", "h9"),
+        ("w9-k3-typed-t0-r3", "h9"),
+        ("w9-k3-untyped-t0-r2", "h9"),
+        ("w9-k3-untyped-t0-r3", "h9"),
+        ("w12-k3-typed-gpt-r2", "astra"),
+        ("w12-k3-typed-gpt-r3", "astra"),
+        ("w12-k3-untyped-gpt-r2", "astra"),
+        ("w12-k3-untyped-gpt-r3", "astra"),
+    ],
+)
+def test_k3_profile_from_experiment_known_prefixes(experiment: str, profile: str):
+    assert P._k3_profile_from_experiment(experiment) == profile
+    arm = "untyped" if "-untyped-" in experiment else "typed"
+    rnd = int(experiment[-1])
+    assert P._k3_experiment_name(arm, rnd, experiment=experiment) == experiment
+    assert R.experiment_name(arm, rnd, profile=profile) == experiment
+
+
+@pytest.mark.parametrize(
+    "experiment",
+    ["w8-taint-v2-t0-p2", "w12-gpt-taint-v2-r1", "w10-k3-typed-t0-r2", "k3-typed-t0-r2", ""],
+)
+def test_k3_profile_from_experiment_unknown_prefix_raises(experiment: str):
+    with pytest.raises(P.PipelineError, match="K3 profili deney adindan cikarilamadi") as ei:
+        P._k3_profile_from_experiment(experiment)
+    msg = str(ei.value)
+    assert repr(experiment) in msg
+    assert "w9-k3-" in msg and "w12-k3-" in msg
+    with pytest.raises(P.PipelineError, match="cikarilamadi"):
+        P._k3_experiment_name("typed", 2, experiment=experiment)
+
+
+def test_k3_experiment_name_without_profile_or_experiment_uses_repair_loop_default():
+    # Profil ve deney adi verilmezse varsayilan acik sabittir ve repair_loop ile ozdestir.
+    assert P._K3_DEFAULT_PROFILE == R.DEFAULT_PROFILE
+    assert P._k3_experiment_name("typed", 2) == "w9-k3-typed-t0-r2"
+    assert P._k3_experiment_name("untyped", 3) == "w9-k3-untyped-t0-r3"
+
+
+def test_generate_k3_metadata_with_unknown_experiment_prefix_raises(tmp_path: Path):
+    # K3 metadata'li istem ama deney adi K3 oneki tasimiyor -> profil sessizce h9 sayilmaz.
+    ws = _make_k3_workspace(
+        tmp_path / "c", ["CVE-1"], arm="typed", round_num=2, experiment="w8-taint-v2-t0-p2"
+    )
+    dbp = tmp_path / "d.db"
+    db.connect(dbp).close()
+    runs = tmp_path / "runs"
+    with pytest.raises(P.PipelineError, match="K3 profili deney adindan cikarilamadi"):
+        P.generate_patches(
+            ws["prompts_jsonl"],
+            MockGenerator({("CVE-1", 0): _GOOD_SR}),
+            db_path=dbp,
+            experiment="w8-taint-v2-t0-p2",
+            manifest_path=ws["manifest_path"],
+            src_root=ws["src_root"],
+            runs_dir=runs,
+        )
+    _assert_no_exp_or_gen_rows(dbp)
+    assert not runs.exists()
+
+
+_H9_ENV = {
+    "model": "qwen-test",
+    "model_revision": "rev",
+    "vllm_version": "0.0.1",
+    "torch_version": "2.0",
+}
+
+
+def _validate_k3_summary_doc(tmp_path: Path, mutate: Any) -> Any:
+    ws = _make_k3_workspace(tmp_path, ["CVE-1"], arm="typed", round_num=2)
+    doc = json.loads(ws["summary_path"].read_text(encoding="utf-8"))
+    mutate(doc)
+    sum_path = tmp_path / "summary_mut.json"
+    sum_path.write_text(json.dumps(doc), encoding="utf-8")
+    return P._validate_check_summary(
+        sum_path,
+        prompts_jsonl=ws["prompts_jsonl"],
+        experiment=ws["experiment"],
+        k3_meta=("typed", 2),
+        generator=MockGenerator({("CVE-1", 0): _GOOD_SR}),
+    )
+
+
+def test_k3_check_summary_env_absent_is_tolerated(tmp_path: Path):
+    # H12A-7: 'env' anahtari olmayan (elle kurulan/eski bicim) ozet bilerek kabul edilir;
+    # profil denetimi atlanir. Bu test o atlamayi gorunur kilar.
+    assert _validate_k3_summary_doc(tmp_path, lambda d: d.pop("env", None)) is None
+
+
+def test_k3_check_summary_env_dict_is_profile_checked(tmp_path: Path):
+    assert _validate_k3_summary_doc(tmp_path / "ok", lambda d: d.__setitem__("env", dict(_H9_ENV))) is None
+    with pytest.raises(P.PipelineError, match="h9 profiliyle uyusmuyor"):
+        _validate_k3_summary_doc(
+            tmp_path / "bad",
+            lambda d: d.__setitem__("env", {**_H9_ENV, "api_model": "x"}),
+        )
+
+
+def test_k3_check_summary_env_null_with_ok_arm_raises(tmp_path: Path):
+    # H12A-7: env null yalniz bos turda (uretilmis kol yok) yazilir; status='ok' ile birlikte hata.
+    with pytest.raises(P.PipelineError, match="env null ama arms.typed.status 'ok'"):
+        _validate_k3_summary_doc(tmp_path / "ok", lambda d: d.__setitem__("env", None))
+
+    # env null + bos tur kolu: onceki gibi status hatasi (oncelik degismedi).
+    def null_skipped(d: dict[str, Any]) -> None:
+        d["env"] = None
+        d["arms"]["typed"]["status"] = "skipped_empty_round"
+
+    with pytest.raises(P.PipelineError, match="status 'ok' olmali"):
+        _validate_k3_summary_doc(tmp_path / "skip", null_skipped)
+
+
 def test_generate_k3_y3_metadata_and_experiment_name_guards(tmp_path: Path):
     # 1) metadata["experiment"] != experiment argumani
     ws1 = _make_k3_workspace(tmp_path / "c1", ["CVE-1"], arm="typed", round_num=2)

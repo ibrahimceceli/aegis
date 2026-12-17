@@ -2030,6 +2030,8 @@ def test_offline_replay_k3_astra_api_happy_path(tmp_path: Path) -> None:
         seed=0,
         max_new_tokens=1536,
     )
+    # H12A-2: dar istisna yalniz `w12-k3-` onekli deneyde gecerli.
+    prompt_row["experiment"] = "w12-k3-typed-gpt-r2"
     prompts_path = tmp_path / "astra_k3.prompts.jsonl"
     prompts_path.write_text(json.dumps(prompt_row) + "\n", encoding="utf-8")
     reqs = load_prompt_jsonl(prompts_path)
@@ -2159,5 +2161,236 @@ def test_offline_replay_k3_kaggle_regression_and_api_core_matches_still_strict(
         api_rec = _make_k3_api_output_record(prompt_row)
         api_rec[field] = bad_val
         _assert_k3_bad_record(tmp_path, prompt_row, api_rec, field)
+
+
+# --- H12A-2: Astra API K3 dar istisnasi deney adina (`w12-k3-` oneki) baglidir ---
+
+_ASTRA_K3_EXPERIMENT = "w12-k3-typed-gpt-r2"
+
+
+def _make_astra_k3_prompt_row(**kwargs: object) -> dict[str, object]:
+    row = _make_k3_prompt_row("CVE-2026-0001", temperature=0.0, seed=0, max_new_tokens=1536, **kwargs)
+    row["experiment"] = _ASTRA_K3_EXPERIMENT
+    return row
+
+
+def test_offline_replay_k3_astra_api_accepted_with_w12_k3_experiment(tmp_path: Path) -> None:
+    prompt_row = _make_astra_k3_prompt_row()
+    prompts_path = tmp_path / "astra_w12.prompts.jsonl"
+    prompts_path.write_text(json.dumps(prompt_row) + "\n", encoding="utf-8")
+    reqs = load_prompt_jsonl(prompts_path)
+    assert reqs[0].metadata["experiment"] == _ASTRA_K3_EXPERIMENT
+
+    out_rec = _make_k3_api_output_record(prompt_row, response="resp-w12")
+    assert out_rec["experiment"] == _ASTRA_K3_EXPERIMENT
+    out_path = tmp_path / "astra_w12.jsonl"
+    out_path.write_text(json.dumps(out_rec) + "\n", encoding="utf-8")
+
+    cands = OfflineReplayGenerator(out_path, strict_match=True).generate(reqs)
+    assert len(cands) == 1
+    assert cands[0].provider == "openrouter-openai"
+    assert cands[0].response == "resp-w12"
+    # K3 kipinde aday metadatasi eskisi gibi istekten doldurulur (davranis degismedi).
+    assert cands[0].temperature == 0.0
+    assert cands[0].seed == 0
+
+
+@pytest.mark.parametrize(
+    "experiment",
+    [
+        "w9-k3-typed-t0-r2",
+        "w12-gpt-taint-v2-r1",
+        "x-w12-k3-typed-gpt-r2",
+        "W12-K3-typed-gpt-r2",
+        "w12-k3",
+    ],
+)
+def test_offline_replay_k3_astra_api_rejected_outside_w12_k3_experiment(
+    tmp_path: Path,
+    experiment: str,
+) -> None:
+    prompt_row = _make_astra_k3_prompt_row()
+    prompt_row["experiment"] = experiment
+    rec = _make_k3_api_output_record(prompt_row)
+    assert rec["experiment"] == experiment
+    msg = _assert_k3_bad_record(tmp_path, prompt_row, rec, "experiment")
+    assert "Offline replay experiment gecersiz" in msg
+    assert "'w12-k3-' onekli deneyde kabul edilir" in msg
+    assert f"kayit={experiment!r}" in msg
+    # Sessizce H9 dalina dusmedi: H9 dalinin temperature iletisi yok.
+    assert "temperature" not in msg
+
+
+@pytest.mark.parametrize("experiment", ["w9-k3-typed-t0-r2", _ASTRA_K3_EXPERIMENT])
+def test_offline_replay_k3_kaggle_row_with_astra_values_rejected(
+    tmp_path: Path,
+    experiment: str,
+) -> None:
+    """H9 (`kaggle-vllm`) K3 kaydina Astra degerleri verilince H9 kurali reddeder; onek de acmaz."""
+    prompt_row = _make_astra_k3_prompt_row()
+    prompt_row["experiment"] = experiment
+    rec = _make_k3_api_output_record(prompt_row)
+    rec["provider"] = "kaggle-vllm"
+    rec.pop("route")
+    msg = _assert_k3_bad_record(tmp_path, prompt_row, rec, "temperature")
+    assert "Offline replay temperature gecersiz" in msg
+    assert "istek=0.0, kayit=None" in msg
+
+    # temperature duzeltilse bile seed None ve 64000 tavanlari H9 kuraliyla reddedilir.
+    rec_seed = dict(rec, temperature=0.0)
+    msg_seed = _assert_k3_bad_record(tmp_path, prompt_row, rec_seed, "seed")
+    assert "Offline replay seed gecersiz" in msg_seed
+    rec_tok = dict(rec, temperature=0.0, seed=0, top_p=1.0)
+    msg_tok = _assert_k3_bad_record(tmp_path, prompt_row, rec_tok, "max_tokens")
+    assert "Offline replay max_tokens uyusmazligi" in msg_tok
+    assert "istek=1536, kayit=64000" in msg_tok
+
+
+# --- H12A-5: K3 disi (Tur 1) replay ---
+
+_POP = object()
+
+def _make_tur1_api_record(provider: str, **overrides: object) -> dict[str, object]:
+    req = _make_request()
+    rec: dict[str, object] = {
+        "vuln_id": req.vuln_id,
+        "sample_idx": 0,
+        "model": "openai/gpt-6.2-astra",
+        "provider": provider,
+        "prompt_version": req.prompt_version,
+        "context_strategy": req.context_strategy,
+        "context": req.context,
+        "temperature": None,
+        "top_p": None,
+        "seed": None,
+        "max_completion_tokens": 64000,
+        "max_tokens": 64000,
+        "reasoning_effort": "medium",
+        "response": "tur1-resp",
+    }
+    if provider == "openrouter-openai":
+        rec["route"] = "openrouter"
+    rec.update(overrides)
+    return rec
+
+
+def _replay_one(tmp_path: Path, rec: dict[str, object], *, strict_match: bool = True) -> GeneratedCandidate:
+    path = tmp_path / "tur1.jsonl"
+    path.write_text(json.dumps(rec) + "\n", encoding="utf-8")
+    cands = OfflineReplayGenerator(path, strict_match=strict_match).generate([_make_request()])
+    assert len(cands) == 1
+    return cands[0]
+
+
+def _replay_err(tmp_path: Path, rec: dict[str, object]) -> str:
+    path = tmp_path / "tur1_bad.jsonl"
+    path.write_text(json.dumps(rec) + "\n", encoding="utf-8")
+    with pytest.raises(GeneratorError) as exc_info:
+        OfflineReplayGenerator(path, strict_match=True).generate([_make_request()])
+    return str(exc_info.value)
+
+
+def test_offline_replay_tur1_astra_null_sampling_accepted(tmp_path: Path) -> None:
+    # OpenRouter rotasi (provider + route) ve dogrudan OpenAI rotasi (route alani yok).
+    direct = _make_tur1_api_record("openai-api")
+    assert "route" not in direct
+    for rec in (_make_tur1_api_record("openrouter-openai"), direct):
+        cand = _replay_one(tmp_path, rec)
+        assert cand.provider == rec["provider"]
+        assert cand.response == "tur1-resp"
+        # Aday metadatasi eskisi gibi istekten doldurulur (API betik testleri buna dayanir).
+        assert cand.temperature == 0.0
+        assert cand.seed == 0
+
+
+@pytest.mark.parametrize("provider", ["openrouter-deepseek", "deepseek-api"])
+def test_offline_replay_tur1_deepseek_record_forms_accepted(tmp_path: Path, provider: str) -> None:
+    # `generate_api_deepseek.py` t0 kolu: temperature=0.0, seed=None, reasoning_effort yok.
+    t0 = _make_tur1_api_record(provider, temperature=0.0)
+    t0.pop("reasoning_effort")
+    cand_t0 = _replay_one(tmp_path, t0)
+    assert cand_t0.temperature == 0.0
+    assert cand_t0.seed == 0
+
+    # high kolu: temperature=None, seed=None, reasoning_effort="high".
+    high = _make_tur1_api_record(provider, reasoning_effort="high")
+    cand_high = _replay_one(tmp_path, high)
+    assert cand_high.temperature == 0.0
+    assert cand_high.seed == 0
+
+
+@pytest.mark.parametrize(
+    ("provider", "overrides", "field"),
+    [
+        ("kaggle-vllm", {"temperature": 0.0, "seed": None}, "seed"),
+        ("kaggle-vllm", {"temperature": None, "seed": 0}, "temperature"),
+        ("openrouter-openai", {"route": _POP}, "temperature"),
+        ("openrouter-openai", {"route": None}, "temperature"),
+        ("openrouter-openai", {"route": "openai"}, "temperature"),
+        ("openai-api", {"reasoning_effort": _POP}, "temperature"),
+        ("openai-api", {"reasoning_effort": "high", "temperature": 0.0}, "seed"),
+        ("deepseek-api", {"reasoning_effort": "medium", "seed": 0}, "temperature"),
+        ("deepseek-api", {"reasoning_effort": _POP, "seed": 0}, "temperature"),
+        ("openrouter-deepseek", {"reasoning_effort": "medium", "seed": 0}, "temperature"),
+        ("openrouter-deepseek", {"reasoning_effort": None, "seed": 0}, "temperature"),
+        ("kaggle-vllm", {"route": "openrouter", "temperature": None, "seed": 0}, "temperature"),
+    ],
+)
+def test_offline_replay_tur1_null_sampling_rejected_outside_api_arms(
+    tmp_path: Path,
+    provider: str,
+    overrides: dict[str, object],
+    field: str,
+) -> None:
+    rec = _make_tur1_api_record(provider)
+    for k, v in overrides.items():
+        if v is _POP:
+            rec.pop(k)
+        else:
+            rec[k] = v
+    msg = _replay_err(tmp_path, rec)
+    assert f"Offline replay {field} gecersiz" in msg
+    assert "kayitta None yalniz" in msg
+    assert "('CVE-2026-0001', 0)" in msg
+    assert "istek=" in msg and "kayit=None" in msg
+
+
+def test_offline_replay_tur1_null_sampling_non_strict_keeps_old_fill(tmp_path: Path) -> None:
+    # strict_match=False eski davranisi korur: None kabul edilir ve istekten doldurulur.
+    rec = _make_tur1_api_record("kaggle-vllm")
+    cand = _replay_one(tmp_path, rec, strict_match=False)
+    assert cand.temperature == 0.0
+    assert cand.seed == 0
+
+
+def test_offline_replay_tur1_astra_non_null_sampling_still_compared(tmp_path: Path) -> None:
+    msg = _replay_err(tmp_path, _make_tur1_api_record("openrouter-openai", temperature=0.7))
+    assert "Offline replay temperature uyusmazligi" in msg
+    msg_seed = _replay_err(tmp_path, _make_tur1_api_record("openrouter-openai", seed=3))
+    assert "Offline replay seed uyusmazligi" in msg_seed
+
+
+def test_offline_replay_tur1_record_with_prompt_sha256_is_checked(tmp_path: Path) -> None:
+    """Tur 1 istegine `prompt_sha256` tasiyan kayit K3 kipine yonlenir ve karma siki denetlenir."""
+    from aegis.generator import canonical_messages_sha256
+
+    req = _make_request()
+    want_sha = canonical_messages_sha256(req.messages)
+
+    # Uyusmazlik -> karma hatasi (ilk denetim).
+    bad = _make_tur1_api_record("openrouter-openai", prompt_sha256="0" * 64)
+    msg_bad = _replay_err(tmp_path, bad)
+    assert "Offline replay prompt_sha256 uyusmazligi" in msg_bad
+    assert f"istek={want_sha!r}" in msg_bad
+
+    # Esit karma da tek basina yetmez: K3 metadatasi olmayan istek/kayit reddedilir
+    # (mevcut G1 kurali, bkz. test_offline_replay_k3_g1_mode_detection_and_metadata_rules).
+    good = _make_tur1_api_record("openrouter-openai", prompt_sha256=want_sha)
+    msg_good = _replay_err(tmp_path, good)
+    assert "prompt_sha256" not in msg_good
+    assert "experiment eksik" in msg_good
+
+    # Karmasiz gercek Tur 1 Astra kaydi kabul edilir.
+    assert _replay_one(tmp_path, _make_tur1_api_record("openrouter-openai")).response == "tur1-resp"
 
 

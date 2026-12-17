@@ -333,6 +333,16 @@ def _validate_messages(msgs: Any, ctx: str, *, strict_keys: bool = False) -> Non
             raise OpenAIError(f"{ctx}: messages gecersiz")
 
 
+def _split_jsonl_lines(text: str) -> list[str]:
+    """JSONL metnini yalnizca `\\n` (ve `\\r\\n`) satir sonlarinda boler.
+
+    `str.splitlines` U+2028, U+2029, U+0085, `\\x0b`, `\\x0c` ve `\\x1c`-`\\x1e`
+    karakterlerinde de boler; JSON dizesinde kacissiz gecen boyle bir karakter
+    kaydi ikiye ayirirdi. Sondaki bos parca ve bos satirlar cagiranda atlanir.
+    """
+    return [ln[:-1] if ln.endswith("\r") else ln for ln in text.split("\n")]
+
+
 def load_and_verify_prompts(
     prompts_path: Path,
     *,
@@ -353,7 +363,7 @@ def load_and_verify_prompts(
     text = raw_bytes.decode("utf-8")
     rows: list[dict[str, Any]] = []
     seen_vids: set[str] = set()
-    for lineno, line in enumerate(text.splitlines(), start=1):
+    for lineno, line in enumerate(_split_jsonl_lines(text), start=1):
         if not line.strip():
             continue
         ctx = f"{prompts_path}:{lineno}"
@@ -397,7 +407,7 @@ def load_and_verify_k3_prompts(
 
     rows: list[dict[str, Any]] = []
     sha_by_vid: dict[str, str] = {}
-    for lineno, line in enumerate(text.splitlines(), start=1):
+    for lineno, line in enumerate(_split_jsonl_lines(text), start=1):
         if not line.strip():
             continue
         ctx = f"{prompts_path}:{lineno}"
@@ -792,6 +802,63 @@ def _check_resume_model_fp(
     return expected_api_model
 
 
+_PROVENANCE_FIELDS: tuple[str, ...] = ("prompt_version", "context_strategy", "context")
+
+
+def _check_resume_provenance(
+    rec: Mapping[str, Any],
+    prompt_row: Mapping[str, Any],
+    ctx: str,
+    *,
+    expected_experiment: str | None,
+    evidence_arm: str | None,
+) -> None:
+    """Tur 1 / `--evidence-arm` devam kaydini simdi yuklenen istem satiriyla eslestirir.
+
+    `_build_tur1_output_record` istem satirindan `prompt_version`, `context_strategy`,
+    `context` ve (satirda varsa) `EVIDENCE_FIELDS` alanlarini birebir kopyalar;
+    `prompt_sha256` ve `experiment` yazmaz. Bu alanlar burada ayni kuralla
+    karsilastirilir; kayitta yine de `prompt_sha256` veya `experiment` varsa
+    simdiki istemin ozetiyle ve deney adiyla eslesmelidir.
+    """
+    for key in _PROVENANCE_FIELDS:
+        if key not in rec or rec[key] != prompt_row.get(key, _UNSET):
+            raise OpenAIError(
+                f"{ctx}: devam uyumsuzlugu (istem alani {key!r}: "
+                f"kayit={rec.get(key, '<yok>')!r}, istem={prompt_row.get(key, '<yok>')!r})"
+            )
+    for key in EVIDENCE_FIELDS:
+        if (key in rec) != (key in prompt_row) or rec.get(key) != prompt_row.get(key):
+            raise OpenAIError(
+                f"{ctx}: devam uyumsuzlugu (kanit alani {key!r}: "
+                f"kayit={rec.get(key, '<yok>')!r}, istem={prompt_row.get(key, '<yok>')!r})"
+            )
+    if evidence_arm is not None:
+        rec_ev_arm = rec.get("evidence_arm")
+        rec_ev_sel = rec.get("evidence_selector")
+        if (
+            not isinstance(rec_ev_arm, str)
+            or not rec_ev_arm.strip()
+            or not isinstance(rec_ev_sel, str)
+            or not rec_ev_sel.strip()
+            or f"{rec_ev_arm}_{rec_ev_sel}" != evidence_arm
+        ):
+            raise OpenAIError(
+                f"{ctx}: devam uyumsuzlugu (evidence_arm={rec_ev_arm!r}, "
+                f"evidence_selector={rec_ev_sel!r}, --evidence-arm={evidence_arm!r})"
+            )
+    if "prompt_sha256" in rec:
+        exp_sha = canonical_messages_sha256(prompt_row["messages"])
+        if rec["prompt_sha256"] != exp_sha:
+            raise OpenAIError(
+                f"{ctx}: devam uyumsuzlugu (prompt_sha256={rec['prompt_sha256']!r} != {exp_sha!r})"
+            )
+    if "experiment" in rec and rec["experiment"] != expected_experiment:
+        raise OpenAIError(
+            f"{ctx}: devam uyumsuzlugu (experiment={rec['experiment']!r} != {expected_experiment!r})"
+        )
+
+
 def _load_resume_state(
     out_path: Path,
     expected_max_new_tokens: Mapping[str, int],
@@ -799,8 +866,15 @@ def _load_resume_state(
     expected_route: str = ROUTE_OPENAI,
     expected_model: str = MODEL,
     expected_provider: str = PROVIDER,
+    expected_rows: Mapping[str, Mapping[str, Any]] | None = None,
+    expected_experiment: str | None = None,
+    evidence_arm: str | None = None,
 ) -> tuple[set[tuple[str, int]], Any, bool]:
-    """Mevcut cikti JSONL'sini dogrular ve tamamlanmis `(vuln_id, sample_idx)` kumesini doner."""
+    """Mevcut cikti JSONL'sini dogrular ve tamamlanmis `(vuln_id, sample_idx)` kumesini doner.
+
+    `expected_rows` verilirse her kayit ayrica `_check_resume_provenance` ile
+    o `vuln_id` icin simdi yuklenen istem satiriyla karsilastirilir.
+    """
     done: set[tuple[str, int]] = set()
     expected_api_model: Any = _UNSET
 
@@ -853,6 +927,14 @@ def _load_resume_state(
                 f"provider={rec.get('provider')!r}, reasoning_effort={rec_effort!r}, "
                 f"max_completion_tokens={rec_max_comp!r}, max_tokens={rec_max_tok!r}, "
                 f"max_new_tokens={rec_max_new!r})"
+            )
+        if expected_rows is not None:
+            _check_resume_provenance(
+                rec,
+                expected_rows[vid],
+                ctx,
+                expected_experiment=expected_experiment,
+                evidence_arm=evidence_arm,
             )
 
         expected_api_model = _check_resume_model_fp(rec, expected_api_model, ctx)
@@ -919,14 +1001,21 @@ def _load_k3_resume_state(
 
 def _summarize_output_file(
     out_path: Path,
-) -> tuple[int, int, int, int, int, int, float, list[str | None]]:
-    """Cikti JSONL dosyasindan ozet sayaclari, toplam maliyeti ve farkli system_fingerprint listesini hesaplar."""
-    n_rows = n_length = n_empty = total_pt = total_ct = total_rt = 0
+) -> tuple[int, int, int, int, int, int, float, int, list[str | None]]:
+    """Cikti JSONL dosyasindan ozet sayaclari, toplam maliyeti ve farkli system_fingerprint listesini hesaplar.
+
+    Toplam maliyet yalnizca bilinen `cost` degerlerinden hesaplanir; `cost`
+    alani olmayan veya `None` olan kayitlar ayrica `n_cost_missing` ile sayilir.
+    """
+    n_rows = n_length = n_empty = total_pt = total_ct = total_rt = n_cost_missing = 0
     total_cost = 0.0
     distinct_fps: list[str | None] = []
     seen_fps: set[str | None] = set()
     if not out_path.exists():
-        return n_rows, n_length, n_empty, total_pt, total_ct, total_rt, total_cost, distinct_fps
+        return (
+            n_rows, n_length, n_empty, total_pt, total_ct, total_rt,
+            total_cost, n_cost_missing, distinct_fps,
+        )
     with open(out_path, encoding="utf-8") as fh:
         for lineno, line in enumerate(fh, start=1):
             if not line.strip():
@@ -940,11 +1029,16 @@ def _summarize_output_file(
             total_rt += int(rec.get("reasoning_tokens") or 0)
             if rec.get("cost") is not None:
                 total_cost += float(rec["cost"])
+            else:
+                n_cost_missing += 1
             fp = rec.get("system_fingerprint")
             if fp not in seen_fps:
                 seen_fps.add(fp)
                 distinct_fps.append(fp)
-    return n_rows, n_length, n_empty, total_pt, total_ct, total_rt, total_cost, distinct_fps
+    return (
+        n_rows, n_length, n_empty, total_pt, total_ct, total_rt,
+        total_cost, n_cost_missing, distinct_fps,
+    )
 
 
 # ---- Kipler ----------------------------------------------------------------
@@ -1211,7 +1305,8 @@ def run_production(
     cfg = _resolve_route_config(route)
     sha_by_vid: dict[str, str] = {}
     if is_k3:
-        assert k3_arm is not None and k3_round is not None
+        if k3_arm is None or k3_round is None:
+            raise OpenAIError("--k3-round ve --k3-arm birlikte verilmelidir")
         exp_name = k3_experiment_name(k3_arm, k3_round)
         rows, sha_by_vid = load_and_verify_k3_prompts(
             prompts_path,
@@ -1246,6 +1341,9 @@ def run_production(
             expected_route=cfg.route,
             expected_model=cfg.model,
             expected_provider=cfg.provider,
+            expected_rows={r["vuln_id"]: r for r in rows},
+            expected_experiment=exp_name,
+            evidence_arm=evidence_arm,
         )
         expected_total = EXPECTED_PROMPTS_COUNT
 
@@ -1312,11 +1410,16 @@ def run_production(
             f"retries={retries}, wall_s={rec['wall_s']}"
         )
 
-    n_rows, n_length, n_empty, total_pt, total_ct, total_rt, total_cost, distinct_fps = (
-        _summarize_output_file(out_path)
-    )
+    (
+        n_rows, n_length, n_empty, total_pt, total_ct, total_rt,
+        total_cost, n_cost_missing, distinct_fps,
+    ) = _summarize_output_file(out_path)
     final_missing = [r["vuln_id"] for r in rows if (r["vuln_id"], 0) not in done]
-    cost_part = f", cost={total_cost:.6f}" if cfg.route == ROUTE_OPENROUTER else ""
+    cost_part = (
+        f", cost={total_cost:.6f}, cost_eksik={n_cost_missing}/{n_rows}"
+        if cfg.route == ROUTE_OPENROUTER
+        else ""
+    )
     print(
         f"OZET ({exp_name}): yazilan={n_rows}/{expected_total}, "
         f"eksik={len(final_missing)}, "

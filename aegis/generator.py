@@ -298,6 +298,19 @@ _K3_API_ROUTE = "openrouter"
 _K3_API_MAX_TOKENS = 64000
 _K3_API_REASONING_EFFORT = "medium"
 _K3_API_NULL_FIELDS: tuple[str, ...] = ("temperature", "top_p", "seed")
+# H12A-2: Astra API K3 dar istisnasi yalniz bu onekli deneylerde
+# (`scripts/generate_api_openai.py::k3_experiment_name` -> `w12-k3-{arm}-gpt-r{t}`).
+_K3_API_EXPERIMENT_PREFIX = "w12-k3-"
+# H12A-5: K3 disi replay'de kayitta `temperature`/`seed` None yalniz API kollarinda.
+# - Astra OpenRouter: `_is_k3_api_row` (provider + route).
+# - Astra dogrudan OpenAI (`scripts/generate_api_openai.py` `--route openai`, route
+#   alani yazilmaz): provider "openai-api" ve `reasoning_effort == "medium"`.
+# - DeepSeek (`scripts/generate_api_deepseek.py`, iki rota): `seed` her zaman None,
+#   `temperature` yalniz `reasoning_effort == "high"` iken None.
+_OPENAI_DIRECT_PROVIDER = "openai-api"
+_DEEPSEEK_API_PROVIDERS: tuple[str, ...] = ("deepseek-api", "openrouter-deepseek")
+_DEEPSEEK_NULL_TEMP_EFFORT = "high"
+_TUR1_SAMPLING_FIELDS: tuple[str, ...] = ("temperature", "seed")
 # Hafta 8 `context_strategy` degerleri (`aegis/prompting.py` icindeki "whole_files",
 # "enclosing_functions", "truncated", "partial", "truncated_partial", "over_budget",
 # "empty" ile `aegis/evidence_prompt.py` icindeki "empty", "over_budget" ve
@@ -314,6 +327,47 @@ def _is_k3_api_row(row: Mapping[str, Any]) -> bool:
         and type(route) is str
         and route == _K3_API_ROUTE
     )
+
+
+def _tur1_null_sampling_allowed(row: Mapping[str, Any], field_name: str) -> bool:
+    """K3 disi kayitta `temperature`/`seed` alaninin tam None olmasina izin verilir mi?"""
+    if _is_k3_api_row(row):
+        return True
+    provider = row.get("provider")
+    effort = row.get("reasoning_effort")
+    if type(provider) is not str:
+        return False
+    if provider == _OPENAI_DIRECT_PROVIDER:
+        return type(effort) is str and effort == _K3_API_REASONING_EFFORT
+    if provider not in _DEEPSEEK_API_PROVIDERS:
+        return False
+    if field_name == "seed":
+        return True
+    return type(effort) is str and effort == _DEEPSEEK_NULL_TEMP_EFFORT
+
+
+def _validate_tur1_null_sampling(
+    row: Mapping[str, Any],
+    req: GenerationRequest,
+    key: tuple[str, int],
+) -> None:
+    """K3 disi siki replay: kayitta acik None ornekleme alani yalniz API kollarinda."""
+    for field_name in _TUR1_SAMPLING_FIELDS:
+        if field_name not in row or row[field_name] is not None:
+            continue
+        if _tur1_null_sampling_allowed(row, field_name):
+            continue
+        req_val = getattr(req, field_name)
+        raise GeneratorError(
+            f"Offline replay {field_name} gecersiz ({key}): kayitta None yalniz "
+            f"Astra API (provider={_K3_API_PROVIDER!r} + route={_K3_API_ROUTE!r} ya da "
+            f"provider={_OPENAI_DIRECT_PROVIDER!r} + reasoning_effort={_K3_API_REASONING_EFFORT!r}) "
+            f"veya DeepSeek API (provider {_DEEPSEEK_API_PROVIDERS!r}; temperature icin "
+            f"reasoning_effort={_DEEPSEEK_NULL_TEMP_EFFORT!r}) kaydinda kabul edilir "
+            f"(provider={row.get('provider')!r}, route={row.get('route')!r}, "
+            f"reasoning_effort={row.get('reasoning_effort')!r}); "
+            f"istek={req_val!r}, kayit=None"
+        )
 
 
 def _has_k3_strategy(val: Any) -> bool:
@@ -561,6 +615,17 @@ def _validate_k3_replay_row(
         _validate_k3_int_match(row, key, "max_tokens", _K3_API_MAX_TOKENS)
         _validate_k3_int_match(row, key, "max_completion_tokens", _K3_API_MAX_TOKENS)
         _validate_k3_str_match(row, key, "reasoning_effort", _K3_API_REASONING_EFFORT)
+        # H12A-2: istisna satirin provider/route alanlarina ek olarak deney adina
+        # baglidir; onek disi deneyde Astra bicimli kayit H9 dalina dusmez, reddedilir.
+        # `experiment` yukarida str ve istekle esit olarak dogrulandi.
+        rec_exp = row["experiment"]
+        if not rec_exp.startswith(_K3_API_EXPERIMENT_PREFIX):
+            raise GeneratorError(
+                f"Offline replay experiment gecersiz ({key}): Astra API K3 kaydi "
+                f"(provider={_K3_API_PROVIDER!r}, route={_K3_API_ROUTE!r}) yalniz "
+                f"{_K3_API_EXPERIMENT_PREFIX!r} onekli deneyde kabul edilir; "
+                f"istek={req.metadata['experiment']!r}, kayit={rec_exp!r}"
+            )
     else:
         _validate_k3_real_match(row, key, "temperature", req.temperature)
         _validate_k3_int_match(row, key, "seed", req.seed)
@@ -637,6 +702,11 @@ class OfflineReplayGenerator:
                 temp_val = _optional_float(row.get("temperature"), "temperature", ctx)
                 seed_val = _optional_int(row.get("seed"), "seed", ctx)
                 if self.strict_match and not is_k3:
+                    # H12A-5 (a): kayitta `prompt_sha256` varsa `_is_k3_replay_pair` K3
+                    # kipini secer ve `_validate_k3_replay_row` karmayi siki denetler;
+                    # bu dala `prompt_sha256` tasiyan kayit ulasmaz.
+                    # H12A-5 (b): acik None ornekleme alani yalniz API kollarinda.
+                    _validate_tur1_null_sampling(row, req, key)
                     if rec_pv is not None and rec_pv != req.prompt_version:
                         raise GeneratorError(
                             f"Offline replay prompt_version uyusmazligi ({key}): "
@@ -680,6 +750,10 @@ class OfflineReplayGenerator:
                     prompt_version=str(rec_pv if rec_pv is not None else req.prompt_version),
                     context_strategy=str(rec_cs if rec_cs is not None else req.context_strategy),
                     context=cand_context,
+                    # Not (H12A-5): API kolunda kayittaki None istekteki degerle
+                    # doldurulmaya devam eder; ham None `extra` disinda kalir ama
+                    # API betik testleri (`tests/test_generate_api_*.py`) ve DB
+                    # kayitlari bu dolduruma dayanir.
                     temperature=temp_val if temp_val is not None else req.temperature,
                     seed=seed_val if seed_val is not None else req.seed,
                     prompt_tokens=_optional_int(row.get("prompt_tokens"), "prompt_tokens", ctx),

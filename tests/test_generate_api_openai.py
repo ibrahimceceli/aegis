@@ -3118,3 +3118,373 @@ def test_runbook_rq23_astra_commands_and_no_percent() -> None:
         "verdict_class",
     ):
         assert required in text, f"Kilavuzda eksik bolum/komut: {required}"
+
+
+# ---- 16. Kapanis denetimi H12A-4 / H12A-6 / H12A-7 ---------------------------
+
+
+def _ev_ok_handler(prefix: str, cost: float | None = 0.01) -> Any:
+    return lambda idx, *_: (
+        200,
+        _ok_completion(
+            api_model="openai/gpt-6.2-astra-20261117",
+            top_provider="OpenAI",
+            cost=cost,
+            request_id=f"{prefix}-{idx}",
+        ),
+    )
+
+
+def _run_ev(
+    arm: str,
+    prompts_path: Path,
+    out_path: Path,
+    transport: _RecordingTransport,
+) -> int:
+    return oai.main(
+        [
+            "--mode",
+            "run",
+            "--evidence-arm",
+            arm,
+            "--prompts",
+            str(prompts_path),
+            "--out",
+            str(out_path),
+            "--no-dotenv",
+        ],
+        post_json=transport,
+        sleep_fn=lambda _: None,
+    )
+
+
+def _ev_full_output(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    arm: str = "loc_naive",
+    evidence_arm: str = "loc",
+    evidence_selector: str = "naive",
+    include_evidence_fields: bool = True,
+) -> tuple[Path, Path, list[dict[str, Any]]]:
+    rows = _make_evidence_prompt_rows(
+        count=32,
+        empty_indices={0},
+        evidence_arm=evidence_arm,
+        evidence_selector=evidence_selector,
+        include_evidence_fields=include_evidence_fields,
+    )
+    prompts_path, synth_sha = _write_jsonl_and_sha(tmp_path / f"{arm}.jsonl", rows)
+    _patch_evidence_arm_sha(monkeypatch, arm, synth_sha)
+    out_path = tmp_path / f"outputs_{arm}.jsonl"
+    transport = _RecordingTransport(_ev_ok_handler(arm))
+    assert _run_ev(arm, prompts_path, out_path, transport) == 0
+    assert len(transport.calls) == 32
+    return prompts_path, out_path, rows
+
+
+@pytest.mark.parametrize("arm", ["taint_topk", "loc_v2", "loc_naive", "taint_naive"])
+def test_h12a4_writer_records_pass_resume_validation_round_trip(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    arm: str,
+) -> None:
+    """Yazan kodun urettigi kayit, okuyan dogrulamadan gecer; tam dosyada sifir istek."""
+    monkeypatch.setenv("OPENROUTER_API_KEY", TEST_OR_API_KEY)
+    ev_arm, ev_sel = arm.split("_")
+    prompts_path, out_path, rows = _ev_full_output(
+        tmp_path, monkeypatch, arm=arm, evidence_arm=ev_arm, evidence_selector=ev_sel
+    )
+    before = out_path.read_bytes()
+
+    # Kayitlar prompt_sha256 / experiment yazmaz (Tur 1 semasi); kaynak alanlari istemle ayni.
+    for rec, row in zip(_read_jsonl(out_path), rows):
+        assert "prompt_sha256" not in rec and "experiment" not in rec
+        assert rec["evidence_arm"] == ev_arm and rec["evidence_selector"] == ev_sel
+        for key in ("prompt_version", "context_strategy", "context", *oai.EVIDENCE_FIELDS):
+            assert rec[key] == row[key]
+
+    # Dogrudan okuyucu: 32 kaydin hepsi kabul edilir.
+    done, api_model, needs_nl = oai._load_resume_state(
+        out_path,
+        {r["vuln_id"]: int(r["max_new_tokens"]) for r in rows},
+        expected_route=oai.ROUTE_OPENROUTER,
+        expected_model=oai.MODEL_OR,
+        expected_provider=oai.PROVIDER_OR,
+        expected_rows={r["vuln_id"]: r for r in rows},
+        expected_experiment=oai.EVIDENCE_ARMS[arm].experiment,
+        evidence_arm=arm,
+    )
+    assert done == {(r["vuln_id"], 0) for r in rows}
+    assert api_model == "openai/gpt-6.2-astra-20261117"
+    assert needs_nl is False
+
+    # Cikti tam -> ayni komut sifir istekle basariyla biter, dosya degismez.
+    transport_noop = _RecordingTransport()
+    capsys.readouterr()
+    rc = _run_ev(arm, prompts_path, out_path, transport_noop)
+    out = capsys.readouterr().out
+    assert rc == 0
+    assert transport_noop.calls == []
+    assert "gonderilecek=0" in out
+    assert "yazilan=32/32, eksik=0" in out
+    assert out_path.read_bytes() == before
+
+
+def test_h12a4_tur1_round_trip_with_and_without_evidence_fields(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Tur 1: kayitta evidence_arm yoksa (istemde de yoksa) mesrudur; devam sifir istek."""
+    monkeypatch.setenv("OPENROUTER_API_KEY", TEST_OR_API_KEY)
+    monkeypatch.setenv("OPENAI_API_KEY", TEST_API_KEY)
+
+    # Gercek Tur 1 istem dosyasi (kanit alanlari var), iki yol.
+    for route in ("openrouter", "openai"):
+        out_path = tmp_path / f"tur1_{route}.jsonl"
+        argv = ["--route", route, "--mode", "run", "--prompts", str(PROMPTS_SRC), "--out", str(out_path), "--no-dotenv"]
+        assert oai.main(argv, post_json=_RecordingTransport(), sleep_fn=lambda _: None) == 0
+        noop = _RecordingTransport()
+        assert oai.main(argv, post_json=noop, sleep_fn=lambda _: None) == 0
+        assert noop.calls == []
+
+    # Kanit alanlari olmayan sentetik Tur 1 istemleri: kayitta da yok, devam kabul.
+    rows = _make_evidence_prompt_rows(count=32, include_evidence_fields=False)
+    prompts_path, sha = _write_jsonl_and_sha(tmp_path / "tur1_noev.jsonl", rows)
+    monkeypatch.setattr(oai, "EXPECTED_PROMPTS_SHA256", sha)
+    out_path = tmp_path / "tur1_noev_out.jsonl"
+    argv = ["--mode", "run", "--prompts", str(prompts_path), "--out", str(out_path), "--no-dotenv"]
+    assert oai.main(argv, post_json=_RecordingTransport(_ev_ok_handler("t1")), sleep_fn=lambda _: None) == 0
+    assert all("evidence_arm" not in rec for rec in _read_jsonl(out_path))
+    lines = out_path.read_text(encoding="utf-8").split("\n")
+    out_path.write_text("\n".join(lines[:5]) + "\n", encoding="utf-8", newline="\n")
+    resume = _RecordingTransport(_ev_ok_handler("t1r"))
+    assert oai.main(argv, post_json=resume, sleep_fn=lambda _: None) == 0
+    assert len(resume.calls) == 27
+
+
+@pytest.mark.parametrize(
+    ("mutation", "fragment"),
+    [
+        ({"model": "openai/gpt-6.0"}, "model='openai/gpt-6.0'"),
+        ({"max_new_tokens": 999}, "max_new_tokens=999"),
+        ({"max_tokens": 32000}, "max_tokens=32000"),
+        ({"reasoning_effort": "high"}, "reasoning_effort='high'"),
+        ({"prompt_sha256": "0" * 64}, "prompt_sha256='" + "0" * 64),
+        ({"experiment": "w12-gpt-loc-v2-r1"}, "experiment='w12-gpt-loc-v2-r1'"),
+        ({"evidence_arm": "taint"}, "kanit alani 'evidence_arm'"),
+        ({"evidence_selector": "v2"}, "kanit alani 'evidence_selector'"),
+        ({"evidence_budget": 4000}, "kanit alani 'evidence_budget'"),
+        ({"evidence_tau_q": 90}, "kanit alani 'evidence_tau_q'"),
+        ({"budget_trimmed": True}, "kanit alani 'budget_trimmed'"),
+        ({"context_strategy": "loc:v2:b6000"}, "istem alani 'context_strategy'"),
+        ({"context": [["pkg/other.py", 1, 2]]}, "istem alani 'context'"),
+        ({"prompt_version": "aegis-evidence-v0"}, "istem alani 'prompt_version'"),
+        ({"__drop__": "evidence_arm"}, "kanit alani 'evidence_arm'"),
+        ({"__drop__": "context"}, "istem alani 'context'"),
+    ],
+)
+def test_h12a6_evidence_arm_resume_mismatch_fails_with_zero_requests(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    mutation: dict[str, Any],
+    fragment: str,
+) -> None:
+    monkeypatch.setenv("OPENROUTER_API_KEY", TEST_OR_API_KEY)
+    prompts_path, out_path, _ = _ev_full_output(tmp_path, monkeypatch)
+    lines = out_path.read_text(encoding="utf-8").split("\n")
+    # Hedef kayit: bos olmayan baglamli 3. satir; ilk 2 satir saglam kalir.
+    rec = json.loads(lines[2])
+    if "__drop__" in mutation:
+        del rec[mutation["__drop__"]]
+    else:
+        rec.update(mutation)
+    lines[2] = json.dumps(rec, ensure_ascii=False)
+    out_path.write_text("\n".join(lines[:10]) + "\n", encoding="utf-8", newline="\n")
+    before = out_path.read_bytes()
+
+    transport = _RecordingTransport(_ev_ok_handler("bad"))
+    capsys.readouterr()
+    rc = _run_ev("loc_naive", prompts_path, out_path, transport)
+    err = capsys.readouterr().err
+    assert rc == 1
+    assert "uyumsuzlugu" in err
+    assert ":3:" in err
+    assert fragment in err
+    assert transport.calls == []
+    assert out_path.read_bytes() == before
+
+
+def test_h12a4_evidence_arm_cross_arm_output_rejected(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Baska kolun (loc_naive) tam ciktisi loc_v2 kolunun devami olarak kabul edilmez."""
+    monkeypatch.setenv("OPENROUTER_API_KEY", TEST_OR_API_KEY)
+    _, out_naive, _ = _ev_full_output(tmp_path, monkeypatch, arm="loc_naive")
+    rows_v2 = _make_evidence_prompt_rows(count=32, empty_indices={0}, evidence_arm="loc", evidence_selector="v2")
+    prompts_v2, sha_v2 = _write_jsonl_and_sha(tmp_path / "loc_v2.jsonl", rows_v2)
+    _patch_evidence_arm_sha(monkeypatch, "loc_v2", sha_v2)
+
+    transport = _RecordingTransport(_ev_ok_handler("x"))
+    capsys.readouterr()
+    rc = _run_ev("loc_v2", prompts_v2, out_naive, transport)
+    err = capsys.readouterr().err
+    assert rc == 1
+    assert "uyumsuzlugu" in err
+    assert "kanit alani 'evidence_selector'" in err
+    assert transport.calls == []
+
+
+def test_h12a4_evidence_arm_resume_requires_evidence_fields(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """--evidence-arm devaminda kayitta evidence_arm/evidence_selector zorunludur."""
+    monkeypatch.setenv("OPENROUTER_API_KEY", TEST_OR_API_KEY)
+    prompts_path, out_path, _ = _ev_full_output(
+        tmp_path, monkeypatch, arm="taint_naive", include_evidence_fields=False
+    )
+    lines = out_path.read_text(encoding="utf-8").split("\n")
+    out_path.write_text("\n".join(lines[:4]) + "\n", encoding="utf-8", newline="\n")
+    transport = _RecordingTransport(_ev_ok_handler("ne"))
+    capsys.readouterr()
+    rc = _run_ev("taint_naive", prompts_path, out_path, transport)
+    err = capsys.readouterr().err
+    assert rc == 1
+    assert "uyumsuzlugu (evidence_arm=None, evidence_selector=None, --evidence-arm='taint_naive')" in err
+    assert transport.calls == []
+
+
+@pytest.mark.parametrize("kind", ["duplicate", "extra", "sample_idx"])
+def test_h12a6_evidence_arm_resume_duplicate_or_extra_key_fails_with_zero_requests(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    kind: str,
+) -> None:
+    monkeypatch.setenv("OPENROUTER_API_KEY", TEST_OR_API_KEY)
+    prompts_path, out_path, _ = _ev_full_output(tmp_path, monkeypatch)
+    lines = out_path.read_text(encoding="utf-8").split("\n")[:6]
+    if kind == "duplicate":
+        lines.append(lines[1])
+        expected = ("yinelenen kayit", "CVE-2024-1001")
+    elif kind == "extra":
+        rec = json.loads(lines[1])
+        rec["vuln_id"] = "CVE-2099-0001"
+        lines.append(json.dumps(rec, ensure_ascii=False))
+        expected = ("gecersiz kimlik", "CVE-2099-0001")
+    else:
+        rec = json.loads(lines[1])
+        rec["sample_idx"] = 1
+        lines.append(json.dumps(rec, ensure_ascii=False))
+        expected = ("gecersiz kimlik", "sample_idx=1")
+    out_path.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
+
+    transport = _RecordingTransport(_ev_ok_handler("dup"))
+    capsys.readouterr()
+    rc = _run_ev("loc_naive", prompts_path, out_path, transport)
+    err = capsys.readouterr().err
+    assert rc == 1
+    assert ":7:" in err
+    for frag in expected:
+        assert frag in err
+    assert transport.calls == []
+
+
+def test_h12a7a_prompt_loaders_do_not_split_on_unicode_line_separators(
+    tmp_path: Path,
+) -> None:
+    seps = "\u2028\u2029\x85\x0b\x0c\x1c\x1d\x1e"
+    rows = _make_evidence_prompt_rows(count=32)
+    rows[3]["messages"][1]["content"] = f"satir-a{seps}satir-b"
+    prompts_path, sha = _write_jsonl_and_sha(tmp_path / "u2028.jsonl", rows)
+    raw = prompts_path.read_bytes()
+    assert "\u2028".encode("utf-8") in raw  # ensure_ascii=False: kacissiz
+    assert raw.count(b"\n") == 32
+
+    loaded, got_sha = oai.load_and_verify_prompts(prompts_path, expected_sha256=sha)
+    assert got_sha == sha
+    assert len(loaded) == 32
+    assert loaded[3]["messages"][1]["content"] == f"satir-a{seps}satir-b"
+
+    # \r\n satir sonu ve bos satirlar bugunku gibi ele alinir.
+    crlf_text = "\r\n\r\n".join(json.dumps(r, ensure_ascii=False) for r in rows) + "\r\n"
+    crlf_path = tmp_path / "crlf.jsonl"
+    crlf_path.write_bytes(crlf_text.encode("utf-8"))
+    crlf_sha = hashlib.sha256(crlf_path.read_bytes()).hexdigest()
+    loaded_crlf, _ = oai.load_and_verify_prompts(crlf_path, expected_sha256=crlf_sha)
+    assert [r["vuln_id"] for r in loaded_crlf] == [r["vuln_id"] for r in rows]
+    assert loaded_crlf[3]["messages"][1]["content"] == f"satir-a{seps}satir-b"
+
+    # K3 yukleyicisi de ayni kurali kullanir.
+    k3_rows = _make_k3_prompt_rows()
+    k3_rows[0]["messages"][-1]["content"] += f"{seps}son"
+    k3_path = _write_k3_prompts(tmp_path / "k3_u2028.jsonl", k3_rows)
+    assert "\u2028".encode("utf-8") in k3_path.read_bytes()
+    k3_loaded, sha_by_vid = oai.load_and_verify_k3_prompts(k3_path, arm="typed", repair_round=2)
+    assert len(k3_loaded) == len(k3_rows)
+    assert k3_loaded[0]["messages"][-1]["content"].endswith(f"{seps}son")
+    assert sha_by_vid[k3_rows[0]["vuln_id"]] == canonical_messages_sha256(k3_rows[0]["messages"])
+
+
+def test_h12a7b_no_assert_statements_in_script() -> None:
+    """`python -O` ile kaybolacak assert kontrol akisinda kullanilmaz."""
+    tree = ast.parse(SCRIPT_PATH.read_text(encoding="utf-8"))
+    asserts = [node.lineno for node in ast.walk(tree) if isinstance(node, ast.Assert)]
+    assert asserts == []
+    source = SCRIPT_PATH.read_text(encoding="utf-8")
+    assert "text.splitlines()" not in source
+
+
+def test_h12a7c_missing_cost_kept_none_and_counted_in_summary(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("OPENROUTER_API_KEY", TEST_OR_API_KEY)
+    out_path = tmp_path / "outputs_cost_missing.jsonl"
+
+    def _handler(idx: int, *_: Any) -> tuple[int, dict[str, Any]]:
+        cost_val: float | None = None if idx in (1, 5, 9) else 0.01
+        return 200, _ok_completion(
+            api_model="openai/gpt-6.2-astra-20261117",
+            top_provider="OpenAI",
+            cost=cost_val,
+            request_id=f"cm-{idx}",
+        )
+
+    argv = ["--mode", "run", "--prompts", str(PROMPTS_SRC), "--out", str(out_path), "--no-dotenv"]
+    capsys.readouterr()
+    assert oai.main(argv, post_json=_RecordingTransport(_handler), sleep_fn=lambda _: None) == 0
+    out = capsys.readouterr().out
+    records = _read_jsonl(out_path)
+    assert [i for i, r in enumerate(records) if r["cost"] is None] == [1, 5, 9]
+    assert all(r["cost"] == pytest.approx(0.01) for i, r in enumerate(records) if i not in (1, 5, 9))
+    # 29 * 0.01 = 0.29; eksikler 0 sayilmaz, ayrica sayilir.
+    assert "cost=0.290000, cost_eksik=3/32" in out
+
+    # Devam: None ve sayi maliyetli eski kayitlar ayni sekilde kabul edilir.
+    noop = _RecordingTransport()
+    capsys.readouterr()
+    assert oai.main(argv, post_json=noop, sleep_fn=lambda _: None) == 0
+    assert noop.calls == []
+    assert "cost=0.290000, cost_eksik=3/32" in capsys.readouterr().out
+
+    # Dogrudan yolda (openai) maliyet ozeti yazilmaz.
+    monkeypatch.setenv("OPENAI_API_KEY", TEST_API_KEY)
+    out_oai = tmp_path / "outputs_cost_oai.jsonl"
+    capsys.readouterr()
+    assert (
+        oai.main(
+            ["--route", "openai", "--mode", "run", "--prompts", str(PROMPTS_SRC), "--out", str(out_oai), "--no-dotenv"],
+            post_json=_RecordingTransport(),
+            sleep_fn=lambda _: None,
+        )
+        == 0
+    )
+    assert "cost_eksik" not in capsys.readouterr().out

@@ -702,13 +702,21 @@ _K3_ENV_KEYS_BY_PROFILE: dict[str, frozenset[str]] = {
 _K3_ARMS: tuple[str, ...] = ("typed", "untyped")
 _K3_REPAIR_ROUNDS: tuple[int, ...] = (2, 3)
 _K3_METADATA_KEYS: tuple[str, ...] = ("experiment", "round", "feedback_arm")
+# `aegis/repair_loop.py::DEFAULT_PROFILE` ile ozdes (dongusel import'u onler). Yalniz
+# `_k3_experiment_name` ne profile ne experiment aldiginda kullanilir (repair_loop.experiment_name
+# varsayilaniyla ozdeslik); deney adindan profil cikarilirken varsayilan YOKTUR.
+_K3_DEFAULT_PROFILE = "h9"
 
 
 def _k3_profile_from_experiment(experiment: str) -> str:
+    """Deney adinin onekinden K3 profilini dondurur; taninmayan onek `PipelineError`."""
     for prefix, profile in _K3_PROFILE_BY_PREFIX.items():
         if experiment.startswith(prefix):
             return profile
-    return "h9"
+    raise PipelineError(
+        f"K3 profili deney adindan cikarilamadi: experiment={experiment!r}, "
+        f"taninan onekler={tuple(_K3_PROFILE_BY_PREFIX)!r}"
+    )
 
 
 def _k3_experiment_name(
@@ -724,7 +732,11 @@ def _k3_experiment_name(
     if isinstance(round_num, bool) or not isinstance(round_num, int) or round_num not in _K3_REPAIR_ROUNDS:
         raise PipelineError(f"Gecersiz K3 round: {round_num!r}")
     if profile is None:
-        prof = _k3_profile_from_experiment(experiment) if experiment is not None else "h9"
+        if experiment is not None:
+            prof = _k3_profile_from_experiment(experiment)
+        else:
+            # Ne profile ne experiment: repair_loop.experiment_name(arm, t) varsayilaniyla ozdes.
+            prof = _K3_DEFAULT_PROFILE
     else:
         if profile not in _K3_TEMPLATE_BY_PROFILE:
             raise PipelineError(f"Gecersiz K3 profile: {profile!r}")
@@ -871,6 +883,11 @@ def _validate_check_summary(
             f"check_summary icinde 'arms' nesnesi eksik veya gecersiz: {summary_path}"
         )
 
+    # K3 env denetimi yalniz env bir nesneyken yapilir. Iki atlama bilerek korunur:
+    # - 'env' anahtari yok: elle kurulan/eski bicim ozetler (k3_outputs.check_outputs her zaman
+    #   yazar); profil denetimi yapilmaz.
+    # - env null: k3_outputs yalniz hicbir kol uretilmediginde (bos tur) null yazar; secilen kol
+    #   status='ok' ise asagida reddedilir (k3_outputs._check_prev_summary ile ayni kural).
     if "env" in doc and doc["env"] is not None and experiment.startswith(K3_EXPERIMENT_PREFIXES):
         prof = _k3_profile_from_experiment(experiment)
         want_env_keys = _K3_ENV_KEYS_BY_PROFILE[prof]
@@ -917,6 +934,10 @@ def _validate_check_summary(
     if status != "ok":
         raise PipelineError(
             f"check_summary {arm_label}.status 'ok' olmali ({summary_path}): gelen={status!r}"
+        )
+    if "env" in doc and doc["env"] is None and experiment.startswith(K3_EXPERIMENT_PREFIXES):
+        raise PipelineError(
+            f"check_summary env null ama {arm_label}.status 'ok' (uretilmis kol) ({summary_path})"
         )
     sum_exp = arm_info.get("experiment")
     if sum_exp != experiment:
